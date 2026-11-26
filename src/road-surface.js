@@ -1,19 +1,25 @@
 import { CHUNK, ROAD, districtIndex, groundHeight, roadCenter } from './coastline.js';
 
 export const SAND_STRIP = {
-  columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,10,12,14,16,
+  columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,8.7,10,10.9,12,13.3,14,16,
     18,20,22,24,27,30,33,36,40,45,50,56,64,72,82,94,112,145,190,270],
   maxStep: 2.1,
   lift: 0,
 };
 export const ROAD_STRIP = { columns: [-ROAD,-1.9,0,1.9,ROAD], maxStep: 3.5, lift: .013 };
-export const WALKWAY_STRIP = { columns: [8.7,10.9,13.3], maxStep: 2.8, lift: .035 };
+const WALKWAY_LEFT = 8.7, WALKWAY_RIGHT = 13.3;
+export const WALKWAY_STRIP = {
+  columns:SAND_STRIP.columns.filter(x=>x>=WALKWAY_LEFT && x<=WALKWAY_RIGHT),
+  maxStep:SAND_STRIP.maxStep,
+  lift:.035,
+};
+const WALKWAY_TRANSITION = 15*SAND_STRIP.maxStep;
 
 export function walkwaySpan(index) {
   const start = index*CHUNK;
   switch (districtIndex(index)) {
-    case 3: return {start,length:31};
-    case 10: return {start:start+CHUNK-31,length:31};
+    case 3: return {start,length:WALKWAY_TRANSITION};
+    case 10: return {start:start+CHUNK-WALKWAY_TRANSITION,length:WALKWAY_TRANSITION};
     case 11:
     case 0:
     case 1:
@@ -56,7 +62,7 @@ export function surfaceHeightAt(x,distance) {
 
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
-  if (lateral>=WALKWAY_STRIP.columns[0] && lateral<=WALKWAY_STRIP.columns.at(-1)) {
+  if (lateral>=WALKWAY_LEFT && lateral<=WALKWAY_RIGHT) {
     const walk = walkwaySpan(Math.floor(distance/CHUNK));
     if (walk && distance>=walk.start && distance<=walk.start+walk.length) return 'Тротуар';
   }
