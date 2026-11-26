@@ -1,4 +1,7 @@
 import * as T from 'three';
+import linenNormalURL from './assets/rider-linen-normal.jpg';
+import denimNormalURL from './assets/rider-denim-normal.jpg';
+import { makeTexturedHead } from './rider-head.js';
 import { randomFor } from './coastline.js';
 import { FRONT_AXLE, REAR_AXLE } from './collision.js';
 
@@ -8,7 +11,7 @@ function shirtFabric() {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const rnd = randomFor(5110);
-  ctx.fillStyle = '#368c80';
+  ctx.fillStyle = '#487f70';
   ctx.fillRect(0,0,512,256);
   for (let i = 0; i < 16000; i++) {
     ctx.fillStyle = i%2 ? 'rgba(230,255,239,.08)' : 'rgba(0,39,35,.12)';
@@ -45,11 +48,24 @@ function shirtFabric() {
     }
   }
 
-  const inks = ['#22685b','#266d65','#5da58b','#65ae94','#277468','#347969'];
-  for (let i=0; i<34; i++) {
-    const size = 24+rnd()*36;
+  const inks = ['#285e53','#2d665a','#729a84','#779e89','#386f60','#467867'];
+  for (let i=0; i<41; i++) {
+    const size = 37+rnd()*40;
     leaf(rnd()*512,rnd()*256,rnd()*6.28,size,inks[i%inks.length]);
   }
+  // A stitched yoke follows the shoulder blades, where the fabric gets taut.
+  ctx.strokeStyle='rgba(20,54,46,.33)';
+  ctx.lineWidth=1.25;
+  ctx.beginPath();
+  ctx.moveTo(148,64);
+  ctx.bezierCurveTo(215,72,292,73,365,64);
+  ctx.stroke();
+  ctx.strokeStyle='rgba(201,222,190,.25)';
+  ctx.setLineDash([1.4,2.2]);
+  ctx.beginPath();
+  ctx.moveTo(148,66);
+  ctx.bezierCurveTo(215,74,292,75,365,66);
+  ctx.stroke();
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
@@ -85,83 +101,146 @@ function bentTube(group, points, radius, material, segments = 16) {
   return part(group,new T.TubeGeometry(path,segments,radius,8,false),material,[0,0,0]);
 }
 
-function clothShape(rings) {
-  const p = [], uv = [], triangles = [];
-  const cols = 25;
-  for (let j = 0; j < rings.length; j++) {
-    const [y,rx,rz,z,crease] = rings[j];
-    for (let i = 0; i < cols; i++) {
-      const a = (i/(cols-1)) * Math.PI * 2;
-      const fold = 1 + crease * (Math.sin(a*5 + .22*j) + .34*Math.cos(a*9 + .4*j));
-      p.push(Math.sin(a)*rx*fold,y+Math.cos(a*3+.2)*crease*.15,z+Math.cos(a)*rz*fold);
-      uv.push(i/(cols-1),j/(rings.length-1));
-    }
-  }
-  for (let j = 0; j < rings.length - 1; j++) {
-    for (let i = 0; i < cols - 1; i++) {
-      const a = j*cols+i, b = a+1, c = a+cols, d = c+1;
-      triangles.push(a,b,c,b,d,c);
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(p,3));
-  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  g.setIndex(triangles);
-  g.computeVertexNormals();
-  return g;
+function textileNormal(url, repeatsX, repeatsY) {
+  const texture=new T.TextureLoader().load(url);
+  texture.wrapS=texture.wrapT=T.RepeatWrapping;
+  texture.repeat.set(repeatsX,repeatsY);
+  texture.anisotropy=4;
+  return texture;
 }
 
-function sweptHair() {
-  const width = 64, height = 30, stride = width + 1;
-  const positions = [], colors = [], faces = [];
-  const pigment = new T.Color();
-  const dark = new T.Color('#39271f'), mid = new T.Color('#5a3d2b'), light = new T.Color('#79563a');
-  for (let row = 0; row <= height; row++) {
-    const progress = row / height;
-    for (let col = 0; col <= width; col++) {
-      const phi = (col / width - .5) * 2 * Math.PI;
-      const back = (.5 + .5 * Math.cos(phi)) ** .74;
-      const edgeWave = progress ** 4 *
-        (.056*Math.sin(phi+1.12) + .035*Math.sin(phi*5+.45) + .022*Math.cos(phi*9-.7));
-      const theta = .001 + progress * (1.11 + 1.48*back + edgeWave);
-      const strandPhase = phi + .43*progress ** .8 + .107*Math.sin(2.0*phi+4.2*progress);
-      const wave = Math.sin(strandPhase*13+.7*Math.sin(phi*3));
-      const smallerWave = Math.cos(strandPhase*28+1.05*progress);
-      const neck = T.MathUtils.smoothstep(progress,.50,1) * back;
-      const groove = (.0023*wave + .0011*smallerWave) * Math.sin(theta);
-      const lateral = .137 + .007*back + groove;
-      const depth = .143 + .016*back + groove;
-      const raise = .166 + .003*wave*progress + .006*back;
-      const x = Math.sin(phi) * Math.sin(theta) * lateral;
-      const y = .014 + Math.cos(theta)*raise - neck*.022;
-      const z = .002 + Math.cos(phi)*Math.sin(theta)*depth + neck*.036;
-      positions.push(x,y,z);
-
-      const sheen = (.5+.5*wave)**1.7;
-      const strandLight = (.5+.5*smallerWave)**1.3;
-      const colorWeight = .22 + .19*sheen + .13*strandLight + .22*Math.sin(phi*3+.3)*Math.sin(theta);
-      pigment.copy(dark).lerp(mid,Math.max(0,colorWeight));
-      pigment.lerp(light,Math.max(0,.17*sheen-.07*neck));
-      colors.push(pigment.r,pigment.g,pigment.b);
-      if(row===height || col===width) continue;
-      const v=row*stride+col;
-      faces.push(v,v+stride,v+1, v+1,v+stride,v+stride+1);
+function clothShape(rings) {
+  const positions=[], uv=[], triangles=[], colors=[];
+  const rows=36, cols=61;
+  const foldDrop=.047*(rings.at(-1)[0]-rings[0][0]);
+  const shape=new T.CatmullRomCurve3(
+    rings.map(([,rx,rz,z])=>new T.Vector3(rx,rz,z)),false,'catmullrom',.5,
+  );
+  for (let row=0; row<=rows; row++) {
+    const progress=row/rows, section=progress*(rings.length-1);
+    const lower=Math.min(rings.length-2,Math.floor(section));
+    const y=T.MathUtils.lerp(rings[lower][0],rings[lower+1][0],section-lower);
+    const d=shape.getPoint(progress);
+    for (let col=0; col<cols; col++) {
+      const u=col/(cols-1), a=(u-.5)*Math.PI*2;
+      const back=(.5+.5*Math.cos(a))**2;
+      const waist=Math.exp(-((progress-.20)**2)/.030);
+      const shoulder=Math.exp(-((progress-.70)**2)/.051);
+      const grain=Math.sin(a*6+.92*Math.sin(progress*12));
+      const diagonal=Math.sin(a*4+progress*19+.85*Math.cos(a));
+      const bunch=Math.sin(a*9-progress*12+.78*Math.sin(a*2));
+      const pleat=.007*grain+.011*waist*diagonal+.004*shoulder*bunch;
+      const shoulderBlade=back*.013*shoulder*Math.cos(a*6-.4);
+      positions.push(Math.sin(a)*(d.x+pleat),y+foldDrop*waist*diagonal,
+        d.z+Math.cos(a)*(d.y+pleat+shoulderBlade));
+      const shade=1.01+.095*Math.min(0,.65*grain+waist*.63*diagonal)-.075*waist*(1-back);
+      colors.push(shade,shade,shade);
+      uv.push(u,progress);
+      if (row===rows || col===cols-1) continue;
+      const p=row*cols+col;
+      triangles.push(p,p+1,p+cols,p+1,p+cols+1,p+cols);
     }
   }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  geometry.setIndex(faces);
-  geometry.computeVertexNormals();
-  const normal = geometry.getAttribute('normal');
-  const a = new T.Vector3(), b = new T.Vector3();
-  for(let row=0; row<=height; row++){
-    const first=row*stride, last=first+width;
-    a.fromBufferAttribute(normal,first).add(b.fromBufferAttribute(normal,last)).normalize();
-    normal.setXYZ(first,a.x,a.y,a.z);
-    normal.setXYZ(last,a.x,a.y,a.z);
+  const mesh=new T.BufferGeometry();
+  mesh.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  mesh.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  mesh.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  mesh.setIndex(triangles);
+  mesh.computeVertexNormals();
+  const normals=mesh.getAttribute('normal');
+  const a=new T.Vector3(),b=new T.Vector3();
+  for(let row=0;row<=rows;row++){
+    const first=row*cols,last=first+cols-1;
+    a.fromBufferAttribute(normals,first).add(b.fromBufferAttribute(normals,last)).normalize();
+    normals.setXYZ(first,a.x,a.y,a.z);
+    normals.setXYZ(last,a.x,a.y,a.z);
   }
+  return mesh;
+}
+
+function texturedSleeve(group,shoulder,cuff,material,sign) {
+  const from=vector(shoulder), to=vector(cuff);
+  const axis=to.clone().sub(from);
+  const length=axis.length();
+  const geometry=new T.CylinderGeometry(.093,.117,length,30,9,true);
+  const positions=geometry.getAttribute('position');
+  const colors=[];
+  for(let i=0;i<positions.count;i++){
+    const phase=Math.atan2(positions.getX(i),positions.getZ(i));
+    const t=.5+positions.getY(i)/length;
+    const fold=1+.032*Math.sin(phase*5+sign*t*4.5)+.023*Math.cos(phase*8-t*7);
+    positions.setXYZ(i,positions.getX(i)*fold*1.04,
+      positions.getY(i)+t**3*.008*Math.sin(phase*3),
+      positions.getZ(i)*fold*.96);
+    const shade=.96+.043*Math.sin(phase*4-t*5)-.08*(1-t)**3;
+    colors.push(shade,shade,shade);
+  }
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.computeVertexNormals();
+  const sleeve=part(group,geometry,material,from.lerp(to,.5).toArray());
+  sleeve.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,axis.normalize());
+  sleeve.castShadow=true;
+}
+
+const limbRings=19, limbSides=21;
+
+function limbTopology() {
+  const geometry=new T.BufferGeometry();
+  const count=limbRings*limbSides;
+  const faces=[], uv=[];
+  geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(count*3),3));
+  geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(count*3),3));
+  for (let row=0;row<limbRings;row++) {
+    for (let col=0;col<limbSides;col++) {
+      uv.push(col/(limbSides-1),row/(limbRings-1));
+      if (row===limbRings-1 || col===limbSides-1) continue;
+      const first=row*limbSides+col;
+      faces.push(first,first+limbSides,first+1,first+1,first+limbSides,first+limbSides+1);
+    }
+  }
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geometry.setIndex(faces);
   return geometry;
+}
+
+function shapeLimb(geometry,centers,profile,foldStrength) {
+  const centerline=new T.CatmullRomCurve3(centers,false,'catmullrom',.46);
+  const radii=new T.CatmullRomCurve3(profile,false,'catmullrom',.5);
+  const center=new T.Vector3(), tangent=new T.Vector3();
+  const a=new T.Vector3(), b=new T.Vector3();
+  const point=new T.Vector3(), radius=new T.Vector3();
+  const position=geometry.getAttribute('position'), colors=geometry.getAttribute('color');
+  for(let row=0;row<limbRings;row++){
+    const t=row/(limbRings-1);
+    centerline.getPoint(t,center);
+    centerline.getTangent(t,tangent);
+    radii.getPoint(t,radius);
+    a.set(1,0,0).addScaledVector(tangent,-tangent.x).normalize();
+    b.crossVectors(tangent,a);
+    const flex=Math.exp(-((t-.51)**2)/.035);
+    for(let col=0;col<limbSides;col++){
+      const phase=col/(limbSides-1)*Math.PI*2;
+      const wrinkle=Math.sin(phase*5+t*17)*.42+flex*Math.sin(phase*3-t*40)*.58;
+      const fold=1+foldStrength*wrinkle;
+      point.copy(center).addScaledVector(a,Math.sin(phase)*radius.x*fold)
+        .addScaledVector(b,Math.cos(phase)*radius.y*fold);
+      const index=row*limbSides+col;
+      position.setXYZ(index,point.x,point.y,point.z);
+      const shade=.97+foldStrength*(.42*wrinkle+
+        .42*Math.cos(phase)*flex)-.025*Math.sin(phase)**4;
+      colors.setXYZ(index,shade,shade,shade);
+    }
+  }
+  position.needsUpdate=true;
+  colors.needsUpdate=true;
+  geometry.computeVertexNormals();
+  const normals=geometry.getAttribute('normal');
+  for(let row=0;row<limbRings;row++){
+    const first=row*limbSides,last=first+limbSides-1;
+    a.fromBufferAttribute(normals,first).add(b.fromBufferAttribute(normals,last)).normalize();
+    normals.setXYZ(first,a.x,a.y,a.z);
+    normals.setXYZ(last,a.x,a.y,a.z);
+  }
 }
 
 export function makeBike() {
@@ -181,12 +260,17 @@ export function makeBike() {
   const seam = metal('#c29260',.79,.02);
   const boot = metal('#41352c',.89,.03);
   const bootSole = metal('#2f2927',.85,.04);
-  const jeans = metal('#353238',.97,0);
-  const denimHighlight = metal('#46414a',.97,0);
-  const skin = metal('#b17855',.82,0);
-  const hair = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .57 });
-  const fabric = new T.MeshStandardMaterial({map:shirtFabric(),roughness:.91});
-  const collar = metal('#3c8476',.85,0);
+  const denim = textileNormal(denimNormalURL,2.6,2.4);
+  const jeans = new T.MeshStandardMaterial({color:'#343943',roughness:.96,normalMap:denim,
+    normalScale:new T.Vector2(.49,.49),vertexColors:true});
+  const skin = new T.MeshPhysicalMaterial({color:'#b88a70',roughness:.87,specularIntensity:.24});
+  const armSkin=skin.clone();
+  armSkin.vertexColors=true;
+  const linen = textileNormal(linenNormalURL,3.35,1.90);
+  const fabric = new T.MeshPhysicalMaterial({map:shirtFabric(),normalMap:linen,normalScale:new T.Vector2(.46,.46),
+    roughness:.96,vertexColors:true,side:T.DoubleSide,sheen:.34,sheenColor:'#506f60',sheenRoughness:.88,specularIntensity:.31});
+  const collar = new T.MeshStandardMaterial({color:'#46685a',roughness:.98,normalMap:linen,
+    normalScale:new T.Vector2(.30,.30)});
   const taillight = new T.MeshStandardMaterial({color:'#ad302a',emissive:'#a32812',emissiveIntensity:.72,roughness:.32});
   const headlight = new T.MeshStandardMaterial({color:'#eadac0',emissive:'#dca866',emissiveIntensity:.37,roughness:.28});
   const circle = (radius, thickness, segments=34) => new T.TorusGeometry(radius,thickness,10,segments);
@@ -314,64 +398,83 @@ export function makeBike() {
     [1.584,.101,.079,.073,0],
   ]);
   part(lean,shirt,fabric,[0,0,0]).castShadow = true;
-  between(lean,[0,1.478,.078],[0,1.688,.058],.09,.086,skin);
   part(lean,circle(.101,.022,20),collar,[0,1.57,.068],[1,.84,1],[Math.PI/2-.21,0,0]);
 
-  const forearmGeometry = new T.CylinderGeometry(.034,.056,1,15);
-  const hands = [];
+  const hands=[];
+  const armProfile=[[.066,.057],[.065,.055],[.053,.048],[.055,.043],[.030,.027]]
+    .map(([x,y])=>new T.Vector3(x,y,0));
+  const legProfile=[[.117,.106],[.118,.102],[.103,.087],[.088,.078],[.080,.077],[.064,.059]]
+    .map(([x,y])=>new T.Vector3(x,y,0));
   for (const sign of [-1,1]) {
-    const shoulder = [sign*.176,1.456,.154];
-    const cuff = [sign*.309,1.371,.025];
-    const elbow = [sign*.389,1.339,-.151];
-    between(lean,shoulder,cuff,.126,.098,fabric,20).castShadow = true;
-    between(lean,[sign*.294,1.379,.039],cuff,.102,.099,collar,19);
-    between(lean,cuff,elbow,.072,.057,skin,16);
-    part(lean,sphere,skin,elbow,[.057,.057,.064]);
-    const forearm = part(lean,forearmGeometry,skin,elbow);
-    const hand = new T.Group();
+    const shoulder=[sign*.176,1.456,.150];
+    const cuff=[sign*.312,1.374,.022];
+    const elbow=vector([sign*.387,1.348,-.333]);
+    texturedSleeve(lean,shoulder,cuff,fabric,sign);
+    between(lean,[sign*.297,1.382,.041],cuff,.098,.096,collar,24);
+    const sleeveInside=vector([sign*.299,1.381,.043]);
+    const upperArm=sleeveInside.clone().lerp(elbow,.44);
+    const forearm=elbow.clone();
+    const arm=part(lean,limbTopology(),armSkin,[0,0,0]);
+    arm.frustumCulled=false;
+    arm.castShadow=true;
+
+    const hand=new T.Group();
     lean.add(hand);
-    part(hand,sphere,skin,[0,0,0],[.046,.041,.056],[.25,sign*.26,.15*sign]);
-    part(hand,sphere,skin,[-sign*.022,-.024,.016],[.023,.026,.031],[.38,sign*.23,0]);
+    part(hand,sphere,skin,[0,-.004,.003],[.040,.035,.043],[.22,sign*.19,.12*sign]);
+    for(let digit=0;digit<4;digit++){
+      const finger=(digit-1.5)*.015;
+      bentTube(hand,[[finger,.008,-.018],[finger,-.014,-.035],
+        [finger,-.038,-.022],[finger,-.036,-.004]],.0078,skin,7);
+    }
+    bentTube(hand,[[-sign*.028,-.008,.023],[-sign*.035,-.026,.008],
+      [-sign*.020,-.037,-.002]],.011,skin,7);
     hands.push({
-      elbow: vector(elbow),
-      wristOnFork: new T.Vector3(sign*.432,.599,.003),
-      grip: new T.Vector3(sign*.429,.618,-.020),
-      forearm,
-      hand,
-      sign,
+      elbow,sleeveInside,upperArm,forearm,arm,hand,sign,
+      wristOnFork:new T.Vector3(sign*.432,.595,.003),
+      grip:new T.Vector3(sign*.429,.618,-.020),
     });
 
-    const hip = [sign*.117,.94,.302], knee = [sign*.234,.722,-.115], ankle=[sign*.292,.464,.068];
-    between(lean,hip,knee,.126,.093,jeans);
-    part(lean,sphere,denimHighlight,knee,[.095,.086,.094]);
-    between(lean,knee,ankle,.093,.063,jeans);
-    part(lean,sphere,boot,ankle,[.076,.102,.091],[.07,0,0]);
-    part(lean,sphere,boot,[sign*.292,.424,-.006],[.084,.063,.160],[-.07,sign*.13,0]);
-    part(lean,sphere,bootSole,[sign*.292,.392,-.015],[.085,.026,.167],[-.07,sign*.13,0]);
+    const ankle=[sign*.292,.461,.064];
+    const centers=[
+      [sign*.108,.940,.322],[sign*.171,.878,.199],[sign*.215,.792,.069],
+      [sign*.239,.718,-.105],[sign*.267,.599,-.026],ankle,
+    ].map(vector);
+    const trouser=limbTopology();
+    shapeLimb(trouser,centers,legProfile,.116);
+    part(lean,trouser,jeans,[0,0,0]).castShadow=true;
+    part(lean,sphere,boot,ankle,[.073,.084,.084],[.10,0,0]);
+    part(lean,sphere,boot,[sign*.292,.424,-.006],[.083,.059,.157],[-.07,sign*.13,0]);
+    part(lean,sphere,bootSole,[sign*.292,.392,-.015],[.084,.023,.164],[-.07,sign*.13,0]);
   }
 
-  part(lean,sphere,jeans,[0,.937,.329],[.223,.113,.161],[-.12,0,0]);
+  const seatOfJeans=clothShape([
+    [.855,.190,.106,.308],
+    [.883,.213,.135,.319],
+    [.925,.223,.151,.326],
+    [.964,.207,.131,.305],
+    [1.014,.199,.113,.287],
+  ]);
+  part(lean,seatOfJeans,jeans,[0,0,0]).castShadow=true;
 
   const head = new T.Group();
-  head.position.set(0,1.736,.038);
+  head.position.set(0,1.744,.064);
   head.rotation.x = -.095;
   lean.add(head);
-  part(head,sphere,skin,[0,.004,-.006],[.123,.159,.125]).castShadow = true;
-  part(head,sphere,skin,[0,-.030,-.127],[.032,.039,.025]);
-  part(head,sweptHair(),hair,[0,0,0]).castShadow = true;
+  head.add(makeTexturedHead());
   for (const sign of [-1,1]) {
-    part(head,sphere,skin,[sign*.120,-.013,-.043],[.027,.045,.032]);
-    between(head,[sign*.093,.029,-.134],[sign*.129,.024,-.029],.008,.006,frame);
-    part(head,box,frame,[sign*.060,.028,-.137],[.091,.049,.021],[0,sign*.12,.06*sign]);
+    between(head,[sign*.084,.031,-.121],[sign*.098,.025,-.033],.006,.004,frame);
+    part(head,box,frame,[sign*.052,.030,-.128],[.077,.034,.014],[0,sign*.19,0]);
   }
-  const wrist = new T.Vector3(), armVector = new T.Vector3();
+  between(head,[-.015,.037,-.127],[.015,.037,-.127],.004,.004,frame,8);
+  const wrist=new T.Vector3();
+  let previousFork=Infinity;
   function poseHands() {
-    for (const { elbow, wristOnFork, grip, forearm, hand, sign } of hands) {
+    if (Math.abs(previousFork-fork.rotation.y)<.00035) return;
+    previousFork=fork.rotation.y;
+    for (const { elbow,sleeveInside,upperArm,forearm,wristOnFork,grip,arm,hand,sign } of hands) {
       wrist.copy(wristOnFork).applyQuaternion(fork.quaternion).add(fork.position);
-      armVector.subVectors(wrist,elbow);
-      forearm.position.copy(elbow).addScaledVector(armVector,.5);
-      forearm.scale.y = armVector.length();
-      forearm.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,armVector.normalize());
+      forearm.copy(elbow).lerp(wrist,.43);
+      shapeLimb(arm.geometry,[sleeveInside,upperArm,elbow,forearm,wrist],armProfile,.034);
       hand.position.copy(grip).applyQuaternion(fork.quaternion).add(fork.position);
       hand.rotation.y=fork.rotation.y+sign*.11;
     }

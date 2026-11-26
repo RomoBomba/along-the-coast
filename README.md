@@ -35,3 +35,8 @@ npm run build
 
 Текстуры песка — Роб Тёйтел, [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01),
 [CC0](https://polyhaven.com/license).
+
+Рельеф одежды — [Rough Linen](https://polyhaven.com/a/rough_linen) и
+[Denim Fabric 06](https://polyhaven.com/a/denim_fabric_06) из Poly Haven (CC0).
+Голова и волосы адаптированы из Male_Adult_01,
+[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) ([MIT](src/assets/rocketbox-LICENSE.txt)).
