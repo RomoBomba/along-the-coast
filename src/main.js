@@ -320,14 +320,14 @@ function run() {
 
     const signedSpeed=reversing ? -reverseSpeed : speed;
     const edge=Math.max(0,lateral-10.25)-Math.max(0,-lateral-14.55);
-    const walkingBike=obstructed && !reversing && speed<.20 ? steer*.92 : 0;
-    if (Math.abs(signedSpeed)>.15 || walkingBike) {
+    if (Math.abs(signedSpeed)>.15) {
       const nextYaw=-roadYaw-turnHeading;
       if (!world.blocksBike(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     }
     const facing=-bike.root.rotation.y-roadYaw;
-    const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)+walkingBike-edge*3.9;
-    lateralVelocity=damp(lateralVelocity,lateralGoal,sand ? 4.5 : 8.7,dt);
+    const edgeCorrection=edge*3.9*Math.min(1,Math.abs(signedSpeed)/3);
+    const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
+    lateralVelocity=signedSpeed===0 ? 0 : damp(lateralVelocity,lateralGoal,sand ? 4.5 : 8.7,dt);
     const advance=signedSpeed*Math.cos(facing)*dt;
     const movement=moveBike(distance,lateral,advance,lateralVelocity*dt,bike.root.rotation.y,world.blocksBike);
     const traveled=movement.distance-distance;
@@ -340,6 +340,7 @@ function run() {
     }
     if (movement.hitFront && !reversing) {
       speed=0;
+      lateralVelocity=0;
       cruise=false;
       obstructed=true;
       contactTime=.25;
