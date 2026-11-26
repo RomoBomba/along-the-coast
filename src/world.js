@@ -5,7 +5,8 @@ import { bikeHits, boxObstacle } from './collision.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, randomFor, roadCenter, shoreOffset, groundHeight, districtIndex, roadGLSL, shoreGLSL } from './coastline.js';
-import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan } from './road-surface.js';
+import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
+import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { makeTrunk, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
 
 const WATER_LEVEL = -.23;
@@ -342,8 +343,11 @@ export function makeWorld(scene, travel) {
   const bark = new T.MeshStandardMaterial({ map: barkTexture(), roughness: .96 });
   const walkway = new T.MeshStandardMaterial({ map: walkwayTexture(), roughness: .95 });
   const stone = new T.MeshStandardMaterial({ vertexColors: true, roughness: .91 });
+  const surfaceProbe=makeSurfaceProbe();
   const variants = {
     concrete: [new T.BoxGeometry(), roadside, true],
+    planter: [planterGeometry(),roadside,true],
+    planterSoil: [new T.BoxGeometry(),roadside,false],
     glass: [new T.BoxGeometry(), glass, false],
     panes: [new T.BoxGeometry(), glazing, false],
     trunk: [makeTrunk(), bark, true],
@@ -353,6 +357,7 @@ export function makeWorld(scene, travel) {
     slab: [stoneGeometry(4.68),stone,true],
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
+  const rideableKeys = new Set(['planter','planterSoil','rock','slab']);
   const beach = beachMaterial(travel);
   const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), roughness: .95 });
   const whitePaint = new T.MeshStandardMaterial({ color: '#d4c5ab', roughness: .98 });
@@ -394,6 +399,7 @@ export function makeWorld(scene, travel) {
     const buildings = [];
     const palms = [];
     const obstacles = [];
+    const rideables = [];
     const clearOfBuildings = (x, s, padding) => buildings.every(({left,right,front,back}) =>
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
@@ -497,17 +503,22 @@ export function makeWorld(scene, travel) {
         const s = walkStart + 8.3 + i * 15.1;
         const lateral = 9.7;
         const x = roadCenter(s) + lateral;
-        const y = groundHeight(lateral,s);
         const z = start - s;
         const length = 4.4 + rnd()*1.7;
-        const yaw = Math.atan2(roadCenter(s+2)-roadCenter(s-2), 4) * -1;
-        solidBox('concrete',x,y+.205,z,1.18,.42,length,'#c3ad95',yaw);
-        solidBox('concrete',x,y+.431,z,1.23,.055,length+.08,'#dad0be',yaw);
-        add('concrete',x,y+.462,z,1.08,.035,length-.13,'#73624f',yaw);
+        const yaw = -Math.atan2(roadCenter(s+2)-roadCenter(s-2),4);
+        const near=s-length*.46, far=s+length*.46;
+        const base=Math.min(surfaceHeightAt(x,s),
+          surfaceHeightAt(roadCenter(near)+lateral,near),
+          surfaceHeightAt(roadCenter(far)+lateral,far))-.045;
+        const rise=.35;
+        add('planter',x,base,z,1.92,rise,length,'#cdbba5',yaw);
+        add('planterSoil',x,base+rise+.004,z,.94,.010,length*.71,'#73624f',yaw);
         for (let j=0; j<9; j++) {
-          const spread = (rnd()-.5)*length*.85;
+          const spread=(rnd()-.5)*length*.65;
           const size=.42+.27*rnd();
-          add('grass',x+(rnd()-.5)*.62,y+.474,z+spread,size,size*.79,size,'#e4dfb9',rnd()*6.28);
+          const across=(rnd()-.5)*.62;
+          add('grass',x+across*Math.cos(yaw)+spread*Math.sin(yaw),base+rise+.009,
+            z-across*Math.sin(yaw)+spread*Math.cos(yaw),size,size*.79,size,'#e4dfb9',rnd()*6.28);
         }
       }
     }
@@ -552,11 +563,10 @@ export function makeWorld(scene, travel) {
     function rock(lateral,s,radius,large) {
       const x = roadCenter(s)+lateral;
       if (!clearOfBuildings(x,s,radius) || (city && lateral>0 && lateral<13.7)) return;
-      if (radius > .57) obstacles.push({x,distance:s,radius:radius*.78});
       const embed = Math.min(groundHeight(lateral,s),groundHeight(lateral-radius*.45,s),
         groundHeight(lateral+radius*.45,s),groundHeight(lateral,s-radius*.40),groundHeight(lateral,s+radius*.40));
       const hue = ['#c7a78a','#b7a28e','#b19a7d','#a78d7f'][Math.floor(rnd()*4)];
-      add(large?'slab':'rock',x,embed-radius*.06,start-s,radius,radius*(.49+rnd()*.42),
+      add(large?'slab':'rock',x,embed-radius*.06,start-s,radius,radius*(.49+rnd()*.29),
         radius*(.67+rnd()*.30),hue,rnd()*6.28,rnd()*.18-.09,rnd()*.21-.105);
     }
     for (let i=0; i<(city ? 14 : 34); i++) {
@@ -584,6 +594,7 @@ export function makeWorld(scene, travel) {
     for (const [key, instances] of Object.entries(batches)) {
       const [geometry, material, shadows] = variants[key];
       const batch = new T.InstancedMesh(geometry, material, instances.length);
+      const rideable = rideableKeys.has(key);
       for (let i = 0; i < instances.length; i++) {
         const [x,y,z,sx,sy,sz,hue,yaw,tilt,curl] = instances[i];
         dummy.position.set(x,y,z);
@@ -592,15 +603,16 @@ export function makeWorld(scene, travel) {
         dummy.updateMatrix();
         batch.setMatrixAt(i,dummy.matrix);
         batch.setColorAt(i,color(hue));
+        if (rideable) rideables.push(rideableSurface(geometry,dummy.matrix));
       }
       batch.castShadow = shadows;
-      batch.receiveShadow = key === 'concrete' || key === 'trunk' || key === 'rock' || key === 'slab';
+      batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable;
       batch.computeBoundingSphere();
       group.add(batch);
     }
 
     scene.add(group);
-    chunks.set(index,{group,obstacles});
+    chunks.set(index,{group,obstacles,rideables});
   }
 
   let lastChunk = Infinity;
@@ -621,6 +633,15 @@ export function makeWorld(scene, travel) {
         lastChunk = current;
       }
       for (const [index, {group}] of chunks) group.position.z = distance - index * CHUNK;
+    },
+    rideHeightAt(x,distance) {
+      let height=surfaceHeightAt(x,distance);
+      const current=Math.floor(distance/CHUNK);
+      for (let index=current-1; index<=current+1; index++) {
+        const props=chunks.get(index)?.rideables;
+        if (props?.length) height=surfaceProbe(x,index*CHUNK-distance,height,props);
+      }
+      return height;
     },
     blocksBike(x,distance,yaw) {
       const current = Math.floor(distance/CHUNK);

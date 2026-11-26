@@ -4,7 +4,7 @@ import { makeBike, makeContactShadow } from './bike.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, districtAt } from './coastline.js';
 import { FRONT_AXLE, REAR_AXLE, moveBike } from './collision.js';
-import { surfaceAt, surfaceHeightAt } from './road-surface.js';
+import { surfaceAt } from './road-surface.js';
 
 const byId = (id) => document.getElementById(id);
 const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -363,15 +363,16 @@ function run() {
   function setBikeHeight(x,dt) {
     const yaw=bike.root.rotation.y;
     const side=-Math.sin(yaw), forward=Math.cos(yaw);
-    const front=surfaceHeightAt(x+side*FRONT_AXLE,distance+forward*FRONT_AXLE);
-    const rear=surfaceHeightAt(x+side*REAR_AXLE,distance+forward*REAR_AXLE);
+    const front=world.rideHeightAt(x+side*FRONT_AXLE,distance+forward*FRONT_AXLE);
+    const rear=world.rideHeightAt(x+side*REAR_AXLE,distance+forward*REAR_AXLE);
     const pitch=Math.atan2(front-rear,FRONT_AXLE-REAR_AXLE);
     bike.root.rotation.x=damp(bike.root.rotation.x,pitch,18,dt);
     const slope=Math.sin(bike.root.rotation.x);
     const pitchClearance=bike.wheelRadius*(1-Math.cos(bike.root.rotation.x));
     const rollClearance=.11*(1-Math.cos(bike.lean.rotation.z));
     // Support both wheels while the chassis pitches over a change of grade.
-    return Math.max(front-FRONT_AXLE*slope,rear-REAR_AXLE*slope)+pitchClearance+rollClearance+.017;
+    const undercarriage=world.rideHeightAt(x,distance)-.23;
+    return Math.max(front-FRONT_AXLE*slope,rear-REAR_AXLE*slope,undercarriage)+pitchClearance+rollClearance+.017;
   }
 
   let previousTime = performance.now();
@@ -383,6 +384,8 @@ function run() {
     if(state==='ride') physics(dt);
     const center = roadCenter(distance);
     const x = center+lateral;
+    travel.value = distance;
+    world.update(distance);
     const y=setBikeHeight(x,dt);
     const leanLimit=.42*Math.min(speed/18,1);
     const leanDirection=contactTime>0 ? 0 : clamp(-steer*leanLimit-.011*lateralVelocity,-.45,.45);
@@ -395,10 +398,8 @@ function run() {
       bike.head.rotation.y=damp(bike.head.rotation.y,-.19*steer,3.1,dt);
       for (const tire of bike.tires) tire.rotation.x=wheelRotation;
     }
-    contactShadow.position.set(x+.16,surfaceHeightAt(x+.16,distance-.16)+.016,.16);
+    contactShadow.position.set(x+.16,world.rideHeightAt(x+.16,distance-.16)+.016,.16);
     contactShadow.rotation.set(-Math.PI/2+bike.root.rotation.x,0,bike.root.rotation.y);
-    travel.value = distance;
-    world.update(distance);
 
     framing=damp(framing,state==='intro'?1:0,2.3,dt);
     camLateral=damp(camLateral,lateral,5.0,dt);
