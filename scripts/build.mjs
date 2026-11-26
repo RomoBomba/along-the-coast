@@ -1,0 +1,22 @@
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+
+const path = (relative) => new URL(relative, import.meta.url);
+const template = await readFile(path('../src/template.html'), 'utf8');
+const license = await readFile(path('../node_modules/three/LICENSE'), 'utf8');
+const result = await build({
+  entryPoints: [fileURLToPath(path('../src/main.js'))],
+  bundle: true,
+  format: 'iife',
+  target: 'es2022',
+  minify: true,
+  legalComments: 'none',
+  write: false,
+});
+const bundle = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+const html = template
+  .replace('/* LICENSE */', () => `/*\nThree.js\n${license}\n*/`)
+  .replace('/* BUNDLE */', () => bundle);
+await mkdir(path('../dist/'), { recursive: true });
+await writeFile(path('../dist/Along-the-Coast.html'), html);

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#34291f">
+<title>Вдоль берега</title>
+<style>
+:root{color-scheme:dark;color:#fff5e7;font-family:system-ui,sans-serif;font-size:15px;--warm:#ffdbab;--ink:#231b17}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#4f3934;overflow:hidden}
+button,input{font:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:.58rem;min-height:42px;cursor:pointer;border:1px solid #ffe6c34d;border-radius:7px;padding:0 14px;color:inherit;background:#261d1ac9}
+button:hover{background:#53382bdc}
+button:focus-visible,input:focus-visible{outline:2px solid var(--warm);outline-offset:4px}
+button:disabled{opacity:.44;cursor:default}
+canvas,#game,.shade{position:absolute;inset:0;width:100%;height:100%;display:block}
+.shade{pointer-events:none;background:radial-gradient(ellipse at 55% 43%,transparent 38%,#160e0d52 100%),linear-gradient(0deg,#160c08a8,transparent 37%)}
+body[data-state="intro"] .shade,body[data-state="pause"] .shade{background:radial-gradient(ellipse at 5% 70%,#160e0a9c,transparent 53%),linear-gradient(0deg,#1a0c098c,transparent 42%)}
+.top{position:absolute;top:clamp(16px,3.4vw,46px);left:clamp(16px,3.4vw,46px);right:clamp(16px,3.4vw,46px);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;pointer-events:none}
+.top button,.music{pointer-events:auto}
+#district{font-size:.88rem;margin:0;padding:.63rem .83rem;background:#2a1b17d9;border:1px solid #ffe6c34d;border-radius:7px}
+.top-actions{display:flex;gap:9px;margin-left:auto}
+.top-actions button{white-space:nowrap}
+svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.screen{position:absolute;left:clamp(24px,6.5vw,100px);bottom:clamp(32px,9vh,105px);max-width:min(560px,89vw)}
+h1{font-family:Georgia,serif;font-size:clamp(62px,9.7vw,150px);font-weight:400;line-height:.84;letter-spacing:-.074em;text-shadow:0 2px 24px #140c09a8;margin:0 0 28px}
+h1 em{display:block;font-weight:400;color:#ffddb6}
+h2{margin:0;font-weight:600;font-size:1.15rem}
+.intro-copy{font-size:clamp(15px,1.6vw,20px);color:#fff1dc;margin:0 0 24px;max-width:300px;line-height:1.5}
+.primary{min-height:54px;padding:0 22px;background:var(--warm);border-color:var(--warm);color:var(--ink);font-weight:650;box-shadow:0 7px 24px #130b0750}
+.primary:hover{background:#fff0d8;color:var(--ink)}
+.hints{margin:20px 0 0;color:#fff1dd;display:flex;flex-wrap:wrap;gap:10px 17px;font-size:.8rem;text-shadow:0 1px 8px #190f0c}
+.hints span{white-space:nowrap}
+kbd{display:inline-block;font:inherit;font-size:.74rem;border:1px solid #ffebcf66;border-radius:3px;background:#34261f98;padding:1px 5px;color:#fff5e9;margin-right:4px}
+#pause h2{font-family:Georgia,serif;font-size:clamp(47px,7vw,105px);font-weight:400;letter-spacing:-.07em;margin-bottom:16px}
+.hud{position:absolute;right:clamp(20px,4vw,60px);bottom:clamp(20px,4vw,52px);text-align:right;text-shadow:0 1px 13px #1a0c08;pointer-events:none}
+#speed{font-size:clamp(38px,5.1vw,74px);font-weight:350;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.07em}
+.unit{font-size:.92rem;margin-left:7px}
+#ride-status{font-size:.76rem;color:#fff0db;margin-top:9px}
+.ride-hints{position:absolute;left:clamp(20px,4vw,60px);bottom:clamp(22px,4vw,48px);margin:0;pointer-events:none}
+.music{position:absolute;right:clamp(16px,3.4vw,46px);top:calc(clamp(16px,3.4vw,46px) + 51px);width:min(345px,calc(100vw - 32px));background:#261d1af2;border:1px solid #ffdfa14d;border-radius:9px;padding:15px;box-shadow:0 12px 36px #1a0d0a55}
+.music header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.music header button{min-height:32px;padding:0 9px}
+.music p{color:#ffe9d3;font-size:.83rem;margin:.66rem 0;overflow-wrap:anywhere}
+#choose-music{width:100%;margin-top:4px;background:#573d30}
+.transport{display:flex;gap:5px;margin:11px 0}
+.transport button{min-height:32px;min-width:41px;padding:0 7px}
+.volume{display:flex;gap:7px;align-items:center;margin-left:auto;font-size:.75rem}
+.volume input{width:62px;accent-color:var(--warm)}
+#fault{position:absolute;inset:0;background:#281e1b;padding:14vw 8vw;color:#fbe0c4}
+#fault p{max-width:38rem}
+#drop-notice{position:absolute;inset:12px;border:2px dashed var(--warm);border-radius:9px;pointer-events:none;background:#22181264;display:grid;place-items:center;font-size:1.4rem}
+@media(max-height:570px){h1{font-size:clamp(50px,11vh,80px);margin-bottom:16px}.screen{bottom:18px}.intro-copy{margin-bottom:13px}.hints{margin-top:10px}}
+</style>
+</head>
+<body data-state="intro">
+<div id="game" aria-hidden="true"></div>
+<div class="shade" aria-hidden="true"></div>
+<nav class="top" aria-label="Управление игрой">
+  <p id="district" hidden></p>
+  <div class="top-actions">
+    <button id="pause-control" type="button" aria-label="Пауза" title="Пауза (Esc)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
+    <button id="music-control" type="button" aria-controls="music" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13M9 8l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></svg>Музыка</button>
+  </div>
+</nav>
+<main>
+  <section id="intro" class="screen" aria-label="Начало поездки">
+    <h1>Вдоль <em>берега</em></h1>
+    <p class="intro-copy">Бесконечная поездка на закате.</p>
+    <button id="start" class="primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>Поехать</button>
+    <div class="hints"><span><kbd>W</kbd><kbd>S</kbd> газ и тормоз</span><span><kbd>A</kbd><kbd>D</kbd> повороты</span></div>
+  </section>
+  <section id="pause" class="screen" aria-label="Пауза" hidden>
+    <h2>Пауза</h2><button id="resume" class="primary" type="button">Продолжить</button>
+    <div class="hints"><span><kbd>C</kbd> круиз-контроль</span><span><kbd>M</kbd> музыка</span><span><kbd>Esc</kbd> продолжить</span></div>
+  </section>
+  <div id="ride-hints" class="hints ride-hints" hidden><span><kbd>A</kbd><kbd>D</kbd> руль</span><span><kbd>W</kbd><kbd>S</kbd> скорость</span><span><kbd>C</kbd> круиз</span></div>
+  <div id="hud" class="hud" hidden>
+    <div><span id="speed">0</span><span class="unit">км/ч</span></div>
+    <div id="ride-status">Круиз-контроль</div>
+  </div>
+</main>
+<section id="music" class="music" aria-label="Музыка" hidden>
+  <header><h2>Мой плейлист</h2><button type="button" id="close-music" aria-label="Закрыть плейлист">×</button></header>
+  <p id="track" aria-live="polite">Выбери аудиофайлы с компьютера.</p>
+  <input id="audio-files" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden>
+  <button id="choose-music" type="button">Выбрать музыку</button>
+  <div class="transport">
+    <button id="previous" type="button" aria-label="Предыдущий трек" disabled>‹‹</button>
+    <button id="play" type="button" aria-label="Воспроизвести" disabled>▶</button>
+    <button id="next" type="button" aria-label="Следующий трек" disabled>››</button>
+    <label class="volume" for="volume">Звук<input id="volume" type="range" min="0" max="1" step=".01" value=".8"></label>
+  </div>
+  <audio id="audio" preload="metadata" hidden></audio>
+</section>
+<div id="drop-notice" hidden>Отпусти файлы, чтобы добавить музыку</div>
+<section id="fault" hidden><h2>Не удалось запустить 3D</h2><p>Попробуй открыть игру в браузере с WebGL 2 и включённым аппаратным ускорением.</p></section>
+<script>/* LICENSE */</script>
+<script>/* BUNDLE */</script>
+</body>
+</html>
