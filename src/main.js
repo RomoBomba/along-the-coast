@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeBike, makeContactShadow } from './bike.js';
+import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, districtAt } from './coastline.js';
 import { FRONT_AXLE, REAR_AXLE, moveBike } from './collision.js';
@@ -122,6 +123,8 @@ function run() {
   scene.add(sky, makeWater(travel,timeUniform));
   const world = makeWorld(scene,travel);
   const bike = makeBike();
+  const seat = makeRiderSeat(bike);
+  let look = 0;
   const contactShadow = makeContactShadow();
   bike.root.rotation.order = 'YXZ';
   scene.add(bike.root,contactShadow);
@@ -198,11 +201,56 @@ function run() {
   window.addEventListener('resize',resize);
   resize();
 
+  const picker=byId('rider-picker');
+  const choices=picker.querySelector('.rider-cards');
+  const message=byId('rider-message');
+  let request=0;
+  let mounted='';
+  async function chooseRider(rider) {
+    const version=++request;
+    startButton.disabled=resumeButton.disabled=true;
+    message.textContent='Загружаем водителя…';
+    try {
+      const ready=await seat.prepare(rider);
+      if(version!==request)return;
+      seat.mount(ready,bike.fork.rotation.y,look);
+      mounted=rider.id;
+      document.body.dataset.rider=rider.id;
+      try {localStorage.setItem('coast.rider',rider.id);} catch {}
+      message.textContent='';
+    } catch(error) {
+      if(version!==request)return;
+      console.error(error);
+      for(const input of choices.querySelectorAll('input'))input.checked=input.value===mounted;
+      message.textContent='Не удалось загрузить водителя. Выбери карточку ещё раз.';
+    } finally {
+      if(version===request)startButton.disabled=resumeButton.disabled=!mounted;
+    }
+  }
+  let preferred;
+  try {preferred=localStorage.getItem('coast.rider');} catch {}
+  const initial=riders.find(r=>r.id===preferred)??riders[0];
+  for(const rider of riders) {
+    const label=document.createElement('label');
+    label.className='rider-card';
+    const input=document.createElement('input');
+    input.type='radio';input.name='rider';input.value=rider.id;input.checked=rider===initial;
+    const image=new Image();image.src=rider.portrait;image.alt='';
+    const name=document.createElement('span');name.textContent=rider.name;
+    label.append(input,image,name);
+    choices.append(label);
+    input.addEventListener('change',()=>chooseRider(rider));
+  }
+  chooseRider(initial);
   function setState(value) {
     state = value;
     document.body.dataset.state = state;
     intro.hidden = state !== 'intro';
     pause.hidden = state !== 'pause';
+    if(state!=='ride') {
+      (state==='intro'?startButton:resumeButton).before(picker);
+      picker.querySelector('legend').textContent=state==='intro'?'Выбери водителя':'Сменить водителя';
+    }
     const riding = state === 'ride';
     hud.hidden = !riding;
     district.hidden = !riding;
@@ -238,7 +286,7 @@ function run() {
     if (state === 'ride') {
       setState('pause');
       resumeButton.focus({preventScroll:true});
-    } else if (state === 'pause') setState('ride');
+    } else if (state === 'pause' && !resumeButton.disabled) setState('ride');
   }
   startButton.addEventListener('click',begin);
   resumeButton.addEventListener('click',togglePause);
@@ -394,8 +442,8 @@ function run() {
       bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);
       const forkLimit=.195+.115/(1+speed*.16);
       bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*steer,6.1,dt);
-      bike.poseHands();
-      bike.head.rotation.y=damp(bike.head.rotation.y,-.19*steer,3.1,dt);
+      look=damp(look,-.19*steer,3.1,dt);
+      seat.pose(bike.fork.rotation.y,look);
       for (const tire of bike.tires) tire.rotation.x=wheelRotation;
     }
     contactShadow.position.set(x+.16,world.rideHeightAt(x+.16,distance-.16)+.016,.16);

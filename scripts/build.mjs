@@ -9,7 +9,7 @@ const rocketbox = await readFile(path('../src/assets/rocketbox-LICENSE.txt'), 'u
 const result = await build({
   entryPoints: [fileURLToPath(path('../src/main.js'))],
   bundle: true,
-  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.bin': 'binary' },
+  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.glb': 'dataurl' },
   format: 'iife',
   target: 'es2022',
   minify: true,
@@ -19,8 +19,7 @@ const result = await build({
 const bundle = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = template
   .replace('/* LICENSE */', () => `/*\nThree.js\n${license}\nSand textures: Aerial Beach 01 by Rob Tuytel, Poly Haven (CC0 1.0).
-Textile maps: Rough Linen and Denim Fabric 06, Poly Haven (CC0 1.0).
-Derived Rider head and hair: Microsoft Rocketbox, Male_Adult_01 (MIT).
+Riders adapted from Microsoft Rocketbox, Male_Adult_11 (MIT).
 ${rocketbox}
 */`)
   .replace('/* BUNDLE */', () => bundle);

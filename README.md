@@ -16,9 +16,11 @@
 | W, S или ↑, ↓ | Газ и тормоз |
 | A, D или ←, → | Руль |
 | C | Круиз-контроль |
-| Esc | Пауза |
+| Esc | Пауза и выбор водителя |
 | R | Вернуться на дорогу |
 | M | Локальный плейлист |
+
+Перед началом поездки выбери Алекса или Макса. В меню паузы можно пересесть за другого водителя и продолжить с того же места.
 
 Удерживай S после остановки, чтобы сдать назад. При столкновении круиз-контроль
 отключается. Если байк зажат, R возвращает его на дорогу в том же районе.
@@ -36,7 +38,4 @@ npm run build
 Текстуры песка — Роб Тёйтел, [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01),
 [CC0](https://polyhaven.com/license).
 
-Рельеф одежды — [Rough Linen](https://polyhaven.com/a/rough_linen) и
-[Denim Fabric 06](https://polyhaven.com/a/denim_fabric_06) из Poly Haven (CC0).
-Голова и волосы адаптированы из Male_Adult_01,
-[Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) ([MIT](src/assets/rocketbox-LICENSE.txt)).
+Оба водителя созданы на основе Male_Adult_11 из [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) ([MIT](src/assets/rocketbox-LICENSE.txt)).

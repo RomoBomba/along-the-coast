@@ -53,6 +53,21 @@ kbd{display:inline-block;font:inherit;font-size:.74rem;border:1px solid #ffebcf6
 #fault p{max-width:38rem}
 #drop-notice{position:absolute;inset:12px;border:2px dashed var(--warm);border-radius:9px;pointer-events:none;background:#22181264;display:grid;place-items:center;font-size:1.4rem}
 @media(max-height:570px){h1{font-size:clamp(50px,11vh,80px);margin-bottom:16px}.screen{bottom:18px}.intro-copy{margin-bottom:13px}.hints{margin-top:10px}}
+
+#rider-picker{margin:0 0 18px;padding:0;border:0;min-width:0}
+#rider-picker legend{margin:0 0 9px;padding:0;color:#fff2e5;font-size:14px;font-weight:600;text-shadow:0 1px 6px #2a180e}
+.rider-cards{display:flex;gap:12px}
+.rider-card{position:relative;display:block;width:clamp(94px,14vh,138px);height:clamp(100px,16vh,148px);border:2px solid #58483e;border-radius:8px;overflow:hidden;cursor:pointer;background:#eadfcd;box-shadow:0 3px 16px #160e0a52}
+.rider-card img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 38%}
+.rider-card span{position:absolute;inset:auto 0 0;padding:17px 9px 6px;background:linear-gradient(transparent,#251812e8);font-size:.92rem;font-weight:640}
+.rider-card input{position:absolute;width:1px;height:1px;opacity:0}
+.rider-card:hover{border-color:#fff4e7}
+.rider-card:has(input:checked){border-color:var(--warm);box-shadow:0 0 0 1px var(--ink),0 3px 16px #160e0a52}
+.rider-card:has(input:checked)::after{content:'✓';position:absolute;right:5px;top:5px;display:grid;place-content:center;width:19px;height:19px;background:var(--warm);color:var(--ink);border-radius:50%;font-size:13px;font-weight:800}
+.rider-card:focus-within{outline:2px solid white;outline-offset:3px}
+#rider-message:not(:empty){margin-top:6px;padding:3px 6px;background:#261d1ad9;border-radius:4px;font-size:.8rem;width:fit-content}
+@media(max-height:720px){h1{font-size:clamp(52px,12vh,82px);margin-bottom:14px}.intro-copy{margin-bottom:12px}.screen{bottom:clamp(12px,4vh,30px)}}
+@media(max-height:460px){.screen{max-height:94vh;overflow-y:auto;padding:4px}.rider-card{height:76px;width:89px}}
 </style>
 </head>
 <body data-state="intro">
@@ -69,11 +84,12 @@ kbd{display:inline-block;font:inherit;font-size:.74rem;border:1px solid #ffebcf6
   <section id="intro" class="screen" aria-label="Начало поездки">
     <h1>Вдоль <em>берега</em></h1>
     <p class="intro-copy">Бесконечная поездка на закате.</p>
-    <button id="start" class="primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>Поехать</button>
+    <fieldset id="rider-picker"><legend>Выбери водителя</legend><div class="rider-cards"></div><div id="rider-message" role="status"></div></fieldset>
+    <button disabled id="start" class="primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>Поехать</button>
     <div class="hints"><span><kbd>W</kbd><kbd>S</kbd> газ и тормоз</span><span><kbd>A</kbd><kbd>D</kbd> повороты</span></div>
   </section>
   <section id="pause" class="screen" aria-label="Пауза" hidden>
-    <h2>Пауза</h2><button id="resume" class="primary" type="button">Продолжить</button>
+    <h2>Пауза</h2><button disabled id="resume" class="primary" type="button">Продолжить</button>
     <div class="hints"><span><kbd>C</kbd> круиз-контроль</span><span><kbd>M</kbd> музыка</span><span><kbd>R</kbd> вернуться на дорогу</span><span><kbd>Esc</kbd> продолжить</span></div>
   </section>
   <div id="ride-hints" class="hints ride-hints" hidden><span><kbd>A</kbd><kbd>D</kbd> руль</span><span><kbd>W</kbd><kbd>S</kbd> скорость</span><span><kbd>C</kbd> круиз</span></div>
