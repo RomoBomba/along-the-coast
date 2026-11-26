@@ -1,10 +1,11 @@
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bikeHits } from './collision.js';
+import { bikeHits, boxObstacle } from './collision.js';
 
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
-import { CHUNK, ROAD, randomFor, roadCenter, shoreOffset, groundHeight, districtIndex, roadGLSL, shoreGLSL } from './coastline.js';
+import { CHUNK, randomFor, roadCenter, shoreOffset, groundHeight, districtIndex, roadGLSL, shoreGLSL } from './coastline.js';
+import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan } from './road-surface.js';
 import { makeTrunk, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
 
 const WATER_LEVEL = -.23;
@@ -366,14 +367,14 @@ export function makeWorld(scene, travel) {
     const greenery = phase === 4 || phase === 5 || phase === 9;
     const group = new T.Group();
     const ground = new T.Mesh(strips(
-      [[-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,10,12,14,16,
-        18,20,22,24,27,30,33,36,40,45,50,56,64,72,82,94,112,145,190,270]],
-      start, CHUNK, 2.1, groundHeight, (x, s) => [(roadCenter(s)+x)/3.4, s/3.4],
+      [SAND_STRIP.columns],start,CHUNK,SAND_STRIP.maxStep,groundHeight,
+      (x,s)=>[(roadCenter(s)+x)/3.4,s/3.4],
     ), beach);
     ground.receiveShadow = true;
     group.add(ground);
-    const surface = (x, s) => groundHeight(x, s) + .013;
-    const road = new T.Mesh(strips([[-ROAD,-1.9,0,1.9,ROAD]],start,CHUNK,3.5,surface,(x,s)=>[x * .66,s * .66]),asphalt);
+    const surface = (x, s) => groundHeight(x,s)+ROAD_STRIP.lift;
+    const road = new T.Mesh(strips([ROAD_STRIP.columns],start,CHUNK,ROAD_STRIP.maxStep,
+      surface,(x,s)=>[x*.66,s*.66]),asphalt);
     road.receiveShadow = true;
     group.add(road);
     const paintHeight = (x, s) => surface(x, s) + .008;
@@ -393,13 +394,14 @@ export function makeWorld(scene, travel) {
     const buildings = [];
     const palms = [];
     const obstacles = [];
-    const addBoxObstacle = (x,s,width,depth) => {
-      obstacles.push({left:x-width*.5,right:x+width*.5,front:s-depth*.5,back:s+depth*.5});
-    };
     const clearOfBuildings = (x, s, padding) => buildings.every(({left,right,front,back}) =>
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
       (batches[key] ??= []).push([x,y,z,sx,sy,sz,hue,yaw,tilt,curl]);
+    };
+    const solidBox = (key,x,y,z,width,height,depth,hue,yaw = 0) => {
+      add(key,x,y,z,width,height,depth,hue,yaw);
+      obstacles.push(boxObstacle(x,start-z,width,depth,yaw));
     };
     function palm(x, s, height) {
       const maxBranch = 2.15 + height * .182;
@@ -438,23 +440,22 @@ export function makeWorld(scene, travel) {
         front: s - depth*.5 - .97,
         back: s + depth*.5 + .97,
       });
-      addBoxObstacle(x,s,width+.16,depth+.14);
-      addBoxObstacle(x-width*.5-.39,s,1.47,depth+1.8);
       const level = 2.63;
       const height = floors * level;
       const paint = poolside ? '#dfc6a6' : '#d3ad91';
       const rail = poolside ? '#52676b' : '#716b6e';
       const panes = ['#443e43','#62616b','#4d666e','#9d7959','#7b6a66','#52515a'];
-      add('concrete',x,y+height*.5,z,width,height,depth,paint);
-      add('concrete',x-width*.5-.4,y+.43,z,1.4,.87,depth+1.8,'#b0a494');
+      solidBox('concrete',x,y+height*.5,z,width,height,depth,paint);
+      solidBox('concrete',x-width*.5-.4,y+.43,z,1.4,.87,depth+1.8,'#b0a494');
       add('concrete',x,y+height+.3,z,width+1.2,.58,depth+1.1,'#e6c9ad');
       add('concrete',x+width*.16,y+height+1.0,z,width*.31,1.2,depth*.42,paint);
-      add('concrete',x-width*.52,y+height*.49,z-depth*.47,.43,height*.98,.85,'#e4c5aa');
-      add('concrete',x-width*.51,y+height*.49,z+depth*.46,.4,height*.98,.79,'#ead0b3');
+      solidBox('concrete',x-width*.52,y+height*.49,z-depth*.47,.43,height*.98,.85,'#e4c5aa');
+      solidBox('concrete',x-width*.51,y+height*.49,z+depth*.46,.4,height*.98,.79,'#ead0b3');
       for (let f = 0; f < floors; f++) {
         const deck = y + f * level + .31;
-        add('concrete',x-.81,deck,z,width+1.9,.19,depth+.9,'#ead5bc');
-        add('glass',x-width*.5-1.61,deck+.5,z,.048,.7,depth*.95,rail);
+        const addDeck = f===0 ? solidBox : add;
+        addDeck('concrete',x-.81,deck,z,width+1.9,.19,depth+.9,'#ead5bc');
+        addDeck('glass',x-width*.5-1.61,deck+.5,z,.048,.7,depth*.95,rail);
         add('concrete',x-width*.5-1.62,deck+.86,z,.064,.05,depth*.95,'#a4a093');
         const count = 5;
         for (let col = 0; col < count; col++) {
@@ -463,7 +464,7 @@ export function makeWorld(scene, travel) {
           add('panes',x-width*.5-.03,deck+1.06,wz,.09,1.85,depth/count*.73,tint);
           add('concrete',x-width*.5-.102,deck+1.06,wz,.09,1.88,.064,'#bcaa94');
           add('concrete',x-width*.5-.10,deck+.50,wz,.091,.042,depth/count*.79,'#a89c8b');
-          if (col > 0) add('concrete',x-width*.5-1.61,deck+.49,wz-depth/count*.49,.09,.75,.07,'#d8bfa7');
+          if (col > 0) addDeck('concrete',x-width*.5-1.61,deck+.49,wz-depth/count*.49,.09,.75,.07,'#d8bfa7');
         }
         for (let col = -1; col <= 1; col++) {
           const wx = x + col * width * .27;
@@ -471,11 +472,10 @@ export function makeWorld(scene, travel) {
         }
       }
       add('concrete',x-width*.5-2.1,y+2.42,z-depth*.24,2.5,.21,depth*.43,poolside?'#556b61':'#9b6d57');
-      add('concrete',x-width*.5-2.21,y+.45,z-depth*.24,2.95,.25,depth*.49,'#b8a48a');
+      solidBox('concrete',x-width*.5-2.21,y+.45,z-depth*.24,2.95,.25,depth*.49,'#b8a48a');
       for (const side of [-1,1]) {
         const porch = s+depth*.24-side*depth*.185;
-        addBoxObstacle(x-width*.5-2.93,porch,.17,.17);
-        add('concrete',x-width*.5-2.93,y+1.37,start-porch,.10,2.0,.10,'#7e7065');
+        solidBox('concrete',x-width*.5-2.93,y+1.37,start-porch,.10,2.0,.10,'#7e7065');
       }
     }
 
@@ -485,11 +485,10 @@ export function makeWorld(scene, travel) {
         hotel(22+rnd()*4.5,start+54+rnd()*7,11+rnd()*6,17+rnd()*6,5+Math.floor(rnd()*5),false);
         hotel(43+rnd()*8,start+48+rnd()*12,13+rnd()*5,19+rnd()*8,6+Math.floor(rnd()*6),true);
       }
-      const walkOffset = transition && phase === 3 ? 0 : transition ? CHUNK-31 : 0;
-      const walkStart = start + walkOffset;
-      const height = (x,s) => groundHeight(x,s) + .035;
-      const street = new T.Mesh(strips([[8.7,10.9,13.3]],walkStart,transition?31:CHUNK,
-        2.8,height,(x,s)=>[(x-8.7)*.50,s*.50]).translate(0,0,-walkOffset),walkway);
+      const {start:walkStart,length:walkLength} = walkwaySpan(index);
+      const height = (x,s) => groundHeight(x,s)+WALKWAY_STRIP.lift;
+      const street = new T.Mesh(strips([WALKWAY_STRIP.columns],walkStart,walkLength,
+        WALKWAY_STRIP.maxStep,height,(x,s)=>[(x-8.7)*.50,s*.50]).translate(0,0,start-walkStart),walkway);
       street.receiveShadow = true;
       group.add(street);
 
@@ -502,9 +501,8 @@ export function makeWorld(scene, travel) {
         const z = start - s;
         const length = 4.4 + rnd()*1.7;
         const yaw = Math.atan2(roadCenter(s+2)-roadCenter(s-2), 4) * -1;
-        addBoxObstacle(x,s,1.23+Math.abs(Math.sin(yaw))*length,length+.08);
-        add('concrete',x,y+.205,z,1.18,.42,length,'#c3ad95',yaw);
-        add('concrete',x,y+.431,z,1.23,.055,length+.08,'#dad0be',yaw);
+        solidBox('concrete',x,y+.205,z,1.18,.42,length,'#c3ad95',yaw);
+        solidBox('concrete',x,y+.431,z,1.23,.055,length+.08,'#dad0be',yaw);
         add('concrete',x,y+.462,z,1.08,.035,length-.13,'#73624f',yaw);
         for (let j=0; j<9; j++) {
           const spread = (rnd()-.5)*length*.85;
@@ -578,7 +576,7 @@ export function makeWorld(scene, travel) {
     for (let i = 0; i < 2; i++) {
       const s = start + 13 + i * 42;
       const x = city ? -4.60 : 4.64;
-      add('concrete',roadCenter(s)+x,groundHeight(x,s)+.38,start-s,.132,.76,.136,'#b5a491');
+      solidBox('concrete',roadCenter(s)+x,groundHeight(x,s)+.38,start-s,.132,.76,.136,'#b5a491');
       add('glass',roadCenter(s)+x,groundHeight(x,s)+.69,start-s+.073,.097,.097,.028,'#ffc284');
     }
 

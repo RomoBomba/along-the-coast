@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { randomFor } from './coastline.js';
+import { FRONT_AXLE, REAR_AXLE } from './collision.js';
 
 function shirtFabric() {
   const canvas = document.createElement('canvas');
@@ -194,7 +195,7 @@ export function makeBike() {
   const fork = new T.Group();
   fork.position.set(0,.98,-.73);
   lean.add(fork);
-  const frontZ = -1.13, rearZ = 1.018;
+  const frontZ = -FRONT_AXLE, rearZ = -REAR_AXLE;
   const tires = [];
   function wheel(parent, y, z, wide) {
     const roll = new T.Group();

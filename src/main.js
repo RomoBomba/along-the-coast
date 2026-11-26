@@ -2,8 +2,9 @@ import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeBike, makeContactShadow } from './bike.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
-import { roadCenter, groundHeight, ROAD, districtAt } from './coastline.js';
-import { moveBike } from './collision.js';
+import { roadCenter, districtAt } from './coastline.js';
+import { FRONT_AXLE, REAR_AXLE, moveBike } from './collision.js';
+import { surfaceAt, surfaceHeightAt } from './road-surface.js';
 
 const byId = (id) => document.getElementById(id);
 const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -122,6 +123,7 @@ function run() {
   const world = makeWorld(scene,travel);
   const bike = makeBike();
   const contactShadow = makeContactShadow();
+  bike.root.rotation.order = 'YXZ';
   scene.add(bike.root,contactShadow);
   scene.add(new T.HemisphereLight('#e7e6ed','#a59581',1.05));
 
@@ -162,6 +164,11 @@ function run() {
   let speed = 0;
   let cruise = true;
   let obstructed = false;
+  let brakeHeldAtRest = 0;
+  let reversing = false;
+  let reverseSpeed = 0;
+  let turnHeading = 0;
+  let contactTime = 0;
   let cruiseTarget = 50 / 3.6;
   let lateral = .80;
   let lateralVelocity = 0;
@@ -204,6 +211,25 @@ function run() {
     if (riding && !music.contains(document.activeElement)) document.activeElement?.blur();
     if (!riding) pressed.clear();
   }
+  const roadHeading = (s) => Math.atan2(roadCenter(s+.5)-roadCenter(s-.5),1);
+
+  function returnToRoad() {
+    lateral=.80;
+    speed=0;
+    lateralVelocity=0;
+    reverseSpeed=0;
+    brakeHeldAtRest=0;
+    reversing=false;
+    cruise=false;
+    obstructed=false;
+    steer=0;
+    turnHeading=0;
+    contactTime=0;
+    bike.root.rotation.y=-roadHeading(distance);
+    bike.lean.rotation.z=0;
+    pressed.clear();
+  }
+
   function begin() {
     speed = 6.3;
     setState('ride');
@@ -239,6 +265,10 @@ function run() {
       pressed.add(event.code);
       event.preventDefault();
     }
+    if (event.code === 'KeyR' && !event.repeat) {
+      returnToRoad();
+      event.preventDefault();
+    }
     if (event.code === 'KeyC' && !event.repeat) {
       cruise = !cruise;
       if (cruise) cruiseTarget = Math.max(9.0,speed);
@@ -248,53 +278,99 @@ function run() {
   window.addEventListener('keyup',(event) => pressed.delete(event.code));
 
   function physics(dt) {
+    if (dt<=0) return;
+    if (world.blocksBike(roadCenter(distance)+lateral,distance,bike.root.rotation.y)) returnToRoad();
+
     const accelerate = key('KeyW','ArrowUp');
     const brake = key('KeyS','ArrowDown');
-    const sand = Math.abs(lateral) > ROAD + .08;
-    const maxSpeed = sand ? 16 : 30;
+    const surface = surfaceAt(lateral,distance);
+    const sand = surface==='Песок';
+    const maxSpeed = surface==='Асфальт' ? 30 : 16;
     const yawInput = Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
-    steer = damp(steer,yawInput,sand ? 4.6 : 7.3,dt);
-    if(brake){
-      cruise = false;
-      speed = Math.max(0,speed-dt*(sand ? 7 : 8.4));
-    } else if(accelerate){
-      if (speed < maxSpeed) speed = Math.min(maxSpeed,speed+dt*(sand ? 2.7 : 4.25));
-      else speed = damp(speed,maxSpeed,1.6,dt);
-      if(cruise) cruiseTarget=Math.min(27,Math.max(cruiseTarget,speed));
-    } else if(cruise){
-      speed = damp(speed,Math.min(cruiseTarget,maxSpeed),sand ? 1.22 : .68,dt);
+    steer = damp(steer,yawInput,sand ? 4.45 : 7.4,dt);
+    contactTime=Math.max(0,contactTime-dt);
+
+    if (brake) {
+      cruise=false;
+      speed=Math.max(0,speed-dt*(sand ? 7 : 8.4));
+      brakeHeldAtRest = speed<.025 ? brakeHeldAtRest+dt : 0;
     } else {
-      speed = Math.max(0,speed-dt*(sand ? 2.2 : .68));
+      brakeHeldAtRest=0;
+      if (accelerate && (!obstructed || contactTime===0)) {
+        if (speed<maxSpeed) speed=Math.min(maxSpeed,speed+dt*(sand ? 2.7 : 4.25));
+        else speed=damp(speed,maxSpeed,1.6,dt);
+        if (cruise) cruiseTarget=Math.min(27,Math.max(cruiseTarget,speed));
+      } else if (cruise) {
+        speed=damp(speed,Math.min(cruiseTarget,maxSpeed),sand ? 1.22 : .68,dt);
+      } else {
+        speed=Math.max(0,speed-dt*(sand ? 2.2 : .68));
+      }
     }
-    const backingUp = brake && obstructed && speed < .1;
-    const moving = Math.min(1,speed/4.5);
-    const steeringSpeed = Math.max(moving*(1.25+speed*.18),obstructed ? 1.62 : 0);
-    const edge = Math.max(0,lateral-10.25)-Math.max(0,-lateral-14.55);
-    let lateralGoal = steer*steeringSpeed-edge*3.9;
-    if (sand) lateralGoal *= .85;
-    lateralVelocity = damp(lateralVelocity,lateralGoal,sand ? 3.75 : 5.8,dt);
-    const advance = (backingUp ? -1.42 : speed)*dt;
-    const movement = moveBike(distance,lateral,advance,lateralVelocity*dt,bike.root.rotation.y,world.blocksBike);
-    const traveled = movement.distance - distance;
-    distance = movement.distance;
-    lateral = movement.lateral;
-    if (movement.hitSide) lateralVelocity *= .32;
-    if (movement.hitFront) {
+
+    const roadYaw=roadHeading(distance);
+    const wasReversing=reversing;
+    reversing=brake && speed<.025 && (obstructed || brakeHeldAtRest>=.25);
+    if (reversing && !wasReversing) turnHeading=clamp(-bike.root.rotation.y-roadYaw,-.58,.58);
+    reverseSpeed=reversing ? damp(reverseSpeed,1.60,5.1,dt) : 0;
+    const turnLimit=.224+.25/(1+speed*.20);
+    if (!reversing || yawInput!==0) {
+      const target=steer*(reversing ? -.56 : turnLimit);
+      turnHeading=damp(turnHeading,target,reversing ? 4.4 : sand ? 4.8 : 8.1,dt);
+    }
+
+    const signedSpeed=reversing ? -reverseSpeed : speed;
+    const edge=Math.max(0,lateral-10.25)-Math.max(0,-lateral-14.55);
+    const walkingBike=obstructed && !reversing && speed<.20 ? steer*.92 : 0;
+    if (Math.abs(signedSpeed)>.15 || walkingBike) {
+      const nextYaw=-roadYaw-turnHeading;
+      if (!world.blocksBike(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
+    }
+    const facing=-bike.root.rotation.y-roadYaw;
+    const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)+walkingBike-edge*3.9;
+    lateralVelocity=damp(lateralVelocity,lateralGoal,sand ? 4.5 : 8.7,dt);
+    const advance=signedSpeed*Math.cos(facing)*dt;
+    const movement=moveBike(distance,lateral,advance,lateralVelocity*dt,bike.root.rotation.y,world.blocksBike);
+    const traveled=movement.distance-distance;
+    const sideTravel=movement.lateral-lateral;
+    distance=movement.distance;
+    lateral=movement.lateral;
+    if (movement.hitSide) {
+      lateralVelocity*=.36;
+      contactTime=.22;
+    }
+    if (movement.hitFront && !reversing) {
       speed=0;
       cruise=false;
       obstructed=true;
-    } else if (traveled>.05) {
-      obstructed=false;
-    }
-    wheelRotation = (wheelRotation-traveled/bike.wheelRadius) % (Math.PI*2);
-    driveTime += dt;
+      contactTime=.25;
+    } else if (traveled>.010) obstructed=false;
+
+    const wheelTravel=Math.sign(traveled)*Math.hypot(traveled,sideTravel);
+    wheelRotation=(wheelRotation-wheelTravel/bike.wheelRadius)%(Math.PI*2);
+    driveTime+=dt;
     setText(district,districtAt(distance));
-    const shownSpeed = backingUp ? -traveled/Math.max(dt,.001) : speed;
+    const shownSpeed=reversing ? Math.abs(wheelTravel)/dt : speed;
     setText(speedLabel,String(Math.round(shownSpeed*3.6)));
-    const surface = Math.abs(lateral)>ROAD+.08 ? 'Песок' : 'Асфальт';
-    setText(statusLabel,backingUp ? 'Назад' : obstructed ? 'Препятствие · S назад' :
-      surface+(cruise ? ' · Круиз' : ''));
-    if(driveTime>14) rideHints.hidden = true;
+    const currentSurface=surfaceAt(lateral,distance);
+    let status=currentSurface+(cruise ? ' · Круиз' : '');
+    if (reversing) status=Math.abs(traveled)>.001 || !movement.hitFront ? 'Назад' : 'Зажато · R на дорогу';
+    else if (obstructed) status='Препятствие · S назад · R на дорогу';
+    setText(statusLabel,status);
+    if (driveTime>14) rideHints.hidden=true;
+  }
+
+  function setBikeHeight(x,dt) {
+    const yaw=bike.root.rotation.y;
+    const side=-Math.sin(yaw), forward=Math.cos(yaw);
+    const front=surfaceHeightAt(x+side*FRONT_AXLE,distance+forward*FRONT_AXLE);
+    const rear=surfaceHeightAt(x+side*REAR_AXLE,distance+forward*REAR_AXLE);
+    const pitch=Math.atan2(front-rear,FRONT_AXLE-REAR_AXLE);
+    bike.root.rotation.x=damp(bike.root.rotation.x,pitch,18,dt);
+    const slope=Math.sin(bike.root.rotation.x);
+    const pitchClearance=bike.wheelRadius*(1-Math.cos(bike.root.rotation.x));
+    const rollClearance=.11*(1-Math.cos(bike.lean.rotation.z));
+    // Support both wheels while the chassis pitches over a change of grade.
+    return Math.max(front-FRONT_AXLE*slope,rear-REAR_AXLE*slope)+pitchClearance+rollClearance+.017;
   }
 
   let previousTime = performance.now();
@@ -306,21 +382,20 @@ function run() {
     if(state==='ride') physics(dt);
     const center = roadCenter(distance);
     const x = center+lateral;
-    const y = groundHeight(lateral,distance) + .023;
-    const heading = Math.atan2(roadCenter(distance+1)-center + lateralVelocity/Math.max(speed,6),1);
-    const leanDirection = clamp(-.56*steer*Math.min(speed/18,1)-.031*lateralVelocity,-.54,.54);
+    const y=setBikeHeight(x,dt);
+    const leanLimit=.42*Math.min(speed/18,1);
+    const leanDirection=contactTime>0 ? 0 : clamp(-steer*leanLimit-.011*lateralVelocity,-.45,.45);
     bike.root.position.set(x,y,0);
-    const nextYaw = damp(bike.root.rotation.y,-heading,5.1,dt);
-    if (!world.blocksBike(x,distance,nextYaw)) bike.root.rotation.y = nextYaw;
-    if(state!=='pause'){
-      bike.lean.rotation.z = damp(bike.lean.rotation.z,leanDirection,5.3,dt);
-      bike.fork.rotation.y = damp(bike.fork.rotation.y,-.17*steer,5.4,dt);
+    if (state!=='pause') {
+      bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);
+      const forkLimit=.195+.115/(1+speed*.16);
+      bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*steer,6.1,dt);
       bike.poseHands();
-      bike.head.rotation.y = damp(bike.head.rotation.y,-.19*steer,3.1,dt);
-      for(const tire of bike.tires)tire.rotation.x=wheelRotation;
+      bike.head.rotation.y=damp(bike.head.rotation.y,-.19*steer,3.1,dt);
+      for (const tire of bike.tires) tire.rotation.x=wheelRotation;
     }
-    contactShadow.position.set(x + .16,y+.015,.16);
-    contactShadow.rotation.z = -heading;
+    contactShadow.position.set(x+.16,surfaceHeightAt(x+.16,distance-.16)+.016,.16);
+    contactShadow.rotation.set(-Math.PI/2+bike.root.rotation.x,0,bike.root.rotation.y);
     travel.value = distance;
     world.update(distance);
 
@@ -329,7 +404,7 @@ function run() {
     camHeight=damp(camHeight,2.54+ y*.55 + speed*.009,4.6,dt);
     camBehind=damp(camBehind,5.34+speed*.037+.33*framing,3.1,dt);
     camera.position.set(center+camLateral - 1.47*framing,camHeight,camBehind);
-    camAim.set(roadCenter(distance+8)+camLateral*.72 - 1.31*framing,.62+speed*.011+.20*framing,-9.8);
+    camAim.set(roadCenter(distance+8)+camLateral*.72 - 1.31*framing,.62+speed*.011+.20*framing+.49*y,-9.8);
     camera.lookAt(camAim);
     sky.position.copy(camera.position);
     sunLight.target.position.set(center,0,-9);
@@ -358,6 +433,8 @@ function run() {
   });
   renderer.domElement.addEventListener('webglcontextrestored',() => { byId('fault').hidden=true; });
   camLateral=lateral;
+  bike.root.rotation.y=-roadHeading(distance);
+  world.update(distance);
   requestAnimationFrame(frame);
 }
 

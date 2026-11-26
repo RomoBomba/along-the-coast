@@ -1,16 +1,26 @@
 import { roadCenter } from './coastline.js';
 
-// Axle positions and the wider rider/handlebar region, in meters.
+export const FRONT_AXLE = 1.13;
+export const REAR_AXLE = -1.018;
+
 const bikeDisks = [
-  [-1.02, .43],
-  [.06, .59],
-  [1.13, .43],
+  [REAR_AXLE, .454],
+  [.06, .66],
+  [FRONT_AXLE, .454],
 ];
 
-function diskHitsBox(x, distance, radiusSquared, obstacle) {
-  const dx = Math.max(obstacle.left-x, 0, x-obstacle.right);
-  const ds = Math.max(obstacle.front-distance, 0, distance-obstacle.back);
-  return dx*dx + ds*ds < radiusSquared;
+export function boxObstacle(x,distance,width,depth,yaw = 0) {
+  return {x,distance,halfWidth:width*.5,halfDepth:depth*.5,cos:Math.cos(yaw),sin:Math.sin(yaw)};
+}
+
+function diskHitsBox(x,distance,radiusSquared,obstacle) {
+  const dx = x-obstacle.x;
+  const ds = distance-obstacle.distance;
+  const across = dx*obstacle.cos+ds*obstacle.sin;
+  const along = ds*obstacle.cos-dx*obstacle.sin;
+  const gapX = Math.max(0,Math.abs(across)-obstacle.halfWidth);
+  const gapS = Math.max(0,Math.abs(along)-obstacle.halfDepth);
+  return gapX*gapX + gapS*gapS < radiusSquared;
 }
 
 export function bikeHits(x, distance, yaw, obstacles) {
