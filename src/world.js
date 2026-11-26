@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bikeHits, boxObstacle } from './collision.js';
+import { bikeHits, boxObstacle, roadsidePost } from './collision.js';
 
+import goldSkyURL from './assets/gold-sky.jpg';
+import arcadeSkyURL from './assets/arcade-sky.jpg';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, randomFor, roadCenter, shoreOffset, groundHeight, districtIndex, roadGLSL, shoreGLSL } from './coastline.js';
@@ -24,60 +26,40 @@ float noise2(vec2 p) {
 `;
 
 export function makeSky() {
+  const loader = new T.TextureLoader();
+  const maps = [goldSkyURL, arcadeSkyURL].map(src => {
+    const texture = loader.load(src);
+    texture.wrapS = T.RepeatWrapping;
+    texture.minFilter = texture.magFilter = T.LinearFilter;
+    texture.generateMipmaps = false;
+    return texture;
+  });
   const material = new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
     toneMapped: false,
-    uniforms: {
-      sun: { value: sunset },
-      zenith: { value: color('#536881') },
-      haze: { value: color('#d48882') },
-      horizon: { value: color('#e8aa88') },
-      cloudShadow: { value: color('#817184') },
-      cloudLight: { value: color('#fac6a3') },
-      sunlight: { value: color('#ffd698') },
-      sunCore: { value: color('#fff3cc') },
-    },
+    uniforms: { dome: { value:maps[0] } },
     vertexShader: `
-      varying vec3 direction;
-      void main(){ direction=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }
+      varying vec3 ray;
+      void main() {
+        ray = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }
     `,
     fragmentShader: `
-      varying vec3 direction;
-      uniform vec3 sun, zenith, haze, horizon, cloudShadow, cloudLight, sunlight, sunCore;
-      ${noiseGLSL}
-      void main(){
-        vec3 ray=normalize(direction);
-        float h=max(ray.y,0.);
-        vec3 sky=mix(horizon,haze,smoothstep(-.02,.29,h));
-        sky=mix(sky,zenith,smoothstep(.035,.85,pow(h,.73)));
-        float angle=max(0.,1.-dot(ray,sun));
-        sky=mix(sky,sunlight,.68*exp(-10.*angle));
-        float cloudPlane=max(ray.y+.23,.13);
-        vec2 cloud=vec2(ray.x,-ray.z)/cloudPlane;
-        float large=noise2(cloud*vec2(2.2,7.2)+vec2(.9,3.2));
-        float fine=noise2(cloud*vec2(6.7,23.1)+vec2(2.,8.));
-        float lace=large*.72+fine*.28;
-        float layer=smoothstep(.012,.075,h)*(1.-smoothstep(.35,.62,h));
-        float streaks=smoothstep(.43,.70,lace)*layer;
-        float upper=noise2(cloud*vec2(1.4,9.0)+vec2(6.5,2.1));
-        float wisps=smoothstep(.54,.74,upper)*smoothstep(.11,.25,h);
-        vec3 clouds=mix(cloudShadow,cloudLight,clamp(.26+.53*exp(-11.*angle)+(fine-.5)*.65,0.,1.));
-        sky=mix(sky,clouds,streaks*.69);
-        sky=mix(sky,cloudLight,wisps*.20);
-        float halo=exp(-102.*angle);
-        sky=mix(sky,sunlight,halo*.68);
-        float disk=1.-smoothstep(.000125,.00021,angle);
-        sky=mix(sky,sunCore,disk);
-        sky+=(hash21(gl_FragCoord.xy)-.5)*.004;
-        gl_FragColor=vec4(sky,1.);
-        #include <colorspace_fragment>
+      varying vec3 ray;
+      uniform sampler2D dome;
+      void main() {
+        vec3 r = normalize(ray);
+        vec2 uv = vec2(atan(r.x,-r.z)/6.28318530718+.5, (asin(clamp(r.y,-1.,1.))+.08)/1.65079632679);
+        gl_FragColor = vec4(texture2D(dome,uv).rgb,1.);
       }
     `,
   });
-  const sky = new T.Mesh(new T.SphereGeometry(1450, 32, 16), material);
-  sky.renderOrder = -10;
+  const sky = new T.Mesh(new T.SphereGeometry(1450,32,16),material);
   sky.frustumCulled = false;
+  sky.renderOrder = -10;
+  sky.userData.maps = maps;
   return sky;
 }
 
@@ -132,9 +114,13 @@ export function makeWater(travel, clock) {
         base=mix(base,farWater,bright*.14*fade);
 
         float align=dot(normalize(ray.xz),normalize(sun.xz));
-        float shimmer=exp(-max(0.,1.-align)*(70.+140.*f));
+        float spread=max(0.,1.-align);
+        float shimmer=exp(-spread*(112.+133.*f));
+        base=mix(base,gold,exp(-spread*19.)*.10);
+        float bands=noise2(vec2(p.x*.044+p.y*.021,p.y*.63+p.x*.46+clock*.45));
+        float crests=smoothstep(.40,.73,bands+.13*ripple);
         float sparkle=mix(.22,pow(max(0.,bright*.58+warp*.28+ripple*.22),2.0),fade);
-        base=mix(base,gold,clamp(shimmer*(.13+sparkle*1.45)*(.76+.24*f),0.,.82));
+        base=mix(base,gold,clamp(shimmer*(.18+crests*.94+sparkle*.49)*(.81+.19*f),0.,.94));
 
         float phase=waterline+swash*.69;
         float breakers=sin(phase*1.22-clock*1.24+s*.035+warp*1.25);
@@ -586,7 +572,9 @@ export function makeWorld(scene, travel) {
     for (let i = 0; i < 2; i++) {
       const s = start + 13 + i * 42;
       const x = city ? -4.60 : 4.64;
-      solidBox('concrete',roadCenter(s)+x,groundHeight(x,s)+.38,start-s,.132,.76,.136,'#b5a491');
+      const post = roadsidePost(roadCenter(s)+x,s);
+      obstacles.push(post);
+      add('concrete',post.x,groundHeight(x,s)+.38,start-s,2*post.halfWidth,.76,2*post.halfDepth,'#b5a491');
       add('glass',roadCenter(s)+x,groundHeight(x,s)+.69,start-s+.073,.097,.097,.028,'#ffc284');
     }
 

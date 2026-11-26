@@ -135,7 +135,8 @@ function run() {
   const travel = {value:0};
   const timeUniform = {value:0};
   const sky = makeSky();
-  scene.add(sky, makeWater(travel,timeUniform));
+  const water = makeWater(travel,timeUniform);
+  scene.add(sky,water);
   const world = makeWorld(scene,travel);
   const bike = makeBike();
   const seat = makeRiderSeat(bike);
@@ -143,7 +144,8 @@ function run() {
   const contactShadow = makeContactShadow();
   bike.root.rotation.order = 'YXZ';
   scene.add(bike.root,contactShadow);
-  scene.add(new T.HemisphereLight('#e7e6ed','#a59581',1.05));
+  const hemisphere = new T.HemisphereLight();
+  scene.add(hemisphere);
 
   const envMap = new T.PMREMGenerator(renderer);
   const environment = new RoomEnvironment();
@@ -165,7 +167,49 @@ function run() {
   sunLight.shadow.normalBias = .036;
   sunLight.shadow.radius = 1.2;
   scene.add(sunLight,sunLight.target);
-  const sunVector = sunset.clone().multiplyScalar(95);
+
+  const sunVector = new T.Vector3();
+  const fill = new T.DirectionalLight();
+  fill.position.set(8,5,4);
+  scene.add(fill);
+  const looks = {
+    gold: {
+      index:0, sunY:.100, sky:'#e3d2d8', ground:'#a16d57', key:'#ffc381', fill:'#ffc68f',
+      hemiPower:.88, keyPower:2.80, fillPower:.21, fog:'#dfac8f', density:.0046, exposure:1.02, environment:.25,
+      water:{deep:'#397e85', shallows:'#75a499', farWater:'#ab9790', beachGlow:'#987b6b', foam:'#f6dbc1', gold:'#ffcc73', mist:'#eeb181'},
+    },
+    arcade: {
+      index:1, sunY:.085, sky:'#b2a4e5', ground:'#735a80', key:'#ffabaf', fill:'#a4a6ff',
+      hemiPower:.85, keyPower:1.42, fillPower:.51, fog:'#ad78a4', density:.0058, exposure:.91, environment:.18,
+      water:{deep:'#283d64', shallows:'#6d7292', farWater:'#82759e', beachGlow:'#675174', foam:'#d9c8da', gold:'#ff8b93', mist:'#b378a4'},
+    },
+  };
+  const lookInputs = document.querySelectorAll('input[name="sunset-look"]');
+  function selectLook(id) {
+    const preset = looks[id];
+    sky.material.uniforms.dome.value = sky.userData.maps[preset.index];
+    sunset.set(-.555,preset.sunY,-.832).normalize();
+    sunVector.copy(sunset).multiplyScalar(95);
+    hemisphere.color.set(preset.sky);
+    hemisphere.groundColor.set(preset.ground);
+    hemisphere.intensity = preset.hemiPower;
+    sunLight.color.set(preset.key);
+    sunLight.intensity = preset.keyPower;
+    fill.color.set(preset.fill);
+    fill.intensity = preset.fillPower;
+    scene.fog.color.set(preset.fog);
+    scene.fog.density = preset.density;
+    renderer.toneMappingExposure = preset.exposure;
+    scene.environmentIntensity = preset.environment;
+    for (const [key,value] of Object.entries(preset.water)) water.material.uniforms[key].value.set(value);
+    for (const input of lookInputs) input.checked = input.value === id;
+    document.body.dataset.sunset = id;
+    try { localStorage.setItem('coast.sunset',id); } catch {}
+  }
+  for (const input of lookInputs) input.addEventListener('change',() => selectLook(input.value));
+  let preferredLook;
+  try { preferredLook = localStorage.getItem('coast.sunset') ?? localStorage.getItem('coast.sunset-study'); } catch {}
+  selectLook(preferredLook === 'arcade' ? 'arcade' : 'gold');
 
   const app = byId('app');
   const menu = byId('menu');
@@ -178,8 +222,23 @@ function run() {
   const cruiseLabel = byId('cruise-label');
   const speedLabel = byId('speed');
   const statusLabel = byId('ride-status');
+
   let state = 'intro';
-  const startDistance = 15;
+  let rideCamera = 'rear';
+  try {
+    if (localStorage.getItem('coast.ride-camera') === 'offset') rideCamera = 'offset';
+  } catch {}
+  const cameraInputs = document.querySelectorAll('input[name="ride-camera"]');
+  function selectRideCamera(view) {
+    rideCamera = view;
+    for (const input of cameraInputs) input.checked = input.value === view;
+    try { localStorage.setItem('coast.ride-camera', view); } catch {}
+  }
+  for (const input of cameraInputs) {
+    input.checked = input.value === rideCamera;
+    input.addEventListener('change', () => selectRideCamera(input.value));
+  }
+  const startDistance = 145;
   let distance = startDistance;
   let speed = 0;
   let cruise = true;
@@ -362,6 +421,12 @@ function run() {
       return;
     }
     if (state !== 'ride' || event.target instanceof HTMLInputElement) return;
+
+    if (event.code === 'KeyV' && !event.repeat && music.hidden) {
+      selectRideCamera(rideCamera === 'rear' ? 'offset' : 'rear');
+      event.preventDefault();
+      return;
+    }
     if (drivingKeys.has(event.code)) {
       pressed.add(event.code);
       event.preventDefault();
@@ -515,9 +580,14 @@ function run() {
     if(state==='intro') {
       camera.position.set(x+2.85,y+1.72,-2.78);
       camAim.set(x,y+.85,-.08);
+    } else if (rideCamera === 'offset') {
+      camera.position.set(center+camLateral+.72,camHeight,camBehind);
+      camAim.set(roadCenter(distance+8)+camLateral*.72-1.92,1.93+speed*.011+.49*y,-9.8);
     } else {
-      camera.position.set(center+camLateral,camHeight,camBehind);
-      camAim.set(roadCenter(distance+8)+camLateral*.72,.62+speed*.011+.49*y,-9.8);
+      const backX = Math.sin(bike.root.rotation.y);
+      const backZ = Math.cos(bike.root.rotation.y);
+      camera.position.set(x + backX*camBehind, camHeight, backZ*camBehind);
+      camAim.set(x - backX*9.8, .62+speed*.011+.49*y, -backZ*9.8);
     }
     camera.lookAt(camAim);
     sky.position.copy(camera.position);

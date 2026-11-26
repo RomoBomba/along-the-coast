@@ -108,12 +108,37 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
 #ride-status{position:absolute;bottom:var(--rim);right:var(--rim);background:#172e2bdc;color:#f5ecd7;padding:8px 12px;font-size:13px}
 #drop-notice,#fault{position:absolute;inset:10px;z-index:5;background:#1c3534eb;color:#f4ecdb;padding:var(--rim)}
 #drop-notice{pointer-events:none;border:2px dashed #ffce80;display:grid;place-items:center}
+
+.camera-picker{display:flex;align-items:center;justify-content:space-between;gap:5px 10px;flex-wrap:wrap;margin:0 0 clamp(12px,2vh,20px)}
+.camera-options{display:inline-flex;border:1px solid currentColor}
+.camera-options label{display:inline-flex;position:relative;cursor:pointer}
+.camera-options label+label{border-left:1px solid currentColor}
+.camera-options input{position:absolute;opacity:0;width:1px;height:1px}
+.camera-options span{padding:6px 9px;font-size:12px;line-height:1.15;font-weight:650}
+.camera-options input:checked+span{background:var(--ink);color:var(--paper)}
+#app[data-mode=pause] .camera-options input:checked+span{background:#f3dfb3;color:#203b37}
+.camera-options input:focus-visible+span{outline:2px solid #e88343;outline-offset:2px}
+@media(max-height:650px){.camera-picker{margin-bottom:9px}}
+@media(max-width:480px){.camera-picker{grid-column:1/-1;grid-row:4;margin:0}}
+.look-picker{padding:0;margin:0 0 clamp(13px,2.7vh,24px);border:0;min-width:0}
+.look-picker legend{padding:0;margin:0 0 8px;font:600 11px/1.3 Menlo,Consolas,monospace;text-transform:uppercase;letter-spacing:.1em}
+.look-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.look-options label{min-height:38px;padding:6px 7px;position:relative;display:flex;align-items:center;gap:7px;border:1px solid #949b8e;cursor:pointer;font-size:clamp(11px,.96vw,15px);font-weight:600;line-height:1.13}
+.look-options input{position:absolute;width:1px;height:1px;opacity:0}
+.look-options label:has(:checked){background:#1f3e39;color:#fff2d6;border-color:#1f3e39}
+#app[data-mode=pause] .look-options label:has(:checked){background:#f3dfb3;color:#203b37;border-color:#f3dfb3}
+.look-options label:has(:focus-visible){outline:2px solid #e88343;outline-offset:2px}
+.swatch{width:19px;height:19px;border-radius:50%;display:block;flex:none;box-shadow:0 0 0 1px #15272966}
+.natural{background:linear-gradient(#687f95,#e1a887 48%,#ffd583 72%,#9a715e)}
+.neon{background:linear-gradient(#342b78,#9d4ba4 44%,#ff768f 70%,#ffb675)}
+@media(max-height:650px){.look-picker{margin-bottom:9px}.look-picker legend{margin-bottom:4px}.look-options label{min-height:32px}.menu .cover-title{padding-block:8px}}
+@media(max-width:480px){.look-picker{grid-column:1/-1;grid-row:3;margin:0}.look-options label{min-height:30px}.look-picker legend{margin-bottom:3px}}
 </style></head>
 <body><main id="app" data-mode="intro">
 <div class="stage" id="game" aria-hidden="true"></div>
 <aside class="menu" id="menu">
   <header class="mast"><span aria-hidden="true" class="sunmark"></span><button type="button" class="text-btn" id="help" aria-expanded="false" aria-controls="keys"><span class="keyboard" aria-hidden="true"></span>Управление</button></header>
-  <section class="sheet keys" id="keys" aria-labelledby="keys-title" hidden><header><h2 id="keys-title">Управление</h2><button type="button" class="close" aria-label="Закрыть управление">×</button></header><dl><div><dt>Газ и тормоз</dt><dd><kbd>W / S</kbd></dd></div><div><dt>Повороты</dt><dd><kbd>A / D</kbd></dd></div><div><dt>Круиз-контроль</dt><dd><kbd>C</kbd></dd></div><div><dt>Музыка</dt><dd><kbd>M</kbd></dd></div><div><dt>Вернуться на дорогу</dt><dd><kbd>R</kbd></dd></div><div><dt>Пауза</dt><dd><kbd>Esc</kbd></dd></div></dl></section>
+  <section class="sheet keys" id="keys" aria-labelledby="keys-title" hidden><header><h2 id="keys-title">Управление</h2><button type="button" class="close" aria-label="Закрыть управление">×</button></header><dl><div><dt>Газ и тормоз</dt><dd><kbd>W / S</kbd></dd></div><div><dt>Повороты</dt><dd><kbd>A / D</kbd></dd></div><div><dt>Круиз-контроль</dt><dd><kbd>C</kbd></dd></div><div><dt>Музыка</dt><dd><kbd>M</kbd></dd></div><div><dt>Сменить камеру</dt><dd><kbd>V</kbd></dd></div><div><dt>Вернуться на дорогу</dt><dd><kbd>R</kbd></dd></div><div><dt>Пауза</dt><dd><kbd>Esc</kbd></dd></div></dl></section>
   <div class="cover-title"><h1 id="title" aria-label="Вдоль берега"><svg class="race-logo" viewBox="0 0 360 188" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
 <defs>
   <g id="first-line" fill-rule="evenodd">
@@ -158,6 +183,20 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
   <use href="#pause-word" fill="#f7ebce" stroke="#1c3534" stroke-width="1.8" paint-order="stroke fill"/>
   <path d="M-5 66H209L192 70H-9Z" fill="#e99156"/>
 </g></svg></h2></div>
+
+  <fieldset class="look-picker"><legend>Закат</legend>
+    <div class="look-options">
+      <label><input type="radio" name="sunset-look" value="gold" checked><span class="swatch natural"></span><span>Золотой час</span></label>
+      <label><input type="radio" name="sunset-look" value="arcade"><span class="swatch neon"></span><span>Малиновый закат</span></label>
+    </div>
+  </fieldset>
+  <div class="camera-picker" role="group" aria-labelledby="camera-heading">
+    <span id="camera-heading" class="micro">Камера в поездке</span>
+    <div class="camera-options">
+      <label><input type="radio" name="ride-camera" value="rear" checked><span>Сзади</span></label>
+      <label><input type="radio" name="ride-camera" value="offset"><span>Чуть сбоку</span></label>
+    </div>
+  </div>
   <fieldset class="driver-picker" id="rider-picker"><legend id="driver-label">Кто за рулём</legend><div class="cards"></div><div id="rider-message" role="status"></div></fieldset>
   <button class="go" id="go" disabled type="button"><span id="go-text">Поехать</span><svg class="gas-letters" viewBox="0 0 316 71" aria-hidden="true" focusable="false"><g transform="translate(14 7) skewX(-11)" fill="currentColor" fill-rule="evenodd">
 <path transform="translate(0)" d="M0 0H41V56H28V11H13V56H0Z"/>
