@@ -1,119 +1,234 @@
 <!doctype html>
-<html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#34291f">
-<title>Вдоль берега</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><title>Вдоль берега</title>
 <style>
-:root{color-scheme:dark;color:#fff5e7;font-family:system-ui,sans-serif;font-size:15px;--warm:#ffdbab;--ink:#231b17}
+:root{--paper:#f2eddf;--ink:#1a302e;--muted:#535e56;--sun:#f57942;--line:#c4c3b6;--rim:clamp(25px,3vw,51px);--panel:clamp(340px,32.4vw,540px);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--paper)}
 *{box-sizing:border-box}
-[hidden]{display:none!important}
-body{margin:0;background:#4f3934;overflow:hidden}
-button,input{font:inherit}
-button{display:inline-flex;align-items:center;justify-content:center;gap:.58rem;min-height:42px;cursor:pointer;border:1px solid #ffe6c34d;border-radius:7px;padding:0 14px;color:inherit;background:#261d1ac9}
-button:hover{background:#53382bdc}
-button:focus-visible,input:focus-visible{outline:2px solid var(--warm);outline-offset:4px}
-button:disabled{opacity:.44;cursor:default}
-canvas,#game,.shade{position:absolute;inset:0;width:100%;height:100%;display:block}
-.shade{pointer-events:none;background:radial-gradient(ellipse at 55% 43%,transparent 38%,#160e0d52 100%),linear-gradient(0deg,#160c08a8,transparent 37%)}
-body[data-state="intro"] .shade,body[data-state="pause"] .shade{background:radial-gradient(ellipse at 5% 70%,#160e0a9c,transparent 53%),linear-gradient(0deg,#1a0c098c,transparent 42%)}
-.top{position:absolute;top:clamp(16px,3.4vw,46px);left:clamp(16px,3.4vw,46px);right:clamp(16px,3.4vw,46px);display:flex;align-items:flex-start;justify-content:space-between;gap:12px;pointer-events:none}
-.top button,.music{pointer-events:auto}
-#district{font-size:.88rem;margin:0;padding:.63rem .83rem;background:#2a1b17d9;border:1px solid #ffe6c34d;border-radius:7px}
-.top-actions{display:flex;gap:9px;margin-left:auto}
-.top-actions button{white-space:nowrap}
-svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
-.screen{position:absolute;left:clamp(24px,6.5vw,100px);bottom:clamp(32px,9vh,105px);max-width:min(560px,89vw)}
-h1{font-family:Georgia,serif;font-size:clamp(62px,9.7vw,150px);font-weight:400;line-height:.84;letter-spacing:-.074em;text-shadow:0 2px 24px #140c09a8;margin:0 0 28px}
-h1 em{display:block;font-weight:400;color:#ffddb6}
-h2{margin:0;font-weight:600;font-size:1.15rem}
-.intro-copy{font-size:clamp(15px,1.6vw,20px);color:#fff1dc;margin:0 0 24px;max-width:300px;line-height:1.5}
-.primary{min-height:54px;padding:0 22px;background:var(--warm);border-color:var(--warm);color:var(--ink);font-weight:650;box-shadow:0 7px 24px #130b0750}
-.primary:hover{background:#fff0d8;color:var(--ink)}
-.hints{margin:20px 0 0;color:#fff1dd;display:flex;flex-wrap:wrap;gap:10px 17px;font-size:.8rem;text-shadow:0 1px 8px #190f0c}
-.hints span{white-space:nowrap}
-kbd{display:inline-block;font:inherit;font-size:.74rem;border:1px solid #ffebcf66;border-radius:3px;background:#34261f98;padding:1px 5px;color:#fff5e9;margin-right:4px}
-#pause h2{font-family:Georgia,serif;font-size:clamp(47px,7vw,105px);font-weight:400;letter-spacing:-.07em;margin-bottom:16px}
-.hud{position:absolute;right:clamp(20px,4vw,60px);bottom:clamp(20px,4vw,52px);text-align:right;text-shadow:0 1px 13px #1a0c08;pointer-events:none}
-#speed{font-size:clamp(38px,5.1vw,74px);font-weight:350;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.07em}
-.unit{font-size:.92rem;margin-left:7px}
-#ride-status{font-size:.76rem;color:#fff0db;margin-top:9px}
-.ride-hints{position:absolute;left:clamp(20px,4vw,60px);bottom:clamp(22px,4vw,48px);margin:0;pointer-events:none}
-.music{position:absolute;right:clamp(16px,3.4vw,46px);top:calc(clamp(16px,3.4vw,46px) + 51px);width:min(345px,calc(100vw - 32px));background:#261d1af2;border:1px solid #ffdfa14d;border-radius:9px;padding:15px;box-shadow:0 12px 36px #1a0d0a55}
-.music header{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.music header button{min-height:32px;padding:0 9px}
-.music p{color:#ffe9d3;font-size:.83rem;margin:.66rem 0;overflow-wrap:anywhere}
-#choose-music{width:100%;margin-top:4px;background:#573d30}
-.transport{display:flex;gap:5px;margin:11px 0}
-.transport button{min-height:32px;min-width:41px;padding:0 7px}
-.volume{display:flex;gap:7px;align-items:center;margin-left:auto;font-size:.75rem}
-.volume input{width:62px;accent-color:var(--warm)}
-#fault{position:absolute;inset:0;background:#281e1b;padding:14vw 8vw;color:#fbe0c4}
-#fault p{max-width:38rem}
-#drop-notice{position:absolute;inset:12px;border:2px dashed var(--warm);border-radius:9px;pointer-events:none;background:#22181264;display:grid;place-items:center;font-size:1.4rem}
-@media(max-height:570px){h1{font-size:clamp(50px,11vh,80px);margin-bottom:16px}.screen{bottom:18px}.intro-copy{margin-bottom:13px}.hints{margin-top:10px}}
+body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:transparent}button:focus-visible,input:focus-visible{outline:3px solid #008077;outline-offset:4px}[hidden]{display:none!important}
+#app{height:100vh;height:100dvh;min-height:500px;position:relative;isolation:isolate;overflow:hidden;background:#3b3a32}
+.stage{position:absolute;inset:0 0 0 var(--panel);overflow:hidden}
+.stage canvas{display:block;width:100%;height:100%}.stage::after{z-index:1}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#171b16aa 0%,transparent 18%,transparent 88%,#19231e24)}
+.menu{position:absolute;inset:0 auto 0 0;width:var(--panel);padding:var(--rim);background:var(--paper);display:flex;flex-direction:column;overflow:auto}
+.mast,.chapter,.driver-label,.credit,.ride-actions,.speed-line,.keys dl div,.sheet header,.transport{display:flex;align-items:center}
+.mast{justify-content:space-between;border-bottom:1px solid var(--ink);padding-bottom:clamp(12px,2vh,22px)}
+.sunmark{display:inline-block;width:46px;height:29px;position:relative;overflow:hidden;color:var(--ink);flex-shrink:0}
+.sunmark::before{content:"";position:absolute;width:32px;height:32px;left:7px;top:0;border-radius:50%;background:linear-gradient(to bottom,var(--sun) 0 48%,transparent 48% 55%,currentColor 55% 63%,transparent 63% 70%,currentColor 70% 77%,transparent 77% 84%,currentColor 84%)}
+.sunmark::after{content:"";position:absolute;left:0;right:0;top:62%;height:2px;background:currentColor;box-shadow:0 5px currentColor,0 10px currentColor}
+.text-btn{font-size:13px;padding:8px 0;display:inline-flex;align-items:center;gap:9px;font-weight:600}.text-btn:hover,.minor:hover,.media-actions button:hover{text-decoration:underline;text-underline-offset:4px}
+.keyboard{width:18px;height:12px;border:1.5px solid currentColor;border-radius:2px;display:inline-grid;place-items:center}.keyboard:before{content:'';width:11px;height:5px;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px);border-bottom:1px solid currentColor}
+.cover-title{margin:auto 0;display:flex;flex-direction:column;align-items:flex-start;padding:clamp(18px,3.8vh,42px) 0}
+.cover-title h1,.pause-title{font-family:"Archivo Narrow",Impact,"Arial Narrow",Arial,sans-serif;font-weight:900;text-transform:uppercase;font-stretch:condensed;margin:0;letter-spacing:-.037em}
+.cover-title h1{font-size:clamp(68px,min(8.15vw,14vh),142px);line-height:.98;transform:skew(-5deg);transform-origin:0 100%}
+.cover-title h1 span{display:block}
+.driver-picker{border:0;padding:0;margin:0;min-width:0}
+.driver-picker legend,.micro{font:600 11px/1.35 "IBM Plex Mono","PT Mono",Menlo,Consolas,monospace;letter-spacing:.105em;text-transform:uppercase}
+.driver-picker legend{margin:0 0 12px;padding:0}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{position:relative;padding:0;text-align:left;display:block;min-width:0;cursor:pointer}.card input{position:absolute;left:6px;top:6px;opacity:0;width:1px;height:1px}.card:has(:focus-visible){outline:3px solid #008077;outline-offset:4px}
+.portrait{position:relative;display:flex;justify-content:center;overflow:hidden;background:#d2cfc2}
+.portrait img{display:block;width:auto;max-width:100%;height:clamp(78px,15.7vh,157px);object-fit:contain;filter:saturate(.55);mix-blend-mode:multiply;mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+.card:has(:checked) .portrait{background:#eadfc6}.card:has(:checked) img,.card:hover img{filter:none}
+.name{border-bottom:1px solid #90988a;padding:8px 2px;display:flex;align-items:center;justify-content:space-between;font-weight:680;font-size:clamp(16px,1.4vw,21px)}
+.name::after{content:"";width:12px;height:12px;border:1px solid #777f72;border-radius:50%}
+.card:has(:checked) .name{border-bottom:3px solid var(--ink);padding-bottom:6px}
+.card:has(:checked) .name::after{border:4px solid var(--ink);background:var(--sun)}
+.go{display:flex;align-items:center;justify-content:space-between;min-height:clamp(51px,7.2vh,73px);padding:0 20px;background:var(--sun);color:#1b2724;font-weight:740;font-size:clamp(17px,1.5vw,23px);width:100%;margin:clamp(19px,3.7vh,38px) 0 0;letter-spacing:-.025em}
+.go:hover{background:#ff8953}.arrow{display:block;width:24px;height:2px;position:relative;background:currentColor}
+.arrow:after{content:"";position:absolute;right:0;top:-4px;width:9px;height:9px;border-top:2px solid;border-right:2px solid;transform:rotate(45deg)}
+.corner{position:absolute;right:var(--rim);top:var(--rim);display:flex;gap:8px;align-items:center}
+.utility{color:#fff5e8;background:#1a302eef;min-height:38px;padding:0 13px;display:inline-flex;gap:9px;align-items:center;font-size:13px;font-weight:600}
+.utility:hover{background:#284542}.utility.icon{width:38px;padding:0;justify-content:center}
+.eq{display:flex;align-items:center;gap:2px}.eq i{width:2px;height:7px;background:currentColor}.eq i:nth-child(2){height:14px}.eq i:nth-child(3){height:10px}.eq i:nth-child(4){height:5px}
+.pause-bars{display:block;width:9px;height:12px;border-left:3px solid currentColor;border-right:3px solid currentColor}
+.credit{position:absolute;right:var(--rim);left:calc(var(--panel) + var(--rim));bottom:var(--rim);gap:12px;color:#fffaef;text-shadow:0 1px 7px #131a13b0;pointer-events:none}
+.credit:after{content:"";height:1px;background:#fff7df78;flex:1}.pin{width:11px;height:11px;display:inline-block;flex:none;border:2px solid currentColor;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+#app[data-mode="ride"] .stage,#app[data-mode="pause"] .stage{left:0}
 
-#rider-picker{margin:0 0 18px;padding:0;border:0;min-width:0}
-#rider-picker legend{margin:0 0 9px;padding:0;color:#fff2e5;font-size:14px;font-weight:600;text-shadow:0 1px 6px #2a180e}
-.rider-cards{display:flex;gap:12px}
-.rider-card{position:relative;display:block;width:clamp(94px,14vh,138px);height:clamp(100px,16vh,148px);border:2px solid #58483e;border-radius:8px;overflow:hidden;cursor:pointer;background:#eadfcd;box-shadow:0 3px 16px #160e0a52}
-.rider-card img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 38%}
-.rider-card span{position:absolute;inset:auto 0 0;padding:17px 9px 6px;background:linear-gradient(transparent,#251812e8);font-size:.92rem;font-weight:640}
-.rider-card input{position:absolute;width:1px;height:1px;opacity:0}
-.rider-card:hover{border-color:#fff4e7}
-.rider-card:has(input:checked){border-color:var(--warm);box-shadow:0 0 0 1px var(--ink),0 3px 16px #160e0a52}
-.rider-card:has(input:checked)::after{content:'✓';position:absolute;right:5px;top:5px;display:grid;place-content:center;width:19px;height:19px;background:var(--warm);color:var(--ink);border-radius:50%;font-size:13px;font-weight:800}
-.rider-card:focus-within{outline:2px solid white;outline-offset:3px}
-#rider-message:not(:empty){margin-top:6px;padding:3px 6px;background:#261d1ad9;border-radius:4px;font-size:.8rem;width:fit-content}
-@media(max-height:720px){h1{font-size:clamp(52px,12vh,82px);margin-bottom:14px}.intro-copy{margin-bottom:12px}.screen{bottom:clamp(12px,4vh,30px)}}
-@media(max-height:460px){.screen{max-height:94vh;overflow-y:auto;padding:4px}.rider-card{height:76px;width:89px}}
-</style>
-</head>
-<body data-state="intro">
-<div id="game" aria-hidden="true"></div>
-<div class="shade" aria-hidden="true"></div>
-<nav class="top" aria-label="Управление игрой">
-  <p id="district" hidden></p>
-  <div class="top-actions">
-    <button id="pause-control" type="button" aria-label="Пауза" title="Пауза (Esc)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
-    <button id="music-control" type="button" aria-controls="music" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13M9 8l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></svg>Музыка</button>
-  </div>
-</nav>
-<main>
-  <section id="intro" class="screen" aria-label="Начало поездки">
-    <h1>Вдоль <em>берега</em></h1>
-    <p class="intro-copy">Бесконечная поездка на закате.</p>
-    <fieldset id="rider-picker"><legend>Выбери водителя</legend><div class="rider-cards"></div><div id="rider-message" role="status"></div></fieldset>
-    <button disabled id="start" class="primary" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>Поехать</button>
-    <div class="hints"><span><kbd>W</kbd><kbd>S</kbd> газ и тормоз</span><span><kbd>A</kbd><kbd>D</kbd> повороты</span></div>
-  </section>
-  <section id="pause" class="screen" aria-label="Пауза" hidden>
-    <h2>Пауза</h2><button disabled id="resume" class="primary" type="button">Продолжить</button>
-    <div class="hints"><span><kbd>C</kbd> круиз-контроль</span><span><kbd>M</kbd> музыка</span><span><kbd>R</kbd> вернуться на дорогу</span><span><kbd>Esc</kbd> продолжить</span></div>
-  </section>
-  <div id="ride-hints" class="hints ride-hints" hidden><span><kbd>A</kbd><kbd>D</kbd> руль</span><span><kbd>W</kbd><kbd>S</kbd> скорость</span><span><kbd>C</kbd> круиз</span></div>
-  <div id="hud" class="hud" hidden>
-    <div><span id="speed">0</span><span class="unit">км/ч</span></div>
-    <div id="ride-status">Круиз-контроль</div>
-  </div>
-</main>
-<section id="music" class="music" aria-label="Музыка" hidden>
-  <header><h2>Мой плейлист</h2><button type="button" id="close-music" aria-label="Закрыть плейлист">×</button></header>
-  <p id="track" aria-live="polite">Выбери аудиофайлы с компьютера.</p>
-  <input id="audio-files" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden>
-  <button id="choose-music" type="button">Выбрать музыку</button>
-  <div class="transport">
-    <button id="previous" type="button" aria-label="Предыдущий трек" disabled>‹‹</button>
-    <button id="play" type="button" aria-label="Воспроизвести" disabled>▶</button>
-    <button id="next" type="button" aria-label="Следующий трек" disabled>››</button>
-    <label class="volume" for="volume">Звук<input id="volume" type="range" min="0" max="1" step=".01" value=".8"></label>
-  </div>
-  <audio id="audio" preload="metadata" hidden></audio>
-</section>
+#app[data-mode="ride"] .stage::after,#app[data-mode="pause"] .stage::after{background:linear-gradient(0deg,#101b17b8,transparent 26%,transparent 78%,#17221e63)}
+.road-place{position:absolute;left:var(--rim);top:var(--rim);font-size:15px;font-weight:600;display:flex;align-items:center;gap:10px;color:white;text-shadow:0 1px 8px #15231edb}
+.pause-title{font-size:clamp(57px,7.1vw,112px);line-height:.93;transform:skew(-5deg);transform-origin:0 100%}
+#app[data-mode="pause"] .menu{background:#1c3534;color:#f2ecd9;width:var(--panel)}
+#app[data-mode="pause"] .mast{border-color:#acb3a4}#app[data-mode="pause"] .sunmark{color:#e7e8d4}
+#app[data-mode="pause"] .name{border-color:#8e9b8f}#app[data-mode="pause"] .card:has(:checked) .name{border-color:var(--sun)}#app[data-mode="pause"] .card:has(:checked) .name::after{border-color:var(--sun);background:#1c3534}
+.minor{align-self:center;margin:13px 0 -4px;font-size:13px;color:inherit;padding:7px}
+.sheet{position:absolute;z-index:3;top:calc(var(--rim) + 49px);right:var(--rim);width:min(340px,calc(100% - 36px));background:var(--paper);padding:21px 23px;box-shadow:0 8px 28px #131c183b;border-top:3px solid var(--ink)}
+.sheet header{justify-content:space-between;gap:8px;margin-bottom:19px}.sheet h2{font-size:23px;letter-spacing:-.04em;margin:0}.close{font-size:24px;line-height:1;padding:2px 5px}.sheet p{font-size:14px;line-height:1.45}
+.keys dl{margin:0}.keys dl div{justify-content:space-between;padding:10px 0;border-top:1px solid #c4c3b6;font-size:14px}.keys dd{margin:0}.keys kbd{font:12px/1 Menlo,Consolas,monospace}
+.file-button{padding:13px 14px;background:var(--ink);color:white;width:100%;font-size:14px;font-weight:600}.track{overflow-wrap:anywhere}.media-actions{display:flex;justify-content:space-between;align-items:center;margin:12px 0 0}.media-actions button{font-size:13px;padding:6px}.media-actions button:disabled{opacity:.4}.volume{width:86px;accent-color:var(--ink)}
+@media(max-height:620px){:root{--rim:21px}.cover-title{padding:13px 0}.mast{padding-bottom:9px}.driver-picker legend{margin-bottom:7px}.name{padding-top:5px}.go{margin-top:15px}.minor{margin-top:6px}.portrait img{height:76px}}
+@media(max-width:700px){:root{--panel:45vw;--rim:18px}.cover-title h1{font-size:clamp(42px,9vw,64px)}.cards{gap:7px}.portrait img{height:clamp(65px,14vw,100px)}.go{padding:0 12px}.text-btn{font-size:11px;gap:4px}.sunmark{transform:scale(.85);transform-origin:left}.credit{font-size:10px;gap:7px}}
+@media(max-width:480px){:root{--rim:16px}.stage{inset:0 0 36% 0}.menu,#app[data-mode="pause"] .menu{inset:auto 0 0;width:100%;max-height:60%;padding:14px 17px;display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}.mast{border:0;grid-column:1/-1;padding:0}.sunmark{height:24px}.cover-title{padding:0;margin:auto 0}.cover-title h1{font-size:clamp(38px,10vw,52px)}.driver-picker legend{font-size:9px;margin:0 0 5px}.portrait img{height:52px}.name{font-size:13px;padding:4px 0}.card:has(:checked) .name{padding-bottom:2px}.go{grid-column:1/-1;margin:0;min-height:44px}.minor{grid-column:1/-1;margin:0}.credit{display:none}#app[data-mode="ride"] .stage,#app[data-mode="pause"] .stage{bottom:0}.corner{top:14px;right:14px}.road-place{font-size:12px}}
+
+/* The cover and starter share the lettering of a two-colour motorcycle decal. */
+#app[data-mode="intro"] .menu{background-color:#f3edde;background-image:radial-gradient(#765d3a12 .65px,transparent .8px);background-size:4px 4px}
+.cover-title #title{width:100%;max-width:470px;transform:none;line-height:0;font-size:0}
+.race-logo{display:block;width:100%;height:auto;overflow:visible}
+#go{--edge:12px;--face:#f88145;--outline:#173c3a;--sole:#e26a36;--split:67%;position:relative;isolation:isolate;min-height:clamp(53px,7.7vh,75px);padding:0 22px;background:transparent;color:#163939;filter:drop-shadow(2px 4px 0 #153936);transition:transform .14s ease,filter .14s ease}
+#go::before,#go::after{content:"";position:absolute;z-index:-1;clip-path:polygon(var(--edge) 0,100% 0,100% calc(100% - var(--edge)),calc(100% - var(--edge)) 100%,0 100%,0 var(--edge))}
+#go::before{inset:0;background:var(--outline)}
+#go::after{inset:2px;background:linear-gradient(113deg,transparent var(--split),#163f3d var(--split)),linear-gradient(0deg,var(--sole) 0 3px,var(--face) 3px)}
+#go:hover{--face:#ff9a55;transform:translateY(-2px);filter:drop-shadow(2px 6px 0 #153936)}
+#go:active{transform:translate(1px,3px);filter:drop-shadow(1px 1px 0 #153936)}
+.gas-letters,.resume-letters{display:none}
+#go-text{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#app[data-mode="intro"] .gas-letters{display:block;width:clamp(100px,11vw,156px);height:auto}
+#go .arrow{display:none}
+.fast{display:flex;gap:3px;align-items:center}
+.fast i{width:clamp(9px,1.15vw,16px);height:clamp(16px,2.5vh,24px);background:#f88b47;clip-path:polygon(0 0,44% 0,100% 50%,44% 100%,0 100%,55% 50%)}
+.fast i:nth-child(2){background:#f6b659}.fast i:nth-child(3){background:#ffdf87}
+#go:focus-visible{outline-offset:5px}
+#app[data-mode="pause"] #go{--face:#ffd078;--sole:#dd9c52;--outline:#dabd82;--split:73%}
+#app[data-mode="pause"] #go:hover{--face:#ffdd99}
+#app[data-mode="pause"] .resume-letters{display:block;width:58%;max-width:228px;height:auto}
+.cover-title .pause-title{margin:0;width:88%;max-width:350px;line-height:0;transform:none}.pause-logo{display:block;width:100%;height:auto}
+#home{display:flex;align-items:center;align-self:stretch;justify-content:flex-start;gap:12px;min-height:38px;margin:12px 0 0;padding:4px 14px;background:#233e3b;border:1px solid #647a6f;color:#eee7d1;font-size:14px;font-weight:650;font-style:italic}
+#home:hover{color:#ffce82;border-color:#d1b488;text-decoration:none}
+.return-mark{display:grid;place-items:center;width:26px;padding-right:8px;border-right:1px solid #657e70;color:#f5bf7f}.return-mark svg{display:block;width:19px;height:16px}
+.menu{--head-height:clamp(45px,6.5vh,63px)}
+.mast{height:var(--head-height);flex:none}
+.sheet.keys{inset:calc(var(--rim) + var(--head-height) + 4px) var(--rim) auto;width:auto;max-height:calc(100% - 2 * var(--rim) - var(--head-height) - 4px);overflow:auto;overscroll-behavior:contain;color:var(--ink)}
+.meter{position:absolute;left:var(--rim);bottom:var(--rim);width:clamp(144px,12.4vw,180px);aspect-ratio:1;filter:drop-shadow(0 3px 4px #111b16a8);color:#f2ebd4}
+.dial{display:block;width:100%;height:100%}
+.readout{position:absolute;inset:54% 12% auto;height:17%;display:flex;align-items:baseline;justify-content:center;gap:4px;line-height:1}
+#speed{font:700 clamp(22px,2.05vw,30px)/1 "IBM Plex Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.07em}
+.speed-unit{font:600 10px/1 Arial,sans-serif;color:#d2d2b9}
+#cruise{position:absolute;top:73%;left:50%;transform:translateX(-50%);min-height:24px;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:5px;padding:3px 7px;background:#10211e;border:1px solid #46574b;border-radius:4px;color:#d7dfce;font:700 9px/1 Arial,sans-serif;text-transform:uppercase;letter-spacing:.025em}
+#cruise:hover{border-color:#adb29b}#cruise:focus-visible{outline-color:#f9d895;outline-offset:2px}
+.lamp{width:7px;height:7px;border:1px solid #7e8977;border-radius:50%;background:#465147}
+#cruise[aria-pressed="true"] .lamp{background:#a2e7a4;border-color:#c9efbb;box-shadow:0 0 5px #9ce99b77}
+@media(prefers-reduced-motion:reduce){#go{transition:none}#go:hover,#go:active{transform:none}}
+@media(max-width:480px){#go{min-height:44px}.cover-title #title{max-width:240px}.menu{--head-height:32px}.menu:has(.keys:not([hidden])){min-height:min(365px,60dvh)}.sheet.keys{padding:13px 16px}.sheet.keys header{margin-bottom:9px}.sheet.keys dl div{padding:7px 0}}
+
+#go:disabled{cursor:wait}
+#rider-picker[aria-busy="true"] input:checked ~ .portrait::after{content:"";position:absolute;bottom:7px;right:7px;width:11px;height:11px;border:2px solid #77847a;border-top-color:#173d39;border-radius:50%;opacity:0;animation:loading .85s linear .6s infinite}
+@keyframes loading{from{opacity:1;transform:rotate(0)}to{opacity:1;transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#rider-picker[aria-busy="true"] input:checked ~ .portrait::after{animation:none;opacity:1}}
+#rider-message:not(:empty){padding-top:6px;font-size:13px}
+#ride-status{position:absolute;bottom:var(--rim);right:var(--rim);background:#172e2bdc;color:#f5ecd7;padding:8px 12px;font-size:13px}
+#drop-notice,#fault{position:absolute;inset:10px;z-index:5;background:#1c3534eb;color:#f4ecdb;padding:var(--rim)}
+#drop-notice{pointer-events:none;border:2px dashed #ffce80;display:grid;place-items:center}
+</style></head>
+<body><main id="app" data-mode="intro">
+<div class="stage" id="game" aria-hidden="true"></div>
+<aside class="menu" id="menu">
+  <header class="mast"><span aria-hidden="true" class="sunmark"></span><button type="button" class="text-btn" id="help" aria-expanded="false" aria-controls="keys"><span class="keyboard" aria-hidden="true"></span>Управление</button></header>
+  <section class="sheet keys" id="keys" aria-labelledby="keys-title" hidden><header><h2 id="keys-title">Управление</h2><button type="button" class="close" aria-label="Закрыть управление">×</button></header><dl><div><dt>Газ и тормоз</dt><dd><kbd>W / S</kbd></dd></div><div><dt>Повороты</dt><dd><kbd>A / D</kbd></dd></div><div><dt>Круиз-контроль</dt><dd><kbd>C</kbd></dd></div><div><dt>Музыка</dt><dd><kbd>M</kbd></dd></div><div><dt>Вернуться на дорогу</dt><dd><kbd>R</kbd></dd></div><div><dt>Пауза</dt><dd><kbd>Esc</kbd></dd></div></dl></section>
+  <div class="cover-title"><h1 id="title" aria-label="Вдоль берега"><svg class="race-logo" viewBox="0 0 360 188" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <g id="first-line" fill-rule="evenodd">
+<path transform="translate(0)" d="M0 0H32L40 8V22L34 27L40 32V47L31 56H0Z M12 10V22H25L28 19V13L25 10Z M12 33V46H25L28 43V36L25 33Z"/>
+<path transform="translate(44)" d="M0 44H5L15 0H43V44H49V62H38V56H11V62H0Z M17 44H31V11H25Z"/>
+<path transform="translate(98)" d="M9 0H34L42 8V47L33 56H8L0 48V9Z M13 13V43L16 46H26L29 43V13L26 10H16Z"/>
+<path transform="translate(144)" d="M0 56V46H3L15 0H42V56H29V11H24L15 48L8 56Z"/>
+<path transform="translate(191)" d="M0 0H13V21H31L40 30V47L31 56H0Z M13 32V45H25L28 42V35L25 32Z"/></g>
+  <g id="last-line" fill-rule="evenodd">
+<path transform="translate(0)" d="M0 0H41L38 11H13V21H32L41 30V47L32 56H0Z M13 32V45H26L29 42V35L26 32Z"/>
+<path transform="translate(45)" d="M0 0H36L33 11H13V22H32L29 33H13V45H36L33 56H0Z"/>
+<path transform="translate(85)" d="M0 0H31L40 8V29L31 38H13V56H0Z M13 11V27H24L27 24V14L24 11Z"/>
+<path transform="translate(129)" d="M0 0H36L33 11H13V22H32L29 33H13V45H36L33 56H0Z"/>
+<path transform="translate(169)" d="M0 0H34L31 11H13V56H0Z"/>
+<path transform="translate(207)" d="M0 56L16 0H38L44 56H31L30 44H16L13 56Z M19 33H29L27 10H25Z"/></g>
+</defs>
+<g transform="rotate(-6 175 95)">
+  <g fill="#277673">
+<path d="M9 33H39L36 38H3Z"/>
+<path d="M2 43H35L32 47H0Z"/>
+<path d="M7 52H30L28 55H4Z"/></g>
+  <g transform="translate(47 19) skewX(-12) scale(1.10 .96)">
+    <use href="#first-line" x="2" y="4" fill="#e58145"/>
+    <use href="#first-line" fill="#153d3d"/>
+  </g>
+  <g transform="translate(26 84) skewX(-12) scale(1.22 1.12)" stroke-linejoin="round" paint-order="stroke fill">
+    <use href="#last-line" x="4" y="7" fill="#17393a" stroke="#17393a" stroke-width="3.8"/>
+    <use href="#last-line" x="2.7" y="4.3" fill="#f3743c" stroke="#17393a" stroke-width="2.2"/>
+    <use href="#last-line" fill="#ffd273" stroke="#17393a" stroke-width="3.4"/>
+  </g>
+  <path d="M11 162L339 157L328 163L7 168Z" fill="#20605c"/>
+<path d="M40 171L315 165L299 171L37 174Z" fill="#e66b36"/>
+</g></svg></h1><h2 class="pause-title" id="pause-title" aria-label="Пауза" hidden><svg class="pause-logo" viewBox="0 0 282 96" aria-hidden="true" focusable="false">
+<defs><g fill-rule="evenodd" id="pause-word">
+<path transform="translate(0)" d="M0 0H41V56H28V11H13V56H0Z"/>
+<path transform="translate(45)" d="M0 56L16 0H38L44 56H31L30 44H16L13 56Z M19 33H29L27 10H25Z"/>
+<path transform="translate(93)" d="M0 0H14L22 22L30 0H43L25 46L16 56H3L6 45H13L16 39Z"/>
+<path transform="translate(140)" d="M2 0H31L39 8V22L33 28L39 34V48L31 56H0L3 45H24L27 42V36L23 33H9L12 23H24L27 20V14L24 11H0Z"/>
+<path transform="translate(183)" d="M0 56L16 0H38L44 56H31L30 44H16L13 56Z M19 33H29L27 10H25Z"/></g></defs>
+<g transform="rotate(-4 140 48) translate(30 13) skewX(-14)">
+  <use href="#pause-word" x="3" y="4" fill="#ef925a"/>
+  <use href="#pause-word" fill="#f7ebce" stroke="#1c3534" stroke-width="1.8" paint-order="stroke fill"/>
+  <path d="M-5 66H209L192 70H-9Z" fill="#e99156"/>
+</g></svg></h2></div>
+  <fieldset class="driver-picker" id="rider-picker"><legend id="driver-label">Кто за рулём</legend><div class="cards"></div><div id="rider-message" role="status"></div></fieldset>
+  <button class="go" id="go" disabled type="button"><span id="go-text">Поехать</span><svg class="gas-letters" viewBox="0 0 316 71" aria-hidden="true" focusable="false"><g transform="translate(14 7) skewX(-11)" fill="currentColor" fill-rule="evenodd">
+<path transform="translate(0)" d="M0 0H41V56H28V11H13V56H0Z"/>
+<path transform="translate(44)" d="M9 0H34L42 8V47L33 56H8L0 48V9Z M13 13V43L16 46H26L29 43V13L26 10H16Z"/>
+<path transform="translate(89)" d="M0 0H36L33 11H13V22H32L29 33H13V45H36L33 56H0Z"/>
+<path transform="translate(128)" d="M0 0H15L22 18L29 0H42L29 27L42 56H27L20 37L12 56H0L13 27Z"/>
+<path transform="translate(173)" d="M0 56L16 0H38L44 56H31L30 44H16L13 56Z M19 33H29L27 10H25Z"/>
+<path transform="translate(220)" d="M0 0H41L38 11H26V56H13V11H0Z"/>
+<path transform="translate(264)" d="M0 0H13V21H31L40 30V47L31 56H0Z M13 32V45H25L28 42V35L25 32Z"/></g></svg><svg class="resume-letters" viewBox="0 0 487 72" aria-hidden="true" focusable="false"><g transform="translate(15 6) skewX(-12)" fill="currentColor" fill-rule="evenodd">
+<path transform="translate(0)" d="M0 0H41V56H28V11H13V56H0Z"/>
+<path transform="translate(44)" d="M0 0H31L40 8V29L31 38H13V56H0Z M13 11V27H24L27 24V14L24 11Z"/>
+<path transform="translate(87)" d="M9 0H34L42 8V47L33 56H8L0 48V9Z M13 13V43L16 46H26L29 43V13L26 10H16Z"/>
+<path transform="translate(132)" d="M0 44H5L15 0H43V44H49V62H38V56H11V62H0Z M17 44H31V11H25Z"/>
+<path transform="translate(185)" d="M9 0H34L42 8V47L33 56H8L0 48V9Z M13 13V43L16 46H26L29 43V13L26 10H16Z"/>
+<path transform="translate(230)" d="M0 56V46H3L15 0H42V56H29V11H24L15 48L8 56Z"/>
+<path transform="translate(276)" d="M0 0H14L23 22H25V0H37V22H39L48 0H62L49 27L62 56H48L39 34H37V56H25V34H23L14 56H0L13 27Z"/>
+<path transform="translate(341)" d="M0 0H12V34L28 0H43V56H31V22L15 56H0Z"/>
+<path transform="translate(387)" d="M0 0H41L38 11H26V56H13V11H0Z"/>
+<path transform="translate(431)" d="M0 0H13V21H31L40 30V47L31 56H0Z M13 32V45H25L28 42V35L25 32Z"/></g></svg><span class="fast" aria-hidden="true"><i></i><i></i><i></i></span><span aria-hidden="true" class="arrow"></span></button>
+  <button type="button" class="minor" id="home" hidden><span class="return-mark" aria-hidden="true"><svg viewBox="0 0 24 16" focusable="false">
+<path d="M20 2v6H4m5-5L4 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span>На главный экран</span></button>
+</aside>
+<div class="corner"><button type="button" class="utility" id="music-control" aria-controls="music" aria-expanded="false"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Музыка</button><button type="button" class="utility icon" aria-label="Пауза" title="Пауза (Esc)" id="pause" hidden><b class="pause-bars" aria-hidden="true"></b></button></div>
+<div id="ride-status" role="status" hidden></div>
+<div class="credit micro" id="credit"><span class="pin" aria-hidden="true"></span>Городской пляж</div>
+<div class="road-place" id="road-place" hidden><span class="pin" aria-hidden="true"></span><span id="district">Городской пляж</span></div>
+<div class="meter" id="meter" role="group" aria-label="Спидометр" hidden>
+  <svg class="dial" viewBox="0 0 176 176" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="bezel" x2=".35" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#e3dac4"/><stop offset=".18" stop-color="#858d81"/><stop offset=".49" stop-color="#343e3c"/><stop offset=".69" stop-color="#717a70"/><stop offset="1" stop-color="#293431"/></linearGradient>
+      <linearGradient id="enamel" x2="0" y2="1"><stop stop-color="#253d38"/><stop offset="1" stop-color="#122522"/></linearGradient>
+    </defs>
+    <circle cx="88" cy="88" r="86" fill="url(#bezel)" stroke="#242e29" stroke-width="2"/>
+    <circle cx="88" cy="88" r="81.5" fill="url(#enamel)" stroke="#101c19" stroke-width="2"/>
+    <path d="M42.75 128.25L35.67 135.33" stroke="#efce94" stroke-width="2.3"/>
+<path d="M30.63 121.33L26.47 124.11" stroke="#9ca89b" stroke-width="1"/>
+<path d="M24.25 109.41L19.63 111.32" stroke="#9ca89b" stroke-width="1"/>
+<path d="M20.33 96.46L15.42 97.44" stroke="#9ca89b" stroke-width="1"/>
+<path d="M24.00 83.00L14.00 83.00" stroke="#efce94" stroke-width="2.3"/>
+<path d="M20.33 69.54L15.42 68.56" stroke="#9ca89b" stroke-width="1"/>
+<path d="M24.25 56.59L19.63 54.68" stroke="#9ca89b" stroke-width="1"/>
+<path d="M30.63 44.67L26.47 41.89" stroke="#9ca89b" stroke-width="1"/>
+<path d="M42.75 37.75L35.67 30.67" stroke="#efce94" stroke-width="2.3"/>
+<path d="M49.67 25.63L46.89 21.47" stroke="#9ca89b" stroke-width="1"/>
+<path d="M61.59 19.25L59.68 14.63" stroke="#9ca89b" stroke-width="1"/>
+<path d="M74.54 15.33L73.56 10.42" stroke="#9ca89b" stroke-width="1"/>
+<path d="M88.00 19.00L88.00 9.00" stroke="#efce94" stroke-width="2.3"/>
+<path d="M101.46 15.33L102.44 10.42" stroke="#9ca89b" stroke-width="1"/>
+<path d="M114.41 19.25L116.32 14.63" stroke="#9ca89b" stroke-width="1"/>
+<path d="M126.33 25.63L129.11 21.47" stroke="#9ca89b" stroke-width="1"/>
+<path d="M133.25 37.75L140.33 30.67" stroke="#efce94" stroke-width="2.3"/>
+<path d="M145.37 44.67L149.53 41.89" stroke="#9ca89b" stroke-width="1"/>
+<path d="M151.75 56.59L156.37 54.68" stroke="#9ca89b" stroke-width="1"/>
+<path d="M155.67 69.54L160.58 68.56" stroke="#9ca89b" stroke-width="1"/>
+<path d="M152.00 83.00L162.00 83.00" stroke="#efce94" stroke-width="2.3"/>
+<path d="M155.67 96.46L160.58 97.44" stroke="#9ca89b" stroke-width="1"/>
+<path d="M151.75 109.41L156.37 111.32" stroke="#9ca89b" stroke-width="1"/>
+<path d="M145.37 121.33L149.53 124.11" stroke="#9ca89b" stroke-width="1"/>
+<path d="M133.25 128.25L140.33 135.33" stroke="#efce94" stroke-width="2.3"/><g text-anchor="middle" fill="#e3dfc9" font-family="Arial,sans-serif" font-size="9.5" font-weight="600"><text x="49.11" y="124.89">0</text><text x="33.00" y="86.00">20</text><text x="49.11" y="47.11">40</text><text x="88.00" y="31.00">60</text><text x="126.89" y="47.11">80</text><text x="143.00" y="86.00">100</text><text x="126.89" y="124.89">120</text></g>
+    <g id="needle" transform="rotate(-22.5 88 83)">
+<path d="M85.8 92 87 35 88 20 89.1 35 90.2 92Z" fill="#ff9359"/></g>
+    <circle cx="88" cy="83" r="5.1" fill="#162421" stroke="#93a193" stroke-width="1.2"/>
+  </svg>
+  <div class="readout"><span id="speed">50</span><span class="speed-unit">км/ч</span></div>
+  <button type="button" id="cruise" aria-pressed="true" aria-label="Круиз-контроль" title="Круиз-контроль (C)"><span class="lamp" aria-hidden="true"></span><span id="cruise-label">Круиз вкл</span></button>
+</div>
+<section id="music" class="sheet" aria-labelledby="playlist-title" hidden><header><h2 id="playlist-title">Моя музыка</h2><button class="close" type="button" id="close-music" aria-label="Закрыть музыку">×</button></header><button type="button" class="file-button" id="choose-music">Выбрать с компьютера</button><input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple id="audio-files" hidden><p class="track" id="track" aria-live="polite">Выбери аудиофайлы с компьютера.</p><div class="media-actions"><button type="button" id="previous" aria-label="Предыдущий трек" disabled>‹</button><button type="button" id="play" aria-label="Воспроизвести" disabled>▶</button><button type="button" id="next" aria-label="Следующий трек" disabled>›</button><input type="range" class="volume" id="volume" aria-label="Громкость" min="0" max="1" step=".01" value=".8"></div><audio id="audio"></audio></section>
+
 <div id="drop-notice" hidden>Отпусти файлы, чтобы добавить музыку</div>
-<section id="fault" hidden><h2>Не удалось запустить 3D</h2><p>Попробуй открыть игру в браузере с WebGL 2 и включённым аппаратным ускорением.</p></section>
+<section id="fault" hidden><h2>Не удалось запустить 3D</h2><p>Открой игру в браузере с WebGL 2 и включённым аппаратным ускорением.</p></section>
+</main>
 <script>/* LICENSE */</script>
 <script>/* BUNDLE */</script>
-</body>
-</html>
+</body></html>

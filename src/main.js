@@ -25,8 +25,22 @@ let playlist = [];
 let selected = 0;
 let audioURL = '';
 let dropDepth = 0;
+const help = byId('help');
+const helpSheet = byId('keys');
+
+function showHelp(open) {
+  helpSheet.hidden = !open;
+  help.setAttribute('aria-expanded',String(open));
+  if (open) {
+    showMusic(false);
+    helpSheet.querySelector('.close').focus();
+  }
+}
+help.addEventListener('click',() => showHelp(helpSheet.hidden));
+helpSheet.querySelector('.close').addEventListener('click',() => { showHelp(false); help.focus(); });
 
 function showMusic(open) {
+  if (open) showHelp(false);
   music.hidden = !open;
   musicButton.setAttribute('aria-expanded',String(open));
 }
@@ -112,7 +126,8 @@ function run() {
   renderer.toneMappingExposure = 1.10;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
-  byId('game').appendChild(renderer.domElement);
+  const stage = byId('game');
+  stage.appendChild(renderer.domElement);
 
   const camera = new T.PerspectiveCamera(49,1,.065,2200);
   const scene = new T.Scene();
@@ -152,18 +167,20 @@ function run() {
   scene.add(sunLight,sunLight.target);
   const sunVector = sunset.clone().multiplyScalar(95);
 
-  const intro = byId('intro');
-  const pause = byId('pause');
-  const pauseButton = byId('pause-control');
+  const app = byId('app');
+  const menu = byId('menu');
+  const go = byId('go');
+  const pauseButton = byId('pause');
   const district = byId('district');
-  const hud = byId('hud');
+  const hud = byId('meter');
+  const needle = byId('needle');
+  const cruiseButton = byId('cruise');
+  const cruiseLabel = byId('cruise-label');
   const speedLabel = byId('speed');
-  const rideHints = byId('ride-hints');
   const statusLabel = byId('ride-status');
-  const startButton = byId('start');
-  const resumeButton = byId('resume');
   let state = 'intro';
-  let distance = 6.5;
+  const startDistance = 15;
+  let distance = startDistance;
   let speed = 0;
   let cruise = true;
   let obstructed = false;
@@ -180,7 +197,6 @@ function run() {
   let camLateral = 0;
   let camHeight = 2.50;
   let camBehind = 5.55;
-  let framing = 1;
   let driveTime = 0;
   let quality = Math.min(1.5,window.devicePixelRatio || 1);
   let performanceTime = 0;
@@ -192,24 +208,33 @@ function run() {
   const camAim = new T.Vector3();
 
   function resize() {
-    camera.aspect = innerWidth / innerHeight;
-    camera.fov = camera.aspect < 1.3 ? 57 : 49;
+    const width = Math.max(1,stage.clientWidth), height = Math.max(1,stage.clientHeight);
+    camera.clearViewOffset();
+    camera.aspect = width / height;
+    if (state === 'intro') {
+      // Match the crop of the 16:10 cover, including the clear view of the rider's face.
+      const fullWidth = Math.max(width,height*1.6), fullHeight = fullWidth/1.6;
+      camera.fov = 40;
+      camera.setViewOffset(fullWidth,fullHeight,(fullWidth-width)*.64,(fullHeight-height)*.5,width,height);
+    } else camera.fov = camera.aspect < 1.3 ? 57 : 49;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(quality);
-    renderer.setSize(innerWidth,innerHeight,false);
+    renderer.setSize(width,height,false);
   }
   window.addEventListener('resize',resize);
+  new ResizeObserver(resize).observe(stage);
   resize();
 
   const picker=byId('rider-picker');
-  const choices=picker.querySelector('.rider-cards');
+  const choices=picker.querySelector('.cards');
   const message=byId('rider-message');
   let request=0;
   let mounted='';
   async function chooseRider(rider) {
     const version=++request;
-    startButton.disabled=resumeButton.disabled=true;
-    message.textContent='Загружаем водителя…';
+    go.disabled=true;
+    message.textContent='';
+    picker.setAttribute('aria-busy','true');
     try {
       const ready=await seat.prepare(rider);
       if(version!==request)return;
@@ -217,14 +242,16 @@ function run() {
       mounted=rider.id;
       document.body.dataset.rider=rider.id;
       try {localStorage.setItem('coast.rider',rider.id);} catch {}
-      message.textContent='';
     } catch(error) {
       if(version!==request)return;
       console.error(error);
       for(const input of choices.querySelectorAll('input'))input.checked=input.value===mounted;
       message.textContent='Не удалось загрузить водителя. Выбери карточку ещё раз.';
     } finally {
-      if(version===request)startButton.disabled=resumeButton.disabled=!mounted;
+      if(version===request) {
+        picker.removeAttribute('aria-busy');
+        go.disabled=!mounted;
+      }
     }
   }
   let preferred;
@@ -232,12 +259,13 @@ function run() {
   const initial=riders.find(r=>r.id===preferred)??riders[0];
   for(const rider of riders) {
     const label=document.createElement('label');
-    label.className='rider-card';
+    label.className='card';
     const input=document.createElement('input');
     input.type='radio';input.name='rider';input.value=rider.id;input.checked=rider===initial;
     const image=new Image();image.src=rider.portrait;image.alt='';
-    const name=document.createElement('span');name.textContent=rider.name;
-    label.append(input,image,name);
+    const portrait=document.createElement('span');portrait.className='portrait';portrait.append(image);
+    const name=document.createElement('span');name.className='name';name.textContent=rider.name;
+    label.append(input,portrait,name);
     choices.append(label);
     input.addEventListener('change',()=>chooseRider(rider));
   }
@@ -245,17 +273,21 @@ function run() {
   function setState(value) {
     state = value;
     document.body.dataset.state = state;
-    intro.hidden = state !== 'intro';
-    pause.hidden = state !== 'pause';
-    if(state!=='ride') {
-      (state==='intro'?startButton:resumeButton).before(picker);
-      picker.querySelector('legend').textContent=state==='intro'?'Выбери водителя':'Сменить водителя';
-    }
+    app.dataset.mode = state;
+    const cover = state === 'intro';
     const riding = state === 'ride';
+    menu.hidden = riding;
+    byId('title').hidden = byId('credit').hidden = !cover;
+    byId('pause-title').hidden = byId('home').hidden = state !== 'pause';
+    setText(byId('go-text'),cover?'Поехать':'Продолжить');
+    setText(byId('driver-label'),cover?'Кто за рулём':'Сменить водителя');
+    showHelp(false);
+    showMusic(false);
     hud.hidden = !riding;
-    district.hidden = !riding;
+    byId('road-place').hidden = !riding;
     pauseButton.hidden = !riding;
-    rideHints.hidden = !riding || driveTime > 14;
+    statusLabel.hidden = !riding || !statusLabel.textContent;
+    resize();
     if (riding && !music.contains(document.activeElement)) document.activeElement?.blur();
     if (!riding) pressed.clear();
   }
@@ -285,12 +317,30 @@ function run() {
   function togglePause() {
     if (state === 'ride') {
       setState('pause');
-      resumeButton.focus({preventScroll:true});
-    } else if (state === 'pause' && !resumeButton.disabled) setState('ride');
+      go.focus({preventScroll:true});
+    } else if (state === 'pause' && !go.disabled) setState('ride');
   }
-  startButton.addEventListener('click',begin);
-  resumeButton.addEventListener('click',togglePause);
+  go.addEventListener('click',() => state === 'intro' ? begin() : togglePause());
   pauseButton.addEventListener('click',togglePause);
+  byId('home').addEventListener('click',() => {
+    distance=startDistance;
+    returnToRoad();
+    cruise=true;
+    cruiseTarget=50/3.6;
+    wheelRotation=driveTime=look=0;
+    bike.fork.rotation.y=bike.root.rotation.x=0;
+    camLateral=lateral;
+    camHeight=2.50;
+    camBehind=5.55;
+    setText(statusLabel,'');
+    setState('intro');
+    go.focus({preventScroll:true});
+  });
+  function toggleCruise() {
+    cruise=!cruise;
+    if (cruise) cruiseTarget=Math.max(9.0,speed);
+  }
+  cruiseButton.addEventListener('click',toggleCruise);
   window.addEventListener('blur',() => pressed.clear());
   document.addEventListener('visibilitychange',() => { if (document.hidden) pressed.clear(); });
   window.addEventListener('keydown',(event) => {
@@ -299,6 +349,9 @@ function run() {
       if (!music.hidden) {
         showMusic(false);
         musicButton.focus();
+      } else if (!helpSheet.hidden) {
+        showHelp(false);
+        help.focus();
       } else if (state !== 'intro') togglePause();
       event.preventDefault();
       return;
@@ -318,8 +371,7 @@ function run() {
       event.preventDefault();
     }
     if (event.code === 'KeyC' && !event.repeat) {
-      cruise = !cruise;
-      if (cruise) cruiseTarget = Math.max(9.0,speed);
+      toggleCruise();
       event.preventDefault();
     }
   });
@@ -399,13 +451,21 @@ function run() {
     driveTime+=dt;
     setText(district,districtAt(distance));
     const shownSpeed=reversing ? Math.abs(wheelTravel)/dt : speed;
-    setText(speedLabel,String(Math.round(shownSpeed*3.6)));
+    const kmh=Math.round(shownSpeed*3.6);
+    if(speedLabel.textContent!==String(kmh)) {
+      setText(speedLabel,String(kmh));
+      needle.setAttribute('transform',`rotate(${-135+2.25*clamp(kmh,0,120)} 88 83)`);
+    }
+    if(cruiseButton.getAttribute('aria-pressed')!==String(cruise)) {
+      cruiseButton.setAttribute('aria-pressed',String(cruise));
+      setText(cruiseLabel,cruise?'Круиз вкл':'Круиз выкл');
+    }
     const currentSurface=surfaceAt(lateral,distance);
-    let status=currentSurface+(cruise ? ' · Круиз' : '');
+    let status=currentSurface==='Асфальт'?'':currentSurface;
     if (reversing) status=Math.abs(traveled)>.001 || !movement.hitFront ? 'Назад' : 'Зажато · R на дорогу';
     else if (obstructed) status='Препятствие · S назад · R на дорогу';
     setText(statusLabel,status);
-    if (driveTime>14) rideHints.hidden=true;
+    statusLabel.hidden=!status;
   }
 
   function setBikeHeight(x,dt) {
@@ -449,12 +509,16 @@ function run() {
     contactShadow.position.set(x+.16,world.rideHeightAt(x+.16,distance-.16)+.016,.16);
     contactShadow.rotation.set(-Math.PI/2+bike.root.rotation.x,0,bike.root.rotation.y);
 
-    framing=damp(framing,state==='intro'?1:0,2.3,dt);
     camLateral=damp(camLateral,lateral,5.0,dt);
     camHeight=damp(camHeight,2.54+ y*.55 + speed*.009,4.6,dt);
-    camBehind=damp(camBehind,5.34+speed*.037+.33*framing,3.1,dt);
-    camera.position.set(center+camLateral - 1.47*framing,camHeight,camBehind);
-    camAim.set(roadCenter(distance+8)+camLateral*.72 - 1.31*framing,.62+speed*.011+.20*framing+.49*y,-9.8);
+    camBehind=damp(camBehind,5.34+speed*.037,3.1,dt);
+    if(state==='intro') {
+      camera.position.set(x+2.85,y+1.72,-2.78);
+      camAim.set(x,y+.85,-.08);
+    } else {
+      camera.position.set(center+camLateral,camHeight,camBehind);
+      camAim.set(roadCenter(distance+8)+camLateral*.72,.62+speed*.011+.49*y,-9.8);
+    }
     camera.lookAt(camAim);
     sky.position.copy(camera.position);
     sunLight.target.position.set(center,0,-9);
@@ -484,6 +548,7 @@ function run() {
   renderer.domElement.addEventListener('webglcontextrestored',() => { byId('fault').hidden=true; });
   camLateral=lateral;
   bike.root.rotation.y=-roadHeading(distance);
+  setState('intro');
   world.update(distance);
   requestAnimationFrame(frame);
 }
@@ -492,6 +557,6 @@ try {
   run();
 } catch (error) {
   console.error(error);
-  byId('start').disabled=true;
+  byId('go').disabled=true;
   byId('fault').hidden=false;
 }
