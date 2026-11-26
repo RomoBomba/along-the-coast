@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { randomFor } from './world.js';
+import { randomFor } from './coastline.js';
 
 function shirtFabric() {
   const canvas = document.createElement('canvas');
@@ -110,6 +110,59 @@ function clothShape(rings) {
   return g;
 }
 
+function sweptHair() {
+  const width = 64, height = 30, stride = width + 1;
+  const positions = [], colors = [], faces = [];
+  const pigment = new T.Color();
+  const dark = new T.Color('#39271f'), mid = new T.Color('#5a3d2b'), light = new T.Color('#79563a');
+  for (let row = 0; row <= height; row++) {
+    const progress = row / height;
+    for (let col = 0; col <= width; col++) {
+      const phi = (col / width - .5) * 2 * Math.PI;
+      const back = (.5 + .5 * Math.cos(phi)) ** .74;
+      const edgeWave = progress ** 4 *
+        (.056*Math.sin(phi+1.12) + .035*Math.sin(phi*5+.45) + .022*Math.cos(phi*9-.7));
+      const theta = .001 + progress * (1.11 + 1.48*back + edgeWave);
+      const strandPhase = phi + .43*progress ** .8 + .107*Math.sin(2.0*phi+4.2*progress);
+      const wave = Math.sin(strandPhase*13+.7*Math.sin(phi*3));
+      const smallerWave = Math.cos(strandPhase*28+1.05*progress);
+      const neck = T.MathUtils.smoothstep(progress,.50,1) * back;
+      const groove = (.0023*wave + .0011*smallerWave) * Math.sin(theta);
+      const lateral = .137 + .007*back + groove;
+      const depth = .143 + .016*back + groove;
+      const raise = .166 + .003*wave*progress + .006*back;
+      const x = Math.sin(phi) * Math.sin(theta) * lateral;
+      const y = .014 + Math.cos(theta)*raise - neck*.022;
+      const z = .002 + Math.cos(phi)*Math.sin(theta)*depth + neck*.036;
+      positions.push(x,y,z);
+
+      const sheen = (.5+.5*wave)**1.7;
+      const strandLight = (.5+.5*smallerWave)**1.3;
+      const colorWeight = .22 + .19*sheen + .13*strandLight + .22*Math.sin(phi*3+.3)*Math.sin(theta);
+      pigment.copy(dark).lerp(mid,Math.max(0,colorWeight));
+      pigment.lerp(light,Math.max(0,.17*sheen-.07*neck));
+      colors.push(pigment.r,pigment.g,pigment.b);
+      if(row===height || col===width) continue;
+      const v=row*stride+col;
+      faces.push(v,v+stride,v+1, v+1,v+stride,v+stride+1);
+    }
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.setIndex(faces);
+  geometry.computeVertexNormals();
+  const normal = geometry.getAttribute('normal');
+  const a = new T.Vector3(), b = new T.Vector3();
+  for(let row=0; row<=height; row++){
+    const first=row*stride, last=first+width;
+    a.fromBufferAttribute(normal,first).add(b.fromBufferAttribute(normal,last)).normalize();
+    normal.setXYZ(first,a.x,a.y,a.z);
+    normal.setXYZ(last,a.x,a.y,a.z);
+  }
+  return geometry;
+}
+
 export function makeBike() {
   const root = new T.Group();
   const lean = new T.Group();
@@ -130,8 +183,7 @@ export function makeBike() {
   const jeans = metal('#353238',.97,0);
   const denimHighlight = metal('#46414a',.97,0);
   const skin = metal('#b17855',.82,0);
-  const hair = metal('#554036',.84,0);
-  const locks = ['#46342c','#544034','#604538','#6c5040'].map(tint=>metal(tint,.86,0));
+  const hair = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .57 });
   const fabric = new T.MeshStandardMaterial({map:shirtFabric(),roughness:.91});
   const collar = metal('#3c8476',.85,0);
   const taillight = new T.MeshStandardMaterial({color:'#ad302a',emissive:'#a32812',emissiveIntensity:.72,roughness:.32});
@@ -149,7 +201,7 @@ export function makeBike() {
     roll.position.set(0,y,z);
     parent.add(roll);
     tires.push(roll);
-    part(roll,circle(.334,.075),rubber,[0,0,0],[1,1,wide?1.46:1],[0,Math.PI/2,0]);
+    part(roll,circle(.334,.075),rubber,[0,0,0],[1,1,wide?1.46:1],[0,Math.PI/2,0]).castShadow = true;
     for (const sign of [-1,1]) {
       part(roll,circle(.302,.011),sidewall,[sign*(wide?.088:.060),0,0],null,[0,Math.PI/2,0]);
       part(roll,circle(.252,.035),rims,[sign*.035,0,0],null,[0,Math.PI/2,0]);
@@ -188,7 +240,7 @@ export function makeBike() {
     geometry.computeVertexNormals();
     const doubled = material.clone();
     doubled.side = T.DoubleSide;
-    part(parent,geometry,doubled,[0,0,0]);
+    part(parent,geometry,doubled,[0,0,0]).castShadow = true;
   }
   fender(lean,rearZ,wheelRadius,.149,1.95,.26,paint);
   fender(fork,frontZ+.73,wheelRadius-.98,.099,1.38,.14,paint);
@@ -260,21 +312,33 @@ export function makeBike() {
     [1.567,.133,.093,.075,.016],
     [1.584,.101,.079,.073,0],
   ]);
-  part(lean,shirt,fabric,[0,0,0]);
+  part(lean,shirt,fabric,[0,0,0]).castShadow = true;
   between(lean,[0,1.478,.078],[0,1.688,.058],.09,.086,skin);
   part(lean,circle(.101,.022,20),collar,[0,1.57,.068],[1,.84,1],[Math.PI/2-.21,0,0]);
 
+  const forearmGeometry = new T.CylinderGeometry(.034,.056,1,15);
+  const hands = [];
   for (const sign of [-1,1]) {
-    const shoulder = [sign*.207,1.446,.157];
-    const cuff = [sign*.323,1.374,.025];
-    const elbow = [sign*.404,1.338,-.135];
-    const palm = [sign*.43,1.585,-.723];
-    between(lean,shoulder,cuff,.134,.100,fabric);
-    part(lean,sphere,fabric,shoulder,[.104,.101,.110]);
-    between(lean,cuff,elbow,.079,.064,skin);
-    part(lean,sphere,skin,elbow,[.068,.066,.071]);
-    between(lean,elbow,palm,.061,.034,skin);
-    part(lean,sphere,skin,palm,[.057,.056,.081],[.25,sign*.38,.15*sign]);
+    const shoulder = [sign*.176,1.456,.154];
+    const cuff = [sign*.309,1.371,.025];
+    const elbow = [sign*.389,1.339,-.151];
+    between(lean,shoulder,cuff,.126,.098,fabric,20).castShadow = true;
+    between(lean,[sign*.294,1.379,.039],cuff,.102,.099,collar,19);
+    between(lean,cuff,elbow,.072,.057,skin,16);
+    part(lean,sphere,skin,elbow,[.057,.057,.064]);
+    const forearm = part(lean,forearmGeometry,skin,elbow);
+    const hand = new T.Group();
+    lean.add(hand);
+    part(hand,sphere,skin,[0,0,0],[.046,.041,.056],[.25,sign*.26,.15*sign]);
+    part(hand,sphere,skin,[-sign*.022,-.024,.016],[.023,.026,.031],[.38,sign*.23,0]);
+    hands.push({
+      elbow: vector(elbow),
+      wristOnFork: new T.Vector3(sign*.432,.599,.003),
+      grip: new T.Vector3(sign*.429,.618,-.020),
+      forearm,
+      hand,
+      sign,
+    });
 
     const hip = [sign*.117,.94,.302], knee = [sign*.234,.722,-.115], ankle=[sign*.292,.464,.068];
     between(lean,hip,knee,.126,.093,jeans);
@@ -291,24 +355,28 @@ export function makeBike() {
   head.position.set(0,1.736,.038);
   head.rotation.x = -.095;
   lean.add(head);
-  part(head,sphere,skin,[0,.007,-.017],[.125,.165,.127]);
-  part(head,sphere,skin,[0,-.023,-.141],[.039,.044,.037]);
-  part(head,sphere,hair,[0,.059,.028],[.142,.151,.158]);
-  part(head,sphere,hair,[0,-.062,.087],[.141,.153,.105],[-.29,0,0]);
-  const rr = randomFor(1228);
-  for (let i=0;i<18;i++){
-    const a=(i/17-.5)*Math.PI*1.39;
-    const x=Math.sin(a)*.132;
-    const z=.062+Math.cos(a)*.083;
-    const y=-.034+Math.cos(a)*.044-(i%4)*.009;
-    part(head,sphere,locks[i%locks.length],[x,y,z],[.026+rr()*.013,.123+rr()*.018,.025+rr()*.020],[-.19-rr()*.18,0,-x*1.95]);
-  }
+  part(head,sphere,skin,[0,.004,-.006],[.123,.159,.125]).castShadow = true;
+  part(head,sphere,skin,[0,-.030,-.127],[.032,.039,.025]);
+  part(head,sweptHair(),hair,[0,0,0]).castShadow = true;
   for (const sign of [-1,1]) {
     part(head,sphere,skin,[sign*.120,-.013,-.043],[.027,.045,.032]);
     between(head,[sign*.093,.029,-.134],[sign*.129,.024,-.029],.008,.006,frame);
     part(head,box,frame,[sign*.060,.028,-.137],[.091,.049,.021],[0,sign*.12,.06*sign]);
   }
-  return {root,lean,fork,tires,head,wheelRadius};
+  const wrist = new T.Vector3(), armVector = new T.Vector3();
+  function poseHands() {
+    for (const { elbow, wristOnFork, grip, forearm, hand, sign } of hands) {
+      wrist.copy(wristOnFork).applyQuaternion(fork.quaternion).add(fork.position);
+      armVector.subVectors(wrist,elbow);
+      forearm.position.copy(elbow).addScaledVector(armVector,.5);
+      forearm.scale.y = armVector.length();
+      forearm.quaternion.setFromUnitVectors(T.Object3D.DEFAULT_UP,armVector.normalize());
+      hand.position.copy(grip).applyQuaternion(fork.quaternion).add(fork.position);
+      hand.rotation.y=fork.rotation.y+sign*.11;
+    }
+  }
+  poseHands();
+  return {root,lean,fork,tires,head,wheelRadius,poseHands};
 }
 
 export function makeContactShadow() {

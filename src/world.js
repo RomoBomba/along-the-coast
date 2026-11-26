@@ -1,49 +1,16 @@
 import * as T from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bikeHits } from './collision.js';
 
-export const CHUNK = 84;
-export const ROAD = 3.8;
+import sandColorURL from './assets/sand-color.jpg';
+import sandNormalURL from './assets/sand-normal.jpg';
+import { CHUNK, ROAD, randomFor, roadCenter, shoreOffset, groundHeight, districtIndex, roadGLSL, shoreGLSL } from './coastline.js';
+import { makeTrunk, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
+
 const WATER_LEVEL = -.23;
 const color = (hex) => new T.Color(hex);
 export const sunset = new T.Vector3(-.428, .108, -.897).normalize();
-export const fogColor = color('#d09480');
-
-export function randomFor(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
-
-export const roadCenter = (s) => 4.8 * Math.sin(s * .0033) + 1.42 * Math.sin(s * .0107);
-const shoreOffset = (s) => -24.5 + 2.65 * Math.sin(s * .028) + 2.0 * Math.sin(s * .011);
-const smooth = (t) => {
-  const n = Math.max(0, Math.min(t, 1));
-  return n * n * (3 - 2 * n);
-};
-export function groundHeight(lateral, s) {
-  const shore = shoreOffset(s);
-  const beach = smooth((lateral - shore + 4) / 12);
-  const outside = smooth((Math.abs(lateral) - ROAD - .14) / 4.9);
-  const dunes = smooth((-lateral - 9) / 5.3) * smooth((lateral - shore - 4) / 6.5);
-  const inland = smooth((lateral - 8) / 12) * smooth((lateral - 7) / 52);
-  const ripples = .06 * Math.sin(lateral * .62 + s * .19) + .065 * Math.sin(lateral * .93 - s * .13);
-  const banks = dunes * (.48 + .36 * Math.sin(s * .091 + lateral * .29) + .27 * Math.cos(s * .042 - lateral * .45));
-  const farLand = inland * (1 + .75 * Math.cos(s * .019 + lateral * .044) + 1.2 * Math.sin(s * .006));
-  return -.71 * (1 - beach) + outside * (.09 + ripples * beach + banks + farLand);
-}
-
-function districtIndex(chunk) {
-  return ((chunk % 12) + 12) % 12;
-}
-
-export function districtAt(distance) {
-  const phase = districtIndex(Math.floor(distance / CHUNK));
-  if (phase <= 2 || phase >= 11) return 'Городской пляж';
-  if (phase === 3 || phase === 10) return 'Пальмовая аллея';
-  if (phase >= 6 && phase <= 8) return 'Дикий берег';
-  return 'Прибрежные дюны';
-}
+export const fogColor = color('#d39987');
 
 const noiseGLSL = `
 float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
@@ -123,7 +90,8 @@ export function makeWater(travel, clock) {
       farWater: { value: color('#9c8c99') },
       beachGlow: { value: color('#7d6b60') },
       foam: { value: color('#e2d2be') },
-      gold: { value: color('#ffcb8a') },
+      gold: { value: color('#ffcf8c') },
+      mist: { value: color('#e7b39e') },
     },
     vertexShader: `
       varying vec3 pos;
@@ -132,15 +100,15 @@ export function makeWater(travel, clock) {
     `,
     fragmentShader: `
       uniform float travel, clock;
-      uniform vec3 sun, deep, shallows, farWater, beachGlow, foam, gold;
+      uniform vec3 sun, deep, shallows, farWater, beachGlow, foam, gold, mist;
       varying vec3 pos;
       ${noiseGLSL}
       void main(){
         float s=travel-pos.z;
-        float center=4.8*sin(s*.0033)+1.42*sin(s*.0107);
-        float coast=center-24.5+2.65*sin(s*.028)+2.*sin(s*.011);
+        float center=${roadGLSL("s")};
+        float coast=center+(${shoreGLSL("s")});
         float waterline=pos.x-coast;
-        float swash=.53*sin(clock*.55+s*.09)+.47*noise2(vec2(s*.26,clock*.19));
+        float swash=.61*sin(clock*.62+s*.075)+.47*noise2(vec2(s*.28,clock*.18));
         if(waterline>1.48+swash)discard;
 
         vec3 ray=normalize(pos-cameraPosition);
@@ -169,10 +137,14 @@ export function makeWater(travel, clock) {
         float phase=waterline+swash*.69;
         float breakers=sin(phase*1.22-clock*1.24+s*.035+warp*1.25);
         float outer=smoothstep(.77,1.,breakers)*smoothstep(-12.,.35,phase)*(1.-smoothstep(-.4,1.4,phase));
-        float edge=1.-smoothstep(.03,.38,abs(waterline-(1.28+swash)));
+        float brokenEdge=noise2(p*vec2(1.9,.61)+vec2(clock*.22,0.));
+        float edge=(1.-smoothstep(.018,.32,abs(waterline-(1.22+swash+(brokenEdge-.5)*.22))))
+          * mix(.44,.97,brokenEdge);
         float froth=noise2(p*vec2(1.3,1.8)+vec2(clock*.52,0.));
         base=mix(base,foam,clamp((outer*.82+edge*.96)*(.58+.42*froth)*(1.-smoothstep(90.,310.,d)),0.,.9));
-        base=mix(base,mix(farWater,gold,shimmer*.18),.6*smoothstep(240.,1660.,d));
+        float glow=pow(max(0.,align),15.);
+        vec3 coastalMist=mix(mist,gold,glow*.64);
+        base=mix(base,coastalMist,.67*smoothstep(225.,1430.,d));
         base+=(hash21(gl_FragCoord.xy)-.5)*.003;
         gl_FragColor=vec4(base,1.);
         #include <colorspace_fragment>
@@ -188,46 +160,81 @@ export function makeWater(travel, clock) {
 }
 
 function beachMaterial(travel) {
-  return new T.ShaderMaterial({
-    toneMapped: false,
-    uniforms: {
-      travel,
-      dry: { value: color('#c59c73') },
-      dune: { value: color('#9e7f61') },
-      wet: { value: color('#877169') },
-      scrub: { value: color('#857557') },
-      fogColor: { value: fogColor },
-    },
-    vertexShader: `
-      varying vec3 pos; varying float lateral;
-      void main(){ vec4 world=modelMatrix*vec4(position,1.); pos=world.xyz; lateral=uv.x;
-        gl_Position=projectionMatrix*viewMatrix*world; }
-    `,
-    fragmentShader: `
-      uniform float travel;
-      uniform vec3 dry, dune, wet, scrub, fogColor;
-      varying vec3 pos; varying float lateral;
-      ${noiseGLSL}
-      void main(){
-        float s=travel-pos.z;
-        float shore=-24.5+2.65*sin(s*.028)+2.*sin(s*.011);
-        vec2 p=vec2(pos.x,s);
-        float mottling=noise2(p*.17)*.65+noise2(p*.51)*.35;
-        float grit=noise2(p*vec2(11.,15.));
-        float sandPattern=sin(p.x*4.2+s*1.8+mottling*5.);
-        float detail=1.-smoothstep(.06,.23,max(length(dFdx(p)),length(dFdy(p))));
-        float bank=smoothstep(.07,.65,pos.y);
-        vec3 c=mix(wet,dry,smoothstep(.3,4.2,lateral-shore));
-        c=mix(c,dune,bank*.48);
-        c=mix(c,scrub,smoothstep(7.,36.,lateral)*(.41+mottling*.51));
-        c*=.96+.16*(mottling-.5)+detail*((grit-.5)*.115+sandPattern*.045);
-        float d=distance(cameraPosition,pos);
-        c=mix(c,fogColor,1.-exp(-d*d*.000071));
-        gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }
-    `,
+  const loader = new T.TextureLoader();
+  const texture = (url, colorSpace) => {
+    const image = loader.load(url);
+    image.wrapS = image.wrapT = T.RepeatWrapping;
+    image.colorSpace = colorSpace;
+    image.anisotropy = 8;
+    return image;
+  };
+  const material = new T.MeshStandardMaterial({
+    map: texture(sandColorURL,T.SRGBColorSpace),
+    normalMap: texture(sandNormalURL,T.NoColorSpace),
+    normalScale: new T.Vector2(.44,.44),
+    roughness: .91,
   });
+  material.customProgramCacheKey = () => 'coastal-sand';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.travel = travel;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 coastPosition;')
+      .replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        coastPosition = (modelMatrix * vec4(transformed, 1.)).xyz;
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `
+        #include <common>
+        uniform float travel;
+        varying vec3 coastPosition;
+        ${noiseGLSL}
+      `)
+      .replace('#include <map_fragment>', `
+        #include <map_fragment>
+        float distanceAlong = travel - coastPosition.z;
+        vec2 coastalPoint = vec2(coastPosition.x, distanceAlong);
+        float lateral = coastPosition.x - (${roadGLSL("distanceAlong")});
+        float shore = ${shoreGLSL("distanceAlong")};
+        float wetSand = 1. - smoothstep(1.75,5.3,lateral-shore+(noise2(coastalPoint*.57)-.5)*.56);
+        float mottling = noise2(coastalPoint*.138)*.70 + noise2(coastalPoint*.46)*.30;
+        float scrub = smoothstep(.45,.70,mottling) * smoothstep(.40,3.6,coastPosition.y);
+        vec3 tint = mix(vec3(1.04,.90,.73),vec3(.44,.38,.33),wetSand*.77);
+        tint = mix(tint,vec3(.57,.56,.33),scrub*.37);
+        diffuseColor.rgb *= tint * (.87 + .24*mottling);
+      `)
+      .replace('#include <roughnessmap_fragment>', `
+        #include <roughnessmap_fragment>
+        roughnessFactor *= 1. - .40*wetSand;
+      `);
+  };
+  return material;
+}
+
+function walkwayTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const rnd = randomFor(6513);
+  ctx.fillStyle = '#9e8c7b';
+  ctx.fillRect(0,0,128,128);
+  for (let y = 0; y < 128; y += 32) {
+    const shift = (y / 32 % 2) * 24;
+    for (let x = -64; x < 128; x += 64) {
+      const shade = Math.round(167 + 16*rnd());
+      ctx.fillStyle = `rgb(${shade+9} ${shade} ${shade-14})`;
+      ctx.fillRect(x+shift+1,y+1,63,31);
+    }
+  }
+  for (let i = 0; i < 2800; i++) {
+    ctx.fillStyle = i%2 ? '#dac9ad42' : '#77635035';
+    ctx.fillRect(rnd()*128,rnd()*128,1+rnd()*2,1);
+  }
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.anisotropy = 4;
+  return texture;
 }
 
 function asphaltTexture() {
@@ -301,79 +308,49 @@ function gather(geometries) {
   return result;
 }
 
-function makeTrunk() {
-  const parts = [];
-  const p = (t) => new T.Vector3(Math.pow(t, 1.7) * .62, t, Math.sin(t * 1.7) * -.38);
-  for (let i = 0; i < 9; i++) {
-    const a = p(i / 9), b = p((i + 1) / 9);
-    const radii = (step) => .145 - .071 * (step / 9) + (step < 2 ? .05 : 0);
-    const segment = new T.CylinderGeometry(radii(i + 1), radii(i), a.distanceTo(b) + .004, 7, 1, true);
-    segment.applyQuaternion(new T.Quaternion().setFromUnitVectors(T.Object3D.DEFAULT_UP, b.clone().sub(a).normalize()));
-    const m = a.add(b).multiplyScalar(.5);
-    parts.push(segment.translate(m.x, m.y, m.z));
+function stoneGeometry(phase) {
+  const shape = new T.IcosahedronGeometry(1,2);
+  shape.deleteAttribute('uv');
+  shape.deleteAttribute('normal');
+  const mesh = mergeVertices(shape,.00007);
+  shape.dispose();
+  const points = mesh.getAttribute('position');
+  const pigments = [];
+  const pigment = new T.Color();
+  for (let i=0; i<points.count; i++) {
+    const x=points.getX(i), y=points.getY(i), z=points.getZ(i);
+    const fracture = Math.sin(x*7+z*4.1+phase)*.13 + Math.cos(z*6.1-y*5.5+phase*.3)*.10;
+    const crest = Math.max(-.60,Math.min(.69+Math.sin(z*4-x*2+phase)*.12,y*(.86+fracture)));
+    points.setXYZ(i,x*(.90+fracture)+crest*.14,crest,z*(.91+fracture)+x*.16);
+    const stratum = Math.sin(crest*21 + x*2.6 + z*2.2 + phase) * .053;
+    const tone = .85 + fracture*.27 + stratum + crest*.07;
+    pigment.setRGB(tone,tone*.94,tone*.83,T.SRGBColorSpace);
+    pigments.push(pigment.r,pigment.g,pigment.b);
   }
-  return gather(parts);
-}
-
-function frondGeometry() {
-  const positions = [];
-  const v = (x, y, z) => [x, y, z];
-  const triangle = (a, b, c) => positions.push(...a, ...b, ...c);
-  const y = (x) => .68 * Math.sin(x * 2.2) - .78 * x ** 2;
-  for (let i = 0; i < 13; i++) {
-    const t = i / 13, n = (i + 1) / 13;
-    const width = .026 * (1 - t) + .004;
-    triangle(v(t,y(t),-width),v(t,y(t),width),v(n,y(n),0));
-    for (const side of [-1, 1]) {
-      const spread = Math.sin(Math.PI * (.12 + t * .87)) * .23 + .012;
-      const tips = Math.min(1.04, t + .19 - t * .10);
-      const base = v(t,y(t),width * side);
-      const root = v(n,y(n),width * side);
-      const mid = v(t + .052,y(t) + .008,spread * .54 * side);
-      const tip = v(tips,y(t) - spread * .65,spread * side);
-      triangle(base, mid, tip);
-      triangle(mid, root, tip);
-    }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-function grassGeometry() {
-  const positions = [];
-  const rnd = randomFor(234);
-  for (let i = 0; i < 12; i++) {
-    const phase = i * 2.39996;
-    const radius = .3 + rnd() * .75;
-    const dx = Math.cos(phase), dz = Math.sin(phase);
-    const height = .42 + rnd() * .64;
-    const x = dx * radius, z = dz * radius;
-    positions.push(-dz*.04,0,dx*.04, dz*.04,0,-dx*.04, x*.58,height*.68,z*.58);
-    positions.push(x*.58-dz*.034,height*.66,z*.58+dx*.034, x*.58+dz*.034,height*.66,z*.58-dx*.034, x,height,z);
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  return geometry;
+  mesh.setAttribute('color',new T.Float32BufferAttribute(pigments,3));
+  mesh.computeVertexNormals();
+  return mesh;
 }
 
 export function makeWorld(scene, travel) {
-  const meshes = new Map();
+  const chunks = new Map();
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
   const glass = new T.MeshStandardMaterial({ roughness: .42, metalness: .09, emissive: color('#5d3231'), emissiveIntensity: .31 });
   const glazing = new T.MeshLambertMaterial({ emissive: color('#312b3b'), emissiveIntensity: .19 });
-  const plant = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: .96 });
-  const dark = new T.MeshStandardMaterial({ roughness: .94 });
+  const plant = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: .83 });
+  const bark = new T.MeshStandardMaterial({ map: barkTexture(), roughness: .96 });
+  const walkway = new T.MeshStandardMaterial({ map: walkwayTexture(), roughness: .95 });
+  const stone = new T.MeshStandardMaterial({ vertexColors: true, roughness: .91 });
   const variants = {
     concrete: [new T.BoxGeometry(), roadside, true],
     glass: [new T.BoxGeometry(), glass, false],
     panes: [new T.BoxGeometry(), glazing, false],
-    trunk: [makeTrunk(), dark, true],
-    frond: [frondGeometry(), plant, false],
+    trunk: [makeTrunk(), bark, true],
+    frond: [frondGeometry(), plant, true],
     grass: [grassGeometry(), plant, false],
-    rock: [new T.IcosahedronGeometry(1, 1), roadside, false],
+    rock: [stoneGeometry(.91),stone,true],
+    slab: [stoneGeometry(4.68),stone,true],
+    crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
   const beach = beachMaterial(travel);
   const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), roughness: .95 });
@@ -389,9 +366,11 @@ export function makeWorld(scene, travel) {
     const greenery = phase === 4 || phase === 5 || phase === 9;
     const group = new T.Group();
     const ground = new T.Mesh(strips(
-      [[-58,-38,-32,-28,-26,-24,-22,-20,-18,-15,-12,-9,-7,-5,-4,0,4,5,7,9,12,16,23,31,43,65,95,180,270]],
-      start, CHUNK, 2.5, groundHeight, (x, s) => [x, s - start],
+      [[-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,10,12,14,16,
+        18,20,22,24,27,30,33,36,40,45,50,56,64,72,82,94,112,145,190,270]],
+      start, CHUNK, 2.1, groundHeight, (x, s) => [(roadCenter(s)+x)/3.4, s/3.4],
     ), beach);
+    ground.receiveShadow = true;
     group.add(ground);
     const surface = (x, s) => groundHeight(x, s) + .013;
     const road = new T.Mesh(strips([[-ROAD,-1.9,0,1.9,ROAD]],start,CHUNK,3.5,surface,(x,s)=>[x * .66,s * .66]),asphalt);
@@ -411,28 +390,56 @@ export function makeWorld(scene, travel) {
     group.add(dashed);
 
     const batches = {};
+    const buildings = [];
+    const palms = [];
+    const obstacles = [];
+    const addBoxObstacle = (x,s,width,depth) => {
+      obstacles.push({left:x-width*.5,right:x+width*.5,front:s-depth*.5,back:s+depth*.5});
+    };
+    const clearOfBuildings = (x, s, padding) => buildings.every(({left,right,front,back}) =>
+      x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
       (batches[key] ??= []).push([x,y,z,sx,sy,sz,hue,yaw,tilt,curl]);
     };
     function palm(x, s, height) {
+      const maxBranch = 2.15 + height * .182;
+      const crownClearance = maxBranch * 1.13 + 1.2;
+      if (!clearOfBuildings(x,s,crownClearance) ||
+          palms.some(([px,ps])=>Math.hypot(x-px,s-ps)<2.8)) return false;
+      palms.push([x,s]);
       const z = start - s;
       const y = groundHeight(x - roadCenter(s), s);
       const yaw = rnd() * 6.283;
-      const width = .67 + height * .065;
-      add('trunk',x,y,z,width,height,width,'#806448',yaw);
-      const px = x + width * (.62 * Math.cos(yaw) - .38 * Math.sin(yaw));
-      const pz = z + width * (-.62 * Math.sin(yaw) - .38 * Math.cos(yaw));
-      const hues = ['#52603c','#5d6740','#747247','#777f4d','#4b5a42'];
-      for (let i = 0; i < 9; i++) {
-        const f = 1.75 + height * .17 + rnd() * .76;
-        add('frond',px,y+height,pz,f,f*.54,f,hues[i%hues.length],yaw+i*2.40,.04,(i-4)*.097);
+      const width = .68 + height * .055;
+      obstacles.push({x,distance:s,radius:.24*width});
+      const barkPalette = ['#e3cec0','#e0d3b6','#d1c4b2','#ded0b8'];
+      add('trunk',x,y,z,width,height,width,barkPalette[Math.floor(rnd()*barkPalette.length)],yaw);
+      const dx = trunkX(1) * width, dz = trunkZ(1) * width;
+      const px = x + dx * Math.cos(yaw) + dz * Math.sin(yaw);
+      const pz = z - dx * Math.sin(yaw) + dz * Math.cos(yaw);
+      const hues = ['#f1edbf','#f2ecc8','#f5e8bc','#e8efd3','#e4edc2'];
+      const count = 11 + Math.floor(rnd()*2);
+      for (let i = 0; i < count; i++) {
+        const f = maxBranch * (.58 + .39*rnd());
+        const rise = i < 4 ? .28 + .22*rnd() : -.24 - .12*rnd();
+        add('frond',px,y+height-.035,pz,f,f*.77,f,hues[i%hues.length],
+          yaw+i*2.39996,rnd()*.22-.12,rise);
       }
-      add('rock',px,y+height-.04,pz,.24,.27,.27,'#81714b');
+      add('crownBase',px,y+height-.076,pz,.195,.27,.19,'#7e7540');
+      return true;
     }
 
     function hotel(lateral, s, width, depth, floors, poolside) {
       const x = roadCenter(s) + lateral, z = start - s;
       const y = groundHeight(lateral,s) - .33;
+      buildings.push({
+        left: x - width*.5 - 3.56,
+        right: x + width*.5 + .66,
+        front: s - depth*.5 - .97,
+        back: s + depth*.5 + .97,
+      });
+      addBoxObstacle(x,s,width+.16,depth+.14);
+      addBoxObstacle(x-width*.5-.39,s,1.47,depth+1.8);
       const level = 2.63;
       const height = floors * level;
       const paint = poolside ? '#dfc6a6' : '#d3ad91';
@@ -454,7 +461,8 @@ export function makeWorld(scene, travel) {
           const wz = z + (col - (count - 1) / 2) * depth / count;
           const tint = panes[Math.floor(rnd()*panes.length)];
           add('panes',x-width*.5-.03,deck+1.06,wz,.09,1.85,depth/count*.73,tint);
-          add('concrete',x-width*.5-.10,deck+1.06,wz,.09,1.88,.085,'#bcaa94');
+          add('concrete',x-width*.5-.102,deck+1.06,wz,.09,1.88,.064,'#bcaa94');
+          add('concrete',x-width*.5-.10,deck+.50,wz,.091,.042,depth/count*.79,'#a89c8b');
           if (col > 0) add('concrete',x-width*.5-1.61,deck+.49,wz-depth/count*.49,.09,.75,.07,'#d8bfa7');
         }
         for (let col = -1; col <= 1; col++) {
@@ -462,47 +470,110 @@ export function makeWorld(scene, travel) {
           add('panes',wx,deck+1.17,z+depth*.5+.023,width*.158,1.37,.055,panes[Math.floor(rnd()*panes.length)]);
         }
       }
-      add('concrete',x-width*.5-2.1,y+2.42,z-depth*.24,2.5,.27,depth*.43,'#b09172');
+      add('concrete',x-width*.5-2.1,y+2.42,z-depth*.24,2.5,.21,depth*.43,poolside?'#556b61':'#9b6d57');
+      add('concrete',x-width*.5-2.21,y+.45,z-depth*.24,2.95,.25,depth*.49,'#b8a48a');
+      for (const side of [-1,1]) {
+        const porch = s+depth*.24-side*depth*.185;
+        addBoxObstacle(x-width*.5-2.93,porch,.17,.17);
+        add('concrete',x-width*.5-2.93,y+1.37,start-porch,.10,2.0,.10,'#7e7065');
+      }
     }
 
-    for (let i = 0; i < (city ? 10 : transition || greenery ? 11 : 5); i++) {
-      const s = start + 4 + i * 7.2 + rnd() * 5;
-      const x = roadCenter(s) - 14.1 - rnd() * (city ? 5.5 : 7.0);
-      palm(x,s,5.1 + rnd() * 5.8);
-    }
-    for (let i = 0; i < (city || transition ? 6 : 4); i++) {
-      const s = start + 4 + i * 12 + rnd() * 6;
-      palm(roadCenter(s)+10.0+rnd()*6,s,4.4+rnd()*4.4);
-    }
     if (city || transition) {
-      hotel(16 + rnd()*4,start+20+rnd()*5,10+rnd()*4,15+rnd()*6,city ? 5+Math.floor(rnd()*4) : 3, true);
+      hotel(17 + rnd()*3.8,start+21+rnd()*4.4,10+rnd()*4,15+rnd()*6,city ? 5+Math.floor(rnd()*4) : 3, true);
       if (city) {
-        hotel(20+rnd()*5,start+55+rnd()*7,11+rnd()*6,17+rnd()*6,5+Math.floor(rnd()*5), false);
-        hotel(43+rnd()*8,start+48+rnd()*12,13+rnd()*5,19+rnd()*8,6+Math.floor(rnd()*6), true);
+        hotel(22+rnd()*4.5,start+54+rnd()*7,11+rnd()*6,17+rnd()*6,5+Math.floor(rnd()*5),false);
+        hotel(43+rnd()*8,start+48+rnd()*12,13+rnd()*5,19+rnd()*8,6+Math.floor(rnd()*6),true);
       }
-      for (let i = 0; i < 8; i++) {
-        const s = start + 7 + i * 9.5;
-        const x = roadCenter(s) + 9.45;
-        const y = groundHeight(9.45,s);
-        add('concrete',x,y+.30,start-s,.57,.6,4.9,'#cba88c');
-        add('concrete',x,y+.61,start-s,.67,.089,5.0,'#e3c8aa');
+      const walkOffset = transition && phase === 3 ? 0 : transition ? CHUNK-31 : 0;
+      const walkStart = start + walkOffset;
+      const height = (x,s) => groundHeight(x,s) + .035;
+      const street = new T.Mesh(strips([[8.7,10.9,13.3]],walkStart,transition?31:CHUNK,
+        2.8,height,(x,s)=>[(x-8.7)*.50,s*.50]).translate(0,0,-walkOffset),walkway);
+      street.receiveShadow = true;
+      group.add(street);
+
+      const planters = transition ? 2 : 5;
+      for (let i = 0; i < planters; i++) {
+        const s = walkStart + 8.3 + i * 15.1;
+        const lateral = 9.7;
+        const x = roadCenter(s) + lateral;
+        const y = groundHeight(lateral,s);
+        const z = start - s;
+        const length = 4.4 + rnd()*1.7;
+        const yaw = Math.atan2(roadCenter(s+2)-roadCenter(s-2), 4) * -1;
+        addBoxObstacle(x,s,1.23+Math.abs(Math.sin(yaw))*length,length+.08);
+        add('concrete',x,y+.205,z,1.18,.42,length,'#c3ad95',yaw);
+        add('concrete',x,y+.431,z,1.23,.055,length+.08,'#dad0be',yaw);
+        add('concrete',x,y+.462,z,1.08,.035,length-.13,'#73624f',yaw);
+        for (let j=0; j<9; j++) {
+          const spread = (rnd()-.5)*length*.85;
+          const size=.42+.27*rnd();
+          add('grass',x+(rnd()-.5)*.62,y+.474,z+spread,size,size*.79,size,'#e4dfb9',rnd()*6.28);
+        }
       }
     }
 
-    const plants = ['#8c8053','#746c45','#696a43','#9d895a','#657449'];
-    for (let i = 0; i < (city ? 75 : 113); i++) {
-      const s = start + rnd() * CHUNK;
-      const side = rnd() < (city ? .73 : .55);
-      const x = (side ? -1 : 1) * (4.6 + (side ? 16 : 24) * rnd() ** 1.5);
-      const scale = .29 + rnd() * .59;
-      add('grass',roadCenter(s)+x,groundHeight(x,s),start-s,scale,scale*(.45+rnd()*.62),scale,plants[i%plants.length],rnd()*6.28);
+    const leftPalms = city ? 10 : transition || greenery ? 8 : 4;
+    for (let i=0; i<leftPalms; i++) {
+      const s = start + 4 + i * (CHUNK-10)/leftPalms + rnd()*6;
+      const left = Math.max(shoreOffset(s)+4.9,-20.1);
+      const lateral = -14.4 + rnd()*(left+14.4);
+      palm(roadCenter(s)+lateral,s,5.6+rnd()*5.6);
     }
-    for (let i = 0; i < 20; i++) {
+    for (let i=0; i<(city || transition ? 7 : 5); i++) {
+      const s = start + 5.2 + i * 11.1 + rnd()*7;
+      const height = 4.9+rnd()*4.8;
+      for (let attempt=0; attempt<5; attempt++) {
+        const lateral = city || transition ? 15.4+rnd()*13.7 : 12.4+rnd()*13.7;
+        if (palm(roadCenter(s)+lateral,s,height)) break;
+      }
+    }
+
+    const plants = ['#e5dfb0','#dfdbb1','#ced6b1','#f0dfa9','#d0dabc'];
+    const anchorCount = city ? 14 : 23;
+    for (let i=0; i<anchorCount; i++) {
+      const anchorS = start+3+rnd()*(CHUNK-6);
+      const coastal = rnd() < (city ? .82 : .42);
+      const anchorX = coastal
+        ? Math.max(shoreOffset(anchorS)+5.4, -7.5-rnd()*14)
+        : 10+rnd()*(city ? 16 : 53);
+      const spread = 1.5 + 3.2*rnd();
+      for (let j=0; j<7; j++) {
+        const s = anchorS + (rnd()-.5)*spread*1.35;
+        const lateral = anchorX + (rnd()-.5)*spread;
+        const x = roadCenter(s)+lateral;
+        if (s<start || s>start+CHUNK || lateral<shoreOffset(s)+4.45 ||
+            (lateral>0 && (city || transition) && lateral<13.65) ||
+            !clearOfBuildings(x,s,.54)) continue;
+        const size = .27 + .86*rnd()**1.4;
+        add('grass',x,groundHeight(lateral,s)-.035,start-s,size,size*(.57+.54*rnd()),size,
+          plants[(i+j)%plants.length],rnd()*6.28);
+      }
+    }
+    function rock(lateral,s,radius,large) {
+      const x = roadCenter(s)+lateral;
+      if (!clearOfBuildings(x,s,radius) || (city && lateral>0 && lateral<13.7)) return;
+      if (radius > .57) obstacles.push({x,distance:s,radius:radius*.78});
+      const embed = Math.min(groundHeight(lateral,s),groundHeight(lateral-radius*.45,s),
+        groundHeight(lateral+radius*.45,s),groundHeight(lateral,s-radius*.40),groundHeight(lateral,s+radius*.40));
+      const hue = ['#c7a78a','#b7a28e','#b19a7d','#a78d7f'][Math.floor(rnd()*4)];
+      add(large?'slab':'rock',x,embed-radius*.06,start-s,radius,radius*(.49+rnd()*.42),
+        radius*(.67+rnd()*.30),hue,rnd()*6.28,rnd()*.18-.09,rnd()*.21-.105);
+    }
+    for (let i=0; i<(city ? 14 : 34); i++) {
       const s = start + rnd()*CHUNK;
-      const x = (rnd()<.67?-1:1)*(8+rnd()*22);
-      const radius = .15+rnd()**2*.84;
-      add('rock',roadCenter(s)+x,groundHeight(x,s)+radius*.19,start-s,radius,radius*.57,radius*.8,
-        i%2?'#a88c76':'#9a806c',rnd()*6.28);
+      const lateral = rnd()<.64 ? Math.max(shoreOffset(s)+4.6,-10.2-rnd()*13) : 12+rnd()*24;
+      const radius = .16+rnd()**2*(city?.62:1.19);
+      rock(lateral,s,radius,radius>.62);
+    }
+    if (!city && !transition) {
+      for (let i=0; i<3; i++) {
+        const s = start+11+i*25+5*rnd();
+        const lateral = i===1 ? 16+rnd()*17 : Math.max(shoreOffset(s)+5.8,-14.5-rnd()*7);
+        rock(lateral,s,.70+rnd()*.85,true);
+        for(let j=0;j<5;j++) rock(lateral+(rnd()-.5)*2.55,s+(rnd()-.5)*3.25,.15+rnd()*.49,j%2===0);
+      }
     }
     for (let i = 0; i < 2; i++) {
       const s = start + 13 + i * 42;
@@ -525,13 +596,13 @@ export function makeWorld(scene, travel) {
         batch.setColorAt(i,color(hue));
       }
       batch.castShadow = shadows;
-      batch.receiveShadow = key === 'concrete';
+      batch.receiveShadow = key === 'concrete' || key === 'trunk' || key === 'rock' || key === 'slab';
       batch.computeBoundingSphere();
       group.add(batch);
     }
 
     scene.add(group);
-    meshes.set(index, group);
+    chunks.set(index,{group,obstacles});
   }
 
   let lastChunk = Infinity;
@@ -539,19 +610,29 @@ export function makeWorld(scene, travel) {
     update(distance) {
       const current = Math.floor(distance / CHUNK);
       if (current !== lastChunk) {
-        for (const [index, group] of meshes) {
+        for (const [index, {group}] of chunks) {
           if (index >= current - 2 && index <= current + 6) continue;
           for (const mesh of group.children) {
             if (mesh.isInstancedMesh) mesh.dispose();
             else mesh.geometry.dispose();
           }
           group.removeFromParent();
-          meshes.delete(index);
+          chunks.delete(index);
         }
-        for (let i = current - 2; i <= current + 6; i++) if (!meshes.has(i)) fillChunk(i);
+        for (let i = current - 2; i <= current + 6; i++) if (!chunks.has(i)) fillChunk(i);
         lastChunk = current;
       }
-      for (const [index, group] of meshes) group.position.z = distance - index * CHUNK;
+      for (const [index, {group}] of chunks) group.position.z = distance - index * CHUNK;
+    },
+    blocksBike(x,distance,yaw) {
+      const current = Math.floor(distance/CHUNK);
+      const inside = chunks.get(current);
+      if (inside && bikeHits(x,distance,yaw,inside.obstacles)) return true;
+      const intoChunk = distance - current*CHUNK;
+      const edgePadding = 14;
+      if (intoChunk>edgePadding && intoChunk<CHUNK-edgePadding) return false;
+      const adjacent = chunks.get(current+(intoChunk<=edgePadding ? -1 : 1));
+      return Boolean(adjacent && bikeHits(x,distance,yaw,adjacent.obstacles));
     },
   };
 }

@@ -1,7 +1,9 @@
 import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeBike, makeContactShadow } from './bike.js';
-import { makeWorld, makeSky, makeWater, roadCenter, groundHeight, sunset, fogColor, ROAD, districtAt } from './world.js';
+import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
+import { roadCenter, groundHeight, ROAD, districtAt } from './coastline.js';
+import { moveBike } from './collision.js';
 
 const byId = (id) => document.getElementById(id);
 const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -112,7 +114,7 @@ function run() {
 
   const camera = new T.PerspectiveCamera(49,1,.065,2200);
   const scene = new T.Scene();
-  scene.fog = new T.FogExp2(fogColor,.0084);
+  scene.fog = new T.FogExp2(fogColor,.00695);
   const travel = {value:0};
   const timeUniform = {value:0};
   const sky = makeSky();
@@ -121,7 +123,7 @@ function run() {
   const bike = makeBike();
   const contactShadow = makeContactShadow();
   scene.add(bike.root,contactShadow);
-  scene.add(new T.HemisphereLight('#ffe6d3','#8f7b74',1.40));
+  scene.add(new T.HemisphereLight('#e7e6ed','#a59581',1.05));
 
   const envMap = new T.PMREMGenerator(renderer);
   const environment = new RoomEnvironment();
@@ -130,7 +132,7 @@ function run() {
   environment.dispose();
   envMap.dispose();
 
-  const sunLight = new T.DirectionalLight('#ffd0a5',2.24);
+  const sunLight = new T.DirectionalLight('#ffd3ac',2.44);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(1024,1024);
   sunLight.shadow.camera.left = -28;
@@ -159,6 +161,7 @@ function run() {
   let distance = 6.5;
   let speed = 0;
   let cruise = true;
+  let obstructed = false;
   let cruiseTarget = 50 / 3.6;
   let lateral = .80;
   let lateralVelocity = 0;
@@ -263,18 +266,34 @@ function run() {
     } else {
       speed = Math.max(0,speed-dt*(sand ? 2.2 : .68));
     }
-    const moving = Math.min(1,speed / 4.5);
-    const edge = Math.max(0,lateral-7.10)-Math.max(0,-lateral-12.2);
-    let lateralGoal = steer*(1.25+speed*.18)*moving-edge*3.9;
+    const backingUp = brake && obstructed && speed < .1;
+    const moving = Math.min(1,speed/4.5);
+    const steeringSpeed = Math.max(moving*(1.25+speed*.18),obstructed ? 1.62 : 0);
+    const edge = Math.max(0,lateral-10.25)-Math.max(0,-lateral-14.55);
+    let lateralGoal = steer*steeringSpeed-edge*3.9;
     if (sand) lateralGoal *= .85;
     lateralVelocity = damp(lateralVelocity,lateralGoal,sand ? 3.75 : 5.8,dt);
-    lateral += lateralVelocity*dt;
-    distance += speed*dt;
-    wheelRotation = (wheelRotation-speed*dt/bike.wheelRadius) % (Math.PI*2);
+    const advance = (backingUp ? -1.42 : speed)*dt;
+    const movement = moveBike(distance,lateral,advance,lateralVelocity*dt,bike.root.rotation.y,world.blocksBike);
+    const traveled = movement.distance - distance;
+    distance = movement.distance;
+    lateral = movement.lateral;
+    if (movement.hitSide) lateralVelocity *= .32;
+    if (movement.hitFront) {
+      speed=0;
+      cruise=false;
+      obstructed=true;
+    } else if (traveled>.05) {
+      obstructed=false;
+    }
+    wheelRotation = (wheelRotation-traveled/bike.wheelRadius) % (Math.PI*2);
     driveTime += dt;
     setText(district,districtAt(distance));
-    setText(speedLabel,String(Math.round(speed*3.6)));
-    setText(statusLabel,(sand ? 'Песок' : 'Асфальт') + (cruise ? ' · Круиз' : ''));
+    const shownSpeed = backingUp ? -traveled/Math.max(dt,.001) : speed;
+    setText(speedLabel,String(Math.round(shownSpeed*3.6)));
+    const surface = Math.abs(lateral)>ROAD+.08 ? 'Песок' : 'Асфальт';
+    setText(statusLabel,backingUp ? 'Назад' : obstructed ? 'Препятствие · S назад' :
+      surface+(cruise ? ' · Круиз' : ''));
     if(driveTime>14) rideHints.hidden = true;
   }
 
@@ -291,10 +310,12 @@ function run() {
     const heading = Math.atan2(roadCenter(distance+1)-center + lateralVelocity/Math.max(speed,6),1);
     const leanDirection = clamp(-.56*steer*Math.min(speed/18,1)-.031*lateralVelocity,-.54,.54);
     bike.root.position.set(x,y,0);
-    bike.root.rotation.y = damp(bike.root.rotation.y,-heading,5.1,dt);
+    const nextYaw = damp(bike.root.rotation.y,-heading,5.1,dt);
+    if (!world.blocksBike(x,distance,nextYaw)) bike.root.rotation.y = nextYaw;
     if(state!=='pause'){
       bike.lean.rotation.z = damp(bike.lean.rotation.z,leanDirection,5.3,dt);
       bike.fork.rotation.y = damp(bike.fork.rotation.y,-.17*steer,5.4,dt);
+      bike.poseHands();
       bike.head.rotation.y = damp(bike.head.rotation.y,-.19*steer,3.1,dt);
       for(const tire of bike.tires)tire.rotation.x=wheelRotation;
     }

@@ -8,6 +8,7 @@ const license = await readFile(path('../node_modules/three/LICENSE'), 'utf8');
 const result = await build({
   entryPoints: [fileURLToPath(path('../src/main.js'))],
   bundle: true,
+  loader: { '.jpg': 'dataurl' },
   format: 'iife',
   target: 'es2022',
   minify: true,
@@ -16,7 +17,7 @@ const result = await build({
 });
 const bundle = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = template
-  .replace('/* LICENSE */', () => `/*\nThree.js\n${license}\n*/`)
+  .replace('/* LICENSE */', () => `/*\nThree.js\n${license}\nSand textures: Aerial Beach 01 by Rob Tuytel, Poly Haven (CC0 1.0).\n*/`)
   .replace('/* BUNDLE */', () => bundle);
 await mkdir(path('../dist/'), { recursive: true });
 await writeFile(path('../dist/Along-the-Coast.html'), html);
