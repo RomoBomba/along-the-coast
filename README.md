@@ -41,7 +41,7 @@ npm run build
 ```
 
 Результат сборки — `dist/Along-the-Coast.html`. Игра использует Three.js,
-объекты окружения генерируются в коде. Лицензия Three.js включена в сборку.
+а рельеф, дорога и здания генерируются в коде. Лицензия Three.js включена в сборку.
 
 Текстуры песка — Роб Тёйтел, [Aerial Beach 01](https://polyhaven.com/a/aerial_beach_01),
 [CC0](https://polyhaven.com/license).
@@ -49,3 +49,5 @@ npm run build
 Оба водителя созданы на основе Male_Adult_11 из [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) ([MIT](src/assets/rocketbox-LICENSE.txt)).
 
 Модели Chopper, Cruiser Motorcycle и Vintage Motorcycle созданы vinish.dev и оптимизированы для игры. [Источник и лицензия CC BY 4.0](src/assets/bikes/CREDITS.txt)
+
+На стоянке «Последнего сеанса» стоят седаны Fin-Tail Sedan и универсалы Classic Station Wagon от vinish.dev. [Модели и лицензия CC BY 4.0](src/assets/cars/CREDITS.txt)

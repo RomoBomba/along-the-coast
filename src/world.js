@@ -346,7 +346,7 @@ function stoneGeometry(phase) {
   return mesh;
 }
 
-export function makeWorld(scene, travel, clock) {
+export function makeWorld(scene, travel, clock, parkedCars) {
   const chunks = new Map();
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
   const glass = new T.MeshStandardMaterial({ roughness: .42, metalness: .09, emissive: color('#5d3231'), emissiveIntensity: .31 });
@@ -370,6 +370,8 @@ export function makeWorld(scene, travel, clock) {
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
   Object.assign(variants,landmarkMeshes(variants.slab,clock));
+  const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
+  Object.assign(meshParts,parkedCars);
   const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef']);
   const beach = beachMaterial(travel);
   const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), roughness: .95 });
@@ -609,8 +611,7 @@ export function makeWorld(scene, travel, clock) {
     }
 
     const dummy = new T.Object3D();
-    for (const [key, instances] of Object.entries(batches)) {
-      const [geometry, material, shadows] = variants[key];
+    function emitBatch(key,instances,[geometry,material,shadows,localMatrix,tinted=true]) {
       const batch = new T.InstancedMesh(geometry, material, instances.length);
       const rideable = rideableKeys.has(key);
       for (let i = 0; i < instances.length; i++) {
@@ -619,14 +620,19 @@ export function makeWorld(scene, travel, clock) {
         dummy.rotation.set(tilt,yaw,curl,'YXZ');
         dummy.scale.set(sx,sy,sz);
         dummy.updateMatrix();
+        if (localMatrix) dummy.matrix.multiply(localMatrix);
         batch.setMatrixAt(i,dummy.matrix);
-        batch.setColorAt(i,color(hue));
+        if (tinted) batch.setColorAt(i,color(hue));
         if (rideable) rideables.push(rideableSurface(geometry,dummy.matrix));
       }
       batch.castShadow = shadows;
-      batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable;
+      batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
       batch.computeBoundingSphere();
       group.add(batch);
+    }
+
+    for (const [key,instances] of Object.entries(batches)) {
+      for (const part of meshParts[key]) emitBatch(key,instances,part);
     }
 
     scene.add(group);

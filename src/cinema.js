@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { CHUNK, roadCenter } from './coastline.js';
+import { CHUNK, roadCenter, groundHeight } from './coastline.js';
 import { boxObstacle } from './collision.js';
 
 function filmMaterial(clock) {
@@ -61,28 +61,34 @@ function marqueeMaterial() {
   return new T.MeshBasicMaterial({map:texture});
 }
 
-// Cross sections give the cars a bonnet, sloped pillars and a short boot.
-function coachwork(cabin) {
-  const rows=cabin ? [[-.5,.46,.05],[-.21,.395,.48],[.22,.39,.46],[.5,.44,.05]]
-    : [[-.5,.44,.18],[-.39,.50,.31],[-.08,.51,.35],[.26,.50,.34],[.49,.44,.25]];
-  const vertices=[],indices=[];
-  for(const [z,w,h] of rows) for(const [x,y] of [[-w,-.23],[-w*.96,h],[w*.96,h],[w,-.23]]) vertices.push(x,y,z);
-  for(let i=0;i<rows.length-1;i++)for(let j=0;j<4;j++){
-    const a=i*4+j,b=i*4+(j+1)%4;indices.push(a,b,b+4,a,b+4,a+4);
+export function cinemaMeshes(clock) {
+  const face=new T.PlaneGeometry();
+  const shadow=document.createElement('canvas');
+  shadow.width=shadow.height=64;
+  const ctx=shadow.getContext('2d');
+  function shade(x,y,r,opacity) {
+    const gradient=ctx.createRadialGradient(x,y,0,x,y,r);
+    gradient.addColorStop(0,'rgba(25,20,22,'+opacity+')');
+    gradient.addColorStop(.58,'rgba(25,20,22,'+opacity*.72+')');
+    gradient.addColorStop(1,'rgba(25,20,22,0)');
+    ctx.fillStyle=gradient;
+    ctx.fillRect(x-r,y-r,2*r,2*r);
   }
-  const end=(rows.length-1)*4;
-  indices.push(0,1,2,0,2,3,end,end+2,end+1,end,end+3,end+2);
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setIndex(indices);
-  const flat=geo.toNonIndexed();geo.dispose();flat.computeVertexNormals();return flat;
+  shade(32,32,32,.43);
+  for(const x of [12,52]) for(const y of [16,48]) shade(x,y,6,.61);
+  const shadeMaterial=new T.MeshBasicMaterial({map:new T.CanvasTexture(shadow),transparent:true,depthWrite:false});
+  return {film:[face,filmMaterial(clock),false],marquee:[face,marqueeMaterial(),false],
+    carShadow:[new T.PlaneGeometry().rotateX(-Math.PI/2),shadeMaterial,false]};
 }
 
-export function cinemaMeshes(clock) {
-  const paint=new T.MeshLambertMaterial({side:T.DoubleSide});
-  const face=new T.PlaneGeometry();
-  return {film:[face,filmMaterial(clock),false],marquee:[face,marqueeMaterial(),false],
-    carBody:[coachwork(false),paint,true],carCab:[coachwork(true),paint,true]};
-}
+const carSize = {parkedSedan:[2.10,1.47,5.14], parkedWagon:[2.10,1.47,5.10]};
+const parking = [
+  ['parkedSedan',16,37,-.12,'#62bab4'],
+  ['parkedWagon',22,39,.21,'#456653'],
+  ['parkedSedan',35,52,.27,'#ba6762'],
+  ['parkedWagon',18,59,-.17,'#59828d'],
+  ['parkedSedan',27,56,.07,'#e1b477'],
+];
 
 export function addCinema(index,add,solidBox,reservations,obstacles) {
   const start=index*CHUNK, cx=roadCenter(start+42);
@@ -106,23 +112,12 @@ export function addCinema(index,add,solidBox,reservations,obstacles) {
   add('concrete',kiosk,2.51,-14,4.16,.31,3.88,'#f1c18a');
   add('concrete',kiosk,.96,-12.37,3.26,.13,.35,'#e0bc94');
 
-  const colors=['#749797','#a35848','#e0c395','#4d7175','#bb865e'];
-  for (const [i,[dx,ds,angle]] of [[21,34,.045],[31,35,-.085],[37,52,.08],[17,53,-.055],[27,52,.04]].entries()) {
-    const px=cx+dx, pz=-ds;
-    const part=(key,ox,h,oz,w,sy,d,hue,roll=0)=>add(key,px+ox*Math.cos(angle)+oz*Math.sin(angle),h,
-      pz-ox*Math.sin(angle)+oz*Math.cos(angle),w,sy,d,hue,angle,0,roll);
-    obstacles.push(boxObstacle(px,start+ds,1.96,4.7,angle));
-    part('carBody',0,.61,0,1.96,1.05,4.7,colors[i]);
-    part('carCab',0,1.02,.12,1.86,.92,2.46,'#344e54');
-    part('concrete',0,1.46,.15,1.44,.085,1.08,colors[i]);
-    for (const side of [-1,1]) {
-      part('concrete',side*.87,1.12,.15,.065,.41,.10,colors[i]);
-      for (const dz of [-1.43,1.37]) {
-        part('round',side*.92,.39,dz,.66,.16,.66,'#292929',Math.PI/2);
-        part('round',side*1.012,.39,dz,.31,.035,.31,'#a9a897',Math.PI/2);
-      }
-      part('glass',side*.67,.73,2.30,.34,.14,.055,'#ad5046');
-      part('concrete',0,.52,side*2.34,1.77,.105,.13,'#a8a696');
-    }
+  for (const [model,dx,ds,angle,paint] of parking) {
+    const [width,height,length]=carSize[model];
+    const px=cx+dx;
+    const ground=groundHeight(px-roadCenter(start+ds),start+ds);
+    add('carShadow',px,ground+.009,-ds,width*1.30,1,length*1.10,'#ffffff',angle);
+    add(model,px,ground,-ds,width,height,length,paint,angle);
+    obstacles.push(boxObstacle(px,start+ds,width,length,angle));
   }
 }

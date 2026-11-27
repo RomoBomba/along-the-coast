@@ -38,7 +38,16 @@ test('the drive-in has an accessible gravel aisle from the road and recurs less 
   for(const start of [CINEMA_START-CINEMA_PERIOD,CINEMA_START,CINEMA_START+CINEMA_PERIOD]){
     const {obstacles,parts}=fixtures(start/CHUNK);
     assert.equal(parts.filter(p=>p[0]==='film').length,1);
-    assert.equal(parts.filter(p=>p[0]==='carBody').length,5);
+    const cars=parts.filter(p=>p[0]==='parkedSedan' || p[0]==='parkedWagon');
+    assert.equal(cars.length,5);
+    assert.equal(new Set(cars.map(p=>p[0])).size,2);
+    for (const [,x,,z,width,,length,,angle] of cars) {
+      const bounds=obstacles.find(o=>o.x===x && o.distance===start-z);
+      assert.equal(bounds.halfWidth,width/2);
+      assert.equal(bounds.halfDepth,length/2);
+      assert.equal(bounds.cos,Math.cos(angle));
+      assert.ok(bikeHits(x,start-z,0,obstacles));
+    }
     const film=parts.find(p=>p[0]==='film');
     for(let ds=0;ds<82;ds++){
       const x=ds<=48 ? .8+ds*.235 : 12.08-(ds-48)*.24;

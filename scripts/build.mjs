@@ -7,6 +7,7 @@ const template = await readFile(path('../src/template.html'), 'utf8');
 const license = await readFile(path('../node_modules/three/LICENSE'), 'utf8');
 const meshopt = await readFile(path('../src/assets/bikes/meshoptimizer-LICENSE.txt'), 'utf8');
 const motorcycles = await readFile(path('../src/assets/bikes/CREDITS.txt'), 'utf8');
+const cars = await readFile(path('../src/assets/cars/CREDITS.txt'), 'utf8');
 const rocketbox = await readFile(path('../src/assets/rocketbox-LICENSE.txt'), 'utf8');
 const result = await build({
   entryPoints: [fileURLToPath(path('../src/main.js'))],
@@ -25,6 +26,8 @@ Riders adapted from Microsoft Rocketbox, Male_Adult_11 (MIT).
 ${rocketbox}
 Motorcycles:
 ${motorcycles}
+Cars:
+${cars}
 Meshoptimizer decoder:
 ${meshopt}
 */`)

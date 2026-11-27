@@ -1,0 +1,7 @@
+Fin-Tail Sedan and Classic Station Wagon by vinish.dev
+https://vinish.dev/free-3d-models/classic-cars-1950s-1970s
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+Adapted for the drive-in cinema: simplified static geometry, consolidated materials,
+compressed license plate textures and alternate body colors.
