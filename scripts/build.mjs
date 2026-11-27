@@ -22,6 +22,11 @@ const result = await build({
 const bundle = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = template
   .replace('/* LICENSE */', () => `/*\nThree.js\n${license}\nSand textures: Aerial Beach 01 by Rob Tuytel, Poly Haven (CC0 1.0).
+Road texture: Asphalt 01, Charlotte Baglioni and Dario Barresi, Poly Haven (CC0 1.0).
+https://polyhaven.com/a/asphalt_01
+Rowboat by vinish.dev, https://vinish.dev/free-3d-models/boats
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Adapted with stowed oars, a fitted transom, simplified geometry, reduced textures and consolidated materials.
 Riders adapted from Microsoft Rocketbox, Male_Adult_11 (MIT).
 ${rocketbox}
 Motorcycles:

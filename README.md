@@ -54,4 +54,8 @@ npm run build
 
 Модели Chopper, Cruiser Motorcycle и Vintage Motorcycle созданы vinish.dev и оптимизированы для игры. [Источник и лицензия CC BY 4.0](src/assets/bikes/CREDITS.txt)
 
-На стоянке «Последнего сеанса» стоят седаны Fin-Tail Sedan и универсалы Classic Station Wagon от vinish.dev. [Модели и лицензия CC BY 4.0](src/assets/cars/CREDITS.txt)
+У части отелей и на стоянке «Последнего сеанса» припаркованы седаны Fin-Tail Sedan и универсалы Classic Station Wagon от vinish.dev. [Модели и лицензия CC BY 4.0](src/assets/cars/CREDITS.txt)
+
+Для асфальта использована фотография Charlotte Baglioni в обработке Dario Barresi. [Asphalt 01, Poly Haven (CC0)](https://polyhaven.com/a/asphalt_01)
+
+В приливной лагуне стоит деревянная гребная лодка от vinish.dev. Для игры вёсла уложены на скамьи, добавлена кормовая панель, геометрия упрощена, материалы объединены и текстура уменьшена. [Rowboat](https://vinish.dev/free-3d-models/boats) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

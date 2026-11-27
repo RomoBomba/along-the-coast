@@ -4,16 +4,17 @@ import { bikeHits, boxObstacle, roadsidePost } from './collision.js';
 
 import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
+import asphaltURL from './assets/asphalt.jpg';
+import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
-import { CHUNK, ROAD, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
+import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
   LAGOON_PERIOD, LAGOON_CENTER, CINEMA_PERIOD, CINEMA_START, lagoonBank, lagoonStation } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
 import { makeTrunk, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
 
-const WATER_LEVEL = -.23;
 const color = (hex) => new T.Color(hex);
 export const sunset = new T.Vector3(-.428, .108, -.897).normalize();
 export const fogColor = color('#d39987');
@@ -252,25 +253,7 @@ function walkwayTexture() {
 }
 
 function asphaltTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext('2d');
-  const rnd = randomFor(911);
-  const textureData = context.createImageData(128, 128);
-  for (let y = 0; y < 128; y++) {
-    for (let x = 0; x < 128; x++) {
-      const index = (y * 128 + x) * 4;
-      const pebble = rnd();
-      const grain = pebble * 15 + (pebble > .984 ? 25 * rnd() : 0);
-      const mottled = 2 * Math.sin(x * Math.PI / 32) + 2.7 * Math.sin(y * Math.PI / 64);
-      textureData.data[index] = 78 + grain + mottled;
-      textureData.data[index + 1] = 70 + grain + mottled;
-      textureData.data[index + 2] = 66 + grain + mottled;
-      textureData.data[index + 3] = 255;
-    }
-  }
-  context.putImageData(textureData, 0, 0);
-  const texture = new T.CanvasTexture(canvas);
+  const texture = new T.TextureLoader().load(asphaltURL);
   texture.colorSpace = T.SRGBColorSpace;
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
   texture.anisotropy = 4;
@@ -346,7 +329,7 @@ function stoneGeometry(phase) {
   return mesh;
 }
 
-export function makeWorld(scene, travel, clock, parkedCars) {
+export function makeWorld(scene, travel, clock, sceneryModels) {
   const chunks = new Map();
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
   const glass = new T.MeshStandardMaterial({ roughness: .42, metalness: .09, emissive: color('#5d3231'), emissiveIntensity: .31 });
@@ -371,10 +354,10 @@ export function makeWorld(scene, travel, clock, parkedCars) {
   };
   Object.assign(variants,landmarkMeshes(variants.slab,clock));
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
-  Object.assign(meshParts,parkedCars);
+  Object.assign(meshParts,sceneryModels);
   const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef']);
   const beach = beachMaterial(travel);
-  const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), roughness: .95 });
+  const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), vertexColors: true, roughness: .96 });
   const whitePaint = new T.MeshStandardMaterial({ color: '#d4c5ab', roughness: .98 });
   const yellowPaint = new T.MeshStandardMaterial({ color: '#cca663', roughness: .98 });
 
@@ -395,8 +378,18 @@ export function makeWorld(scene, travel, clock, parkedCars) {
     ground.receiveShadow = true;
     group.add(ground);
     const surface = (x, s) => roadHeight(x,s)+ROAD_STRIP.lift;
-    const road = new T.Mesh(strips([ROAD_STRIP.columns],start,CHUNK,ROAD_STRIP.maxStep,
-      surface,(x,s)=>[x*.66,s*.66]),asphalt);
+    const roadShape = strips([ROAD_STRIP.columns],start,CHUNK,ROAD_STRIP.maxStep,surface,
+      (x,s)=>[(x*.93+s*.37)/2.1+.08*Math.sin(s*.072),(s*.93-x*.37)/2.1]);
+    const positions = roadShape.getAttribute('position');
+    const tones = [];
+    for (let i=0; i<positions.count; i++) {
+      const s=start-positions.getZ(i), lateral=positions.getX(i)-roadCenter(s);
+      // Slow changes in wear are independent of the repeat of the aggregate photograph.
+      const wear=.98+.037*Math.sin(s*.061+lateral*.63)+.024*Math.sin(s*.123-lateral*.83);
+      tones.push(wear,wear,wear);
+    }
+    roadShape.setAttribute('color',new T.Float32BufferAttribute(tones,3));
+    const road = new T.Mesh(roadShape,asphalt);
     road.receiveShadow = true;
     group.add(road);
     const paintHeight = (x, s) => surface(x, s) + .008;
@@ -414,6 +407,7 @@ export function makeWorld(scene, travel, clock, parkedCars) {
 
     const batches = {};
     const buildings = [];
+    const streetFronts = [];
     const palms = [];
     const obstacles = [];
     const rideables = [];
@@ -458,6 +452,7 @@ export function makeWorld(scene, travel, clock, parkedCars) {
     function hotel(lateral, s, width, depth, floors, poolside) {
       const x = roadCenter(s) + lateral, z = start - s;
       const y = groundHeight(lateral,s) - .33;
+      if (lateral < 30) streetFronts.push({s,depth});
       buildings.push({
         left: x - width*.5 - 3.56,
         right: x + width*.5 + .66,
@@ -541,6 +536,8 @@ export function makeWorld(scene, travel, clock, parkedCars) {
       }
     }
 
+    addHotelParking(index,streetFronts,add,buildings,obstacles);
+
     const leftPalms = city ? 10 : transition || greenery ? 8 : 4;
     for (let i=0; i<leftPalms; i++) {
       const s = start + 4 + i * (CHUNK-10)/leftPalms + rnd()*6;
@@ -610,6 +607,7 @@ export function makeWorld(scene, travel, clock, parkedCars) {
       add('glass',roadCenter(s)+x,groundHeight(x,s)+.69,start-s+.073,.097,.097,.028,'#ffc284');
     }
 
+    const carBatches = [];
     const dummy = new T.Object3D();
     function emitBatch(key,instances,[geometry,material,shadows,localMatrix,tinted=true]) {
       const batch = new T.InstancedMesh(geometry, material, instances.length);
@@ -629,6 +627,7 @@ export function makeWorld(scene, travel, clock, parkedCars) {
       batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
       batch.computeBoundingSphere();
       group.add(batch);
+      if (key==='parkedSedan' || key==='parkedWagon' || key==='carShadow') carBatches.push(batch);
     }
 
     for (const [key,instances] of Object.entries(batches)) {
@@ -636,7 +635,7 @@ export function makeWorld(scene, travel, clock, parkedCars) {
     }
 
     scene.add(group);
-    chunks.set(index,{group,obstacles,rideables});
+    chunks.set(index,{group,obstacles,rideables,carBatches});
   }
 
   let lastChunk = Infinity;
@@ -656,7 +655,12 @@ export function makeWorld(scene, travel, clock, parkedCars) {
         for (let i = current - 2; i <= current + 6; i++) if (!chunks.has(i)) fillChunk(i);
         lastChunk = current;
       }
-      for (const [index, {group}] of chunks) group.position.z = distance - index * CHUNK;
+      for (const [index,{group,carBatches}] of chunks) {
+        group.position.z = distance - index*CHUNK;
+        // Skip detailed cars in distant, fog-covered chunks in either direction.
+        const near = Math.abs(group.position.z-CHUNK/2) < 320+CHUNK/2;
+        for (const mesh of carBatches) mesh.visible=near;
+      }
     },
     rideHeightAt(x,distance) {
       let height=surfaceHeightAt(x,distance);

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { bikes, makeBike, makeContactShadow } from './bike.js';
-import { loadParkedCars } from './parked-cars.js';
+import { loadSceneryModels } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, districtAt, bridgeLift, cinemaStation } from './coastline.js';
@@ -42,7 +42,7 @@ musicButton.addEventListener('click',() => showMusic(music.hidden));
 byId('close-music').addEventListener('click',() => { showMusic(false); musicButton.focus(); });
 initRadio(() => showMusic(true));
 
-function run(parkedCars) {
+function run(sceneryModels) {
   const renderer = new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -60,7 +60,7 @@ function run(parkedCars) {
   const sky = makeSky();
   const water = makeWater(travel,timeUniform);
   scene.add(sky,water);
-  const world = makeWorld(scene,travel,timeUniform,parkedCars);
+  const world = makeWorld(scene,travel,timeUniform,sceneryModels);
   const bike = makeBike();
   const seat = makeRiderSeat(bike);
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
@@ -631,7 +631,7 @@ function run(parkedCars) {
   requestAnimationFrame(frame);
 }
 
-loadParkedCars().then(run).catch(error=>{
+loadSceneryModels().then(run).catch(error=>{
   console.error(error);
   byId('go').disabled=true;
   byId('fault').hidden=false;

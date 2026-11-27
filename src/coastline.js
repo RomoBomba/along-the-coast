@@ -1,5 +1,6 @@
 export const CHUNK = 84;
 export const ROAD = 3.8;
+export const WATER_LEVEL = -.23;
 export const SHORE_CENTER = -24.5;
 export const SHORE_WAVES = [[2.65, .028], [2, .011]];
 

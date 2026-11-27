@@ -1,4 +1,4 @@
-import { CHUNK, ROAD, lagoonStation, bridgeLift, roadCenter, randomFor, groundHeight } from './coastline.js';
+import { CHUNK, ROAD, WATER_LEVEL, lagoonStation, bridgeLift, roadCenter, randomFor, groundHeight } from './coastline.js';
 import { boxObstacle } from './collision.js';
 
 export function addLagoon(index, add, reservations, obstacles) {
@@ -53,9 +53,8 @@ export function addLagoon(index, add, reservations, obstacles) {
   }
   if (lagoonStation(start)===0) {
     const s=start+16, x=roadCenter(s)+17, z=start-s;
-    add('hull',x,-.05,z,1.5,.76,4.45,'#4f8c84',.15);
-    add('hull',x,.23,z,1.44,.12,4.36,'#ddc295',.15);
-    for (const dz of [-.65,.45]) add('concrete',x+dz*.15,.34,z+dz,1,.09,.21,'#926e4e',.15);
-    add('concrete',x+.44,.42,z,.075,.07,2.5,'#ad8761',-.36);
+    // The keel sits 13 cm below the water. The floorboards stay above it.
+    add('boatContact',x,WATER_LEVEL+.005,z,1.22,1,2.56,'#ffffff',.57);
+    add('lagoonRowboat',x,WATER_LEVEL-.13,z,1.18,1.18,1.18,'#ffffff',.57);
   }
 }

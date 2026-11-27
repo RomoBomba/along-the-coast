@@ -39,9 +39,15 @@ function sailGeometry(jib) {
 
 export function landmarkMeshes(stone,clock={value:0}) {
   const paint=new T.MeshLambertMaterial({side:T.DoubleSide});
+  const contact=new T.CircleGeometry(1,24).rotateX(-Math.PI/2);
+  const opacity=[];
+  for (let i=0;i<contact.getAttribute('position').count;i++) opacity.push(1,1,1,i===0?.59:0);
+  contact.setAttribute('color',new T.Float32BufferAttribute(opacity,4));
+  const waterShade=new T.MeshBasicMaterial({color:'#263b3c',vertexColors:true,transparent:true,depthWrite:false});
   const lamp=new T.MeshBasicMaterial({color:0xffdf99});
   return {
     ...cinemaMeshes(clock),
+    boatContact:[contact,waterShade,false],
     hull:[hullGeometry(),paint,true],
     sail:[sailGeometry(false),paint,false],jib:[sailGeometry(true),paint,false],
     round:[new T.CylinderGeometry(.5,.5,1,16),paint,true],

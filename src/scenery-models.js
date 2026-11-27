@@ -3,17 +3,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import sedanURL from './assets/cars/fin-tail-sedan.glb';
 import wagonURL from './assets/cars/classic-station-wagon.glb';
+import rowboatURL from './assets/rowboat.glb';
 
-export async function loadParkedCars() {
+export async function loadSceneryModels() {
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  async function parts(url) {
+  async function parts(url, normalizeCar = true) {
     const {scene}=await loader.loadAsync(url);
     scene.updateMatrixWorld(true);
-    const bounds=new T.Box3().setFromObject(scene);
-    const center=bounds.getCenter(new T.Vector3()), size=bounds.getSize(new T.Vector3());
-    // Unit footprint, wheels at ground level, nose towards the projection screen (-Z).
-    const unit=new T.Matrix4().makeScale(-1/size.x,1/size.y,-1/size.z)
-      .multiply(new T.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z));
+    const unit=new T.Matrix4();
+    if (normalizeCar) {
+      const bounds=new T.Box3().setFromObject(scene);
+      const center=bounds.getCenter(new T.Vector3()), size=bounds.getSize(new T.Vector3());
+      // Unit footprint, wheels at ground level, nose towards the projection screen (-Z).
+      unit.makeScale(-1/size.x,1/size.y,-1/size.z)
+        .multiply(new T.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z));
+    }
     const meshes=[];
     scene.traverse(mesh=>{
       if (!mesh.isMesh) return;
@@ -27,6 +31,8 @@ export async function loadParkedCars() {
     });
     return meshes;
   }
-  const [parkedSedan,parkedWagon]=await Promise.all([parts(sedanURL),parts(wagonURL)]);
-  return {parkedSedan,parkedWagon};
+  const [parkedSedan,parkedWagon,lagoonRowboat]=await Promise.all([
+    parts(sedanURL),parts(wagonURL),parts(rowboatURL,false),
+  ]);
+  return {parkedSedan,parkedWagon,lagoonRowboat};
 }

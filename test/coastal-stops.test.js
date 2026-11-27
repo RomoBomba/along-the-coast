@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHUNK, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START,
-  groundHeight, roadCenter, landmarkAt, bridgeLift, districtAt} from '../src/coastline.js';
+  groundHeight, roadCenter, landmarkAt, bridgeLift, districtAt, districtIndex} from '../src/coastline.js';
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
+import {addHotelParking} from '../src/parking.js';
 import {addLandmark} from '../src/landmarks.js';
 import {bikeHits,boxObstacle} from '../src/collision.js';
 
@@ -61,4 +62,37 @@ test('the drive-in has an accessible gravel aisle from the road and recurs less 
     assert.ok(film[3]<-65);
     assert.notEqual(landmarkAt(start/CHUNK+12)?.kind,'cinema');
   }
+});
+
+test('hotel parking leaves the carriageway, walkway and porch approaches clear on repeated visits',()=>{
+  const models=new Set();
+  let spaces=0,empty=0;
+  for (let index=-36;index<=36;index++) {
+    const phase=districtIndex(index);
+    if (![0,1,2,3,10,11].includes(phase) || landmarkAt(index)?.kind==='lagoon') continue;
+    const start=index*CHUNK, fronts=[{s:start+22,depth:18}];
+    if (phase!==3 && phase!==10) fronts.push({s:start+58,depth:21});
+    const place=(reserved=[])=>{
+      const parts=[],obstacles=[];
+      addHotelParking(index,fronts,(...p)=>parts.push(p),reserved,obstacles);
+      return {cars:parts.filter(([key])=>key!=='carShadow'),obstacles};
+    };
+    const {cars,obstacles}=place();
+    assert.deepEqual(place(),{cars,obstacles});
+    for (const [model,x,y,z,,,,,angle] of cars) {
+      models.add(model);
+      const s=start-z, o=obstacles.find(o=>o.x===x && o.distance===s);
+      assert.ok(bikeHits(x,s,angle,obstacles));
+      const side=Math.abs(o.cos)*o.halfWidth+Math.abs(o.sin)*o.halfDepth;
+      assert.ok(x-side-roadCenter(s)>4.9 && x+side-roadCenter(s)<8.6);
+      assert.ok(fronts.every(f=>Math.abs(f.s+f.depth*.24-s)>o.halfDepth+2));
+      assert.ok(Math.abs(y-surfaceHeightAt(x,s))<.07);
+      for(let ds=-4;ds<=4;ds+=.5) assert.ok(!bikeHits(roadCenter(s+ds)+3.8,s+ds,0,obstacles));
+    }
+    spaces+=cars.length;
+    if (!cars.length) empty++;
+    assert.equal(place([{left:-20,right:30,front:start,back:start+CHUNK}]).cars.length,0);
+  }
+  assert.equal(models.size,2);
+  assert.ok(spaces>0 && empty>0);
 });
