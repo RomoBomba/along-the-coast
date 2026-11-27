@@ -26,8 +26,24 @@ const smooth = (t) => {
 const cycle = (position) => ((position % 12) + 12) % 12;
 export const districtIndex = (chunk) => cycle(chunk);
 
+// The port belongs to the town, the cape to the wild coast. Their lengths
+// and the position of the lighthouse vary between twelve-chunk stretches.
+export function landmarkAt(index) {
+  const lap=Math.floor(index/12), phase=districtIndex(index);
+  const pattern=((lap%5)+5)%5;
+  const marina=pattern%2===0?2:1;
+  const cape=pattern%3===0?6:7;
+  if(phase>=marina && phase<marina+2+(pattern===2?1:0))
+    return {kind:'marina',part:phase-marina};
+  if(phase>=cape && phase<cape+2+(pattern===0?1:0))
+    return {kind:'cape',part:phase-cape,anchor:pattern%2};
+  return null;
+}
+
 export function districtAt(distance) {
-  const phase = districtIndex(Math.floor(distance / CHUNK));
+  const index=Math.floor(distance/CHUNK), area=landmarkAt(index);
+  if(area) return area.kind==='marina'?'Яхтенная марина':'Мыс Маячный';
+  const phase = districtIndex(index);
   if (phase <= 2 || phase >= 11) return 'Городской пляж';
   if (phase === 3 || phase === 10) return 'Пальмовая аллея';
   if (phase >= 6 && phase <= 8) return 'Дикий берег';

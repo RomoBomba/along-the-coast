@@ -6,9 +6,10 @@ import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
-import { CHUNK, randomFor, roadCenter, shoreOffset, groundHeight, districtIndex, roadGLSL, shoreGLSL } from './coastline.js';
+import { CHUNK, randomFor, roadCenter, shoreOffset, groundHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
+import { addLandmark, landmarkMeshes } from './landmarks.js';
 import { makeTrunk, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
 
 const WATER_LEVEL = -.23;
@@ -343,7 +344,8 @@ export function makeWorld(scene, travel) {
     slab: [stoneGeometry(4.68),stone,true],
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
-  const rideableKeys = new Set(['planter','planterSoil','rock','slab']);
+  Object.assign(variants,landmarkMeshes(variants.slab));
+  const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef']);
   const beach = beachMaterial(travel);
   const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), roughness: .95 });
   const whitePaint = new T.MeshStandardMaterial({ color: '#d4c5ab', roughness: .98 });
@@ -395,6 +397,8 @@ export function makeWorld(scene, travel) {
       add(key,x,y,z,width,height,depth,hue,yaw);
       obstacles.push(boxObstacle(x,start-z,width,depth,yaw));
     };
+    const area=landmarkAt(index);
+    if(area)addLandmark(index,area,add,solidBox,buildings,obstacles);
     function palm(x, s, height) {
       const maxBranch = 2.15 + height * .182;
       const crownClearance = maxBranch * 1.13 + 1.2;
