@@ -8,7 +8,7 @@ import vintage from './assets/bikes/vintage.glb';
 export const bikes = [
   {id:'chopper', name:'Chopper', url:chopper, seat:[.615,.47], peg:[.25,.308,-.46], grip:[.367,.583,.119]},
   {id:'cruiser', name:'Cruiser Motorcycle', url:cruiser, seat:[.71,.33], peg:[.23,.275,-.21], grip:[.395,.469,-.156]},
-  {id:'vintage', name:'Vintage Motorcycle', url:vintage, seat:[.795,.32], peg:[.205,.22,-.106], grip:[.341,.336,-.142]},
+  {id:'vintage', name:'Vintage Motorcycle', url:vintage, seat:[.752,.416], peg:[.205,.22,-.106], grip:[.341,.336,-.142]},
 ];
 
 // Measure the lower silhouette in short longitudinal slices. Preserve the free

@@ -220,6 +220,52 @@ function run() {
   let wantedBike=bikes.find(b=>b.id===preferredBike) ?? bikes[0];
   let wantedRider=riders.find(r=>r.id===preferredRider) ?? riders[0];
   const initial=wantedRider;
+  const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+  const bikeName=byId('bike-name');
+  let previousFrame;
+
+  function displayBikeName(direction=0) {
+    const previous=bikeName.lastElementChild;
+    const name=document.createElement('span');
+    name.textContent=wantedBike.name;
+    bikeName.replaceChildren(name);
+    if (!direction || reducedMotion.matches) return;
+    previous.setAttribute('aria-hidden','true');
+    bikeName.prepend(previous);
+    const timing={duration:190,easing:'ease-out'};
+    const edge='translateX('+direction*24+'px)';
+    previous.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX('+(-direction*24)+'px)'}],
+      {...timing,fill:'forwards'}).onfinish=()=>previous.remove();
+    name.animate([{opacity:0,transform:edge},{opacity:1,transform:'none'}],timing);
+  }
+
+  // Capture once per swap. The next model fades in against the same scenery
+  // without rendering two 3D rigs or allocating an extra buffer during a ride.
+  function dissolveBike() {
+    if (state==='ride' || reducedMotion.matches) return;
+    const frame=document.createElement('canvas');
+    const canvas=renderer.domElement;
+    frame.width=canvas.width;
+    frame.height=canvas.height;
+    frame.className='bike-dissolve';
+    frame.setAttribute('aria-hidden','true');
+    const ctx=frame.getContext('2d',{alpha:false});
+    if (!ctx) return;
+    renderer.render(scene,camera);
+    ctx.drawImage(canvas,0,0);
+    if (previousFrame) {
+      ctx.globalAlpha=Number(getComputedStyle(previousFrame).opacity);
+      ctx.drawImage(previousFrame,0,0,frame.width,frame.height);
+      previousFrame.remove();
+    }
+    stage.append(frame);
+    previousFrame=frame;
+    frame.animate([{opacity:1},{opacity:0}],{duration:240,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>{
+      frame.remove();
+      if (previousFrame===frame) previousFrame=null;
+    };
+  }
+
   async function chooseRide() {
     const version=++request, rider=wantedRider, spec=wantedBike;
     go.disabled=true;
@@ -228,6 +274,7 @@ function run() {
     try {
       const [ready,rig]=await Promise.all([seat.prepare(rider),bike.prepare(spec)]);
       if(version!==request)return;
+      if (mounted && mounted.spec!==spec) dissolveBike();
       const yaw=bike.fork.rotation.y;
       bike.mount(rig);
       bike.fork.rotation.y=yaw;
@@ -245,19 +292,26 @@ function run() {
       if(mounted){
         wantedRider=mounted.rider; wantedBike=mounted.spec;
         choices.querySelector('[value="'+wantedRider.id+'"]').checked=true;
-        byId('bike-choice').value=wantedBike.id;
+        displayBikeName();
       }
       message.textContent='Не удалось загрузить модель. Выбери другой вариант.';
     } finally {
       if(version===request){picker.removeAttribute('aria-busy');go.disabled=!mounted;}
     }
   }
-  const bikeChoice=byId('bike-choice');
-  for(const spec of bikes) bikeChoice.add(new Option(spec.name,spec.id));
-  bikeChoice.value=wantedBike.id;
-  bikeChoice.addEventListener('change',()=>{
-    wantedBike=bikes.find(b=>b.id===bikeChoice.value);
+  function stepBike(direction) {
+    const index=(bikes.indexOf(wantedBike)+direction+bikes.length)%bikes.length;
+    wantedBike=bikes[index];
+    displayBikeName(direction);
     chooseRide();
+  }
+  displayBikeName();
+  byId('bike-prev').addEventListener('click',()=>stepBike(-1));
+  byId('bike-next').addEventListener('click',()=>stepBike(1));
+  byId('bike-switch').addEventListener('keydown',event=>{
+    if(event.key!=='ArrowLeft' && event.key!=='ArrowRight') return;
+    event.preventDefault();
+    stepBike(event.key==='ArrowLeft'?-1:1);
   });
   for(const rider of riders) {
     const label=document.createElement('label');
@@ -273,6 +327,8 @@ function run() {
   }
   chooseRide();
   function setState(value) {
+    previousFrame?.remove();
+    previousFrame=null;
     state = value;
     engine.setRiding(state==='ride');
     document.body.dataset.state = state;
@@ -525,8 +581,7 @@ function run() {
     camHeight=damp(camHeight,2.54+ y*.55 + speed*.009,4.6,dt);
     camBehind=damp(camBehind,5.34+speed*.037,3.1,dt);
     if(state==='intro') {
-      if(bike.spec?.id==='chopper') camera.position.set(x+1.90,y+2.10,-3.35);
-      else camera.position.set(x+2.85,y+1.82,-2.78);
+      camera.position.set(x+1.94,y+2.05,-3.42);
       camAim.set(x,y+.85,-.08);
     } else if (rideCamera === 'offset') {
       camera.position.set(center+camLateral+.72,camHeight,camBehind);

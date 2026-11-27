@@ -184,7 +184,16 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
 @media(max-width:560px){.receiver{right:12px;width:min(364px,calc(100% - 24px));padding-inline:13px}.face{grid-template-columns:minmax(0,1fr) 58px;gap:7px}}
 .radio-message{margin:9px 0 0;color:#ffdfab;font-size:12px}
 .garage-row,.motor-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
-#bike-choice{font-size:13px;font-family:inherit;font-weight:650;color:var(--ink);background:#ede4ca;border:1px solid #889487;padding:5px 7px;width:55%}
+.bike-switch{display:grid;grid-template-columns:28px minmax(0,1fr) 28px;align-items:stretch;flex:1;min-width:0;max-width:246px;height:32px;border:1px solid #42584d;background:#173835;color:#ffdf9e;box-shadow:0 2px 0 #a99b80}
+.bike-switch button{display:grid;place-items:center;padding:0;background:#224642;color:#f6b36e;touch-action:manipulation}
+.bike-switch button:hover{background:#345a50;color:#ffe7b5}.bike-switch button:active{background:#163532}
+.bike-switch button:focus-visible{outline:2px solid #ed9554;outline-offset:-3px}
+.bike-switch button::after{content:"";width:8px;height:8px;border-top:2px solid;border-right:2px solid;transform:rotate(45deg)}
+#bike-prev{border-right:1px solid #536759}#bike-next{border-left:1px solid #536759}#bike-prev::after{transform:rotate(-135deg)}
+#bike-name{display:grid;align-items:center;overflow:hidden;min-width:0;text-align:center;background:linear-gradient(#112d2b,#21423c);font:italic 700 clamp(13px,1.15vw,16px)/1.1 Arial,sans-serif}
+#bike-name span{grid-area:1/1;white-space:nowrap}
+.stage .bike-dissolve{position:absolute;inset:0;pointer-events:none}
+#app[data-mode=pause] .bike-switch{border-color:#8a9783;box-shadow:0 2px 0 #132a27}
 .motor-row{display:none}.motor-row input{accent-color:#e58047}.motor-row label{font-size:13px}.motor-row input[type=range]{width:42%}#app[data-mode=pause] .motor-row{display:flex}
 @media(max-height:740px){.cover-title,.menu .cover-title{padding-block:4px}.camera-picker,.look-picker,.garage-row,.motor-row{margin-bottom:6px}.cover-title #title{max-width:235px}.portrait img{height:clamp(52px,9vh,70px)}.go{margin-top:10px}}
 @media(max-width:480px){.garage-row,.motor-row{grid-column:1/-1}}
@@ -252,7 +261,14 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
       <label><input type="radio" name="ride-camera" value="offset"><span>Чуть сбоку</span></label>
     </div>
   </div>
-  <div class="garage-row"><label for="bike-choice" class="micro">Мотоцикл</label><select id="bike-choice" aria-label="Мотоцикл"></select></div>
+  <div class="garage-row" role="group" aria-labelledby="bike-heading">
+    <span class="micro" id="bike-heading">Мотоцикл</span>
+    <div class="bike-switch" id="bike-switch">
+      <button type="button" id="bike-prev" aria-label="Предыдущий мотоцикл"></button>
+      <output id="bike-name" aria-live="polite" aria-atomic="true"><span></span></output>
+      <button type="button" id="bike-next" aria-label="Следующий мотоцикл"></button>
+    </div>
+  </div>
   <div class="motor-row"><label><input id="engine-switch" type="checkbox" checked> Звук мотора</label><input type="range" id="engine-volume" aria-label="Громкость мотора" min="0" max="1" value=".38" step=".01"></div>
   <fieldset class="driver-picker" id="rider-picker"><legend id="driver-label">Кто за рулём</legend><div class="cards"></div><div id="rider-message" role="status"></div></fieldset>
   <button class="go" id="go" disabled type="button"><span id="go-text">Поехать</span><svg class="gas-letters" viewBox="0 0 316 71" aria-hidden="true" focusable="false"><g transform="translate(14 7) skewX(-11)" fill="currentColor" fill-rule="evenodd">
