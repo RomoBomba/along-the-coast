@@ -631,15 +631,15 @@ export function makeWorld(scene, travel) {
       }
       return height;
     },
-    blocksBike(x,distance,yaw) {
+    blocksBike(x,distance,yaw,profile) {
       const current = Math.floor(distance/CHUNK);
       const inside = chunks.get(current);
-      if (inside && bikeHits(x,distance,yaw,inside.obstacles)) return true;
+      if (inside && bikeHits(x,distance,yaw,inside.obstacles,profile)) return true;
       const intoChunk = distance - current*CHUNK;
       const edgePadding = 14;
       if (intoChunk>edgePadding && intoChunk<CHUNK-edgePadding) return false;
       const adjacent = chunks.get(current+(intoChunk<=edgePadding ? -1 : 1));
-      return Boolean(adjacent && bikeHits(x,distance,yaw,adjacent.obstacles));
+      return Boolean(adjacent && bikeHits(x,distance,yaw,adjacent.obstacles,profile));
     },
   };
 }

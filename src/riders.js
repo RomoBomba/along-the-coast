@@ -48,9 +48,10 @@ function basis(forward,across) {
 
 // Pose in bike-local space before mounting the model. Precompute small steering
 // intervals so the moving hands follow the grips without solving IK every frame.
-function seatRider(model,fork,grips) {
+function seatRider(model,bike) {
   model.rotation.y=Math.PI;
-  model.position.set(0,.14,.25);
+  const {spec,fork,grips}=bike;
+  model.position.set(0,spec.seat[0]-.755,spec.seat[1]-.09);
   model.updateMatrixWorld(true);
   const bone=name=>model.getObjectByName('Bip01_'+name);
   const spine=bone('Spine1');
@@ -64,7 +65,7 @@ function seatRider(model,fork,grips) {
   for(const [side,sign] of [['R',1],['L',-1]]) {
     const limb=name=>bone(side+'_'+name);
     const foot=limb('Foot'), footQ=rotation(foot);
-    bendLimb(limb('Thigh'),limb('Calf'),foot,new T.Vector3(sign*.282,.51,.012),new T.Vector3(sign*.33,.10,-1));
+    bendLimb(limb('Thigh'),limb('Calf'),foot,new T.Vector3(sign*spec.peg[0],spec.peg[1]+.095,spec.peg[2]+.075),new T.Vector3(sign*.33,.10,-1));
     setWorldRotation(foot,footQ);
 
     const upper=limb('UpperArm'), lower=limb('Forearm'), hand=limb('Hand');
@@ -121,8 +122,9 @@ export function makeRiderSeat(bike) {
       if(o.material.name==='Hair roots')o.renderOrder=1;
       if(o.material.name==='Swept locks'){o.renderOrder=2;o.material.forceSinglePass=true;}
     });
-    const pose=seatRider(model,bike.fork,bike.grips);
-    return {model,pose};
+    const rest=[];
+    model.traverse(o=>{if(o.isBone)rest.push([o,o.quaternion.clone()]);});
+    return {model,rest};
   }
   return {
     prepare(rider) {
@@ -132,6 +134,8 @@ export function makeRiderSeat(bike) {
     mount(next,yaw,look) {
       active?.model.removeFromParent();
       active=next;
+      for (const [bone,q] of active.rest) bone.quaternion.copy(q);
+      active.pose=seatRider(active.model,bike);
       active.pose(yaw,look);
       bike.lean.add(active.model);
     },

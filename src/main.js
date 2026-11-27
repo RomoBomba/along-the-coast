@@ -1,10 +1,11 @@
 import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { makeBike, makeContactShadow } from './bike.js';
+import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, districtAt } from './coastline.js';
-import { FRONT_AXLE, REAR_AXLE, moveBike } from './collision.js';
+import { moveBike } from './collision.js';
+import { makeEngine } from './engine.js';
 import { initRadio } from './radio.js';
 import { surfaceAt } from './road-surface.js';
 
@@ -12,6 +13,7 @@ const byId = (id) => document.getElementById(id);
 const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
 const damp = (value,target,strength,dt) => T.MathUtils.damp(value,target,strength,dt);
 const clamp = T.MathUtils.clamp;
+const ROAD_TOP_SPEED = 144 / 3.6;
 
 const music = byId('music');
 const musicButton = byId('music-control');
@@ -60,6 +62,8 @@ function run() {
   const world = makeWorld(scene,travel);
   const bike = makeBike();
   const seat = makeRiderSeat(bike);
+  const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
+  const blocked = (x,s,yaw) => world.blocksBike(x,s,yaw,bike.profile);
   let look = 0;
   const contactShadow = makeContactShadow();
   bike.root.rotation.order = 'YXZ';
@@ -171,7 +175,7 @@ function run() {
   let cruiseTarget = 50 / 3.6;
   let lateral = .80;
   let lateralVelocity = 0;
-  let wheelRotation = 0;
+  let wheelTravelTotal = 0;
   let steer = 0;
   let camLateral = 0;
   let camHeight = 2.50;
@@ -208,34 +212,53 @@ function run() {
   const choices=picker.querySelector('.cards');
   const message=byId('rider-message');
   let request=0;
-  let mounted='';
-  async function chooseRider(rider) {
-    const version=++request;
+  let mounted, preferredBike, preferredRider;
+  try {
+    preferredBike=localStorage.getItem('coast.bike');
+    preferredRider=localStorage.getItem('coast.rider');
+  } catch {}
+  let wantedBike=bikes.find(b=>b.id===preferredBike) ?? bikes[0];
+  let wantedRider=riders.find(r=>r.id===preferredRider) ?? riders[0];
+  const initial=wantedRider;
+  async function chooseRide() {
+    const version=++request, rider=wantedRider, spec=wantedBike;
     go.disabled=true;
     message.textContent='';
     picker.setAttribute('aria-busy','true');
     try {
-      const ready=await seat.prepare(rider);
+      const [ready,rig]=await Promise.all([seat.prepare(rider),bike.prepare(spec)]);
       if(version!==request)return;
-      seat.mount(ready,bike.fork.rotation.y,look);
-      mounted=rider.id;
+      const yaw=bike.fork.rotation.y;
+      bike.mount(rig);
+      bike.fork.rotation.y=yaw;
+      seat.mount(ready,yaw,look);
+      mounted={rider,spec};
       document.body.dataset.rider=rider.id;
-      try {localStorage.setItem('coast.rider',rider.id);} catch {}
+      document.body.dataset.bike=spec.id;
+      try {
+        localStorage.setItem('coast.rider',rider.id);
+        localStorage.setItem('coast.bike',spec.id);
+      } catch {}
     } catch(error) {
       if(version!==request)return;
       console.error(error);
-      for(const input of choices.querySelectorAll('input'))input.checked=input.value===mounted;
-      message.textContent='Не удалось загрузить водителя. Выбери карточку ещё раз.';
-    } finally {
-      if(version===request) {
-        picker.removeAttribute('aria-busy');
-        go.disabled=!mounted;
+      if(mounted){
+        wantedRider=mounted.rider; wantedBike=mounted.spec;
+        choices.querySelector('[value="'+wantedRider.id+'"]').checked=true;
+        byId('bike-choice').value=wantedBike.id;
       }
+      message.textContent='Не удалось загрузить модель. Выбери другой вариант.';
+    } finally {
+      if(version===request){picker.removeAttribute('aria-busy');go.disabled=!mounted;}
     }
   }
-  let preferred;
-  try {preferred=localStorage.getItem('coast.rider');} catch {}
-  const initial=riders.find(r=>r.id===preferred)??riders[0];
+  const bikeChoice=byId('bike-choice');
+  for(const spec of bikes) bikeChoice.add(new Option(spec.name,spec.id));
+  bikeChoice.value=wantedBike.id;
+  bikeChoice.addEventListener('change',()=>{
+    wantedBike=bikes.find(b=>b.id===bikeChoice.value);
+    chooseRide();
+  });
   for(const rider of riders) {
     const label=document.createElement('label');
     label.className='card';
@@ -246,11 +269,12 @@ function run() {
     const name=document.createElement('span');name.className='name';name.textContent=rider.name;
     label.append(input,portrait,name);
     choices.append(label);
-    input.addEventListener('change',()=>chooseRider(rider));
+    input.addEventListener('change',()=>{wantedRider=rider;chooseRide();});
   }
-  chooseRider(initial);
+  chooseRide();
   function setState(value) {
     state = value;
+    engine.setRiding(state==='ride');
     document.body.dataset.state = state;
     app.dataset.mode = state;
     const cover = state === 'intro';
@@ -306,7 +330,7 @@ function run() {
     returnToRoad();
     cruise=true;
     cruiseTarget=50/3.6;
-    wheelRotation=driveTime=look=0;
+    wheelTravelTotal=driveTime=look=0;
     bike.fork.rotation.y=bike.root.rotation.x=0;
     camLateral=lateral;
     camHeight=2.50;
@@ -364,27 +388,27 @@ function run() {
 
   function physics(dt) {
     if (dt<=0) return;
-    if (world.blocksBike(roadCenter(distance)+lateral,distance,bike.root.rotation.y)) returnToRoad();
+    if (blocked(roadCenter(distance)+lateral,distance,bike.root.rotation.y)) returnToRoad();
 
     const accelerate = key('KeyW','ArrowUp');
     const brake = key('KeyS','ArrowDown');
     const surface = surfaceAt(lateral,distance);
     const sand = surface==='Песок';
-    const maxSpeed = surface==='Асфальт' ? 30 : 16;
+    const maxSpeed = surface==='Асфальт' ? ROAD_TOP_SPEED : 16;
     const yawInput = Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
     steer = damp(steer,yawInput,sand ? 4.45 : 7.4,dt);
     contactTime=Math.max(0,contactTime-dt);
 
     if (brake) {
       cruise=false;
-      speed=Math.max(0,speed-dt*(sand ? 7 : 8.4));
+      speed=Math.max(0,speed-dt*(sand ? 7 : 8.4+Math.max(0,speed-30)*.18));
       brakeHeldAtRest = speed<.025 ? brakeHeldAtRest+dt : 0;
     } else {
       brakeHeldAtRest=0;
       if (accelerate && (!obstructed || contactTime===0)) {
         if (speed<maxSpeed) speed=Math.min(maxSpeed,speed+dt*(sand ? 2.7 : 4.25));
         else speed=damp(speed,maxSpeed,1.6,dt);
-        if (cruise) cruiseTarget=Math.min(27,Math.max(cruiseTarget,speed));
+        if (cruise) cruiseTarget=Math.min(ROAD_TOP_SPEED,Math.max(cruiseTarget,speed));
       } else if (cruise) {
         speed=damp(speed,Math.min(cruiseTarget,maxSpeed),sand ? 1.22 : .68,dt);
       } else {
@@ -407,14 +431,14 @@ function run() {
     const edge=Math.max(0,lateral-10.25)-Math.max(0,-lateral-14.55);
     if (Math.abs(signedSpeed)>.15) {
       const nextYaw=-roadYaw-turnHeading;
-      if (!world.blocksBike(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
+      if (!blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     }
     const facing=-bike.root.rotation.y-roadYaw;
     const edgeCorrection=edge*3.9*Math.min(1,Math.abs(signedSpeed)/3);
     const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
     lateralVelocity=signedSpeed===0 ? 0 : damp(lateralVelocity,lateralGoal,sand ? 4.5 : 8.7,dt);
     const advance=signedSpeed*Math.cos(facing)*dt;
-    const movement=moveBike(distance,lateral,advance,lateralVelocity*dt,bike.root.rotation.y,world.blocksBike);
+    const movement=moveBike(distance,lateral,advance,lateralVelocity*dt,bike.root.rotation.y,blocked);
     const traveled=movement.distance-distance;
     const sideTravel=movement.lateral-lateral;
     distance=movement.distance;
@@ -432,14 +456,14 @@ function run() {
     } else if (traveled>.010) obstructed=false;
 
     const wheelTravel=Math.sign(traveled)*Math.hypot(traveled,sideTravel);
-    wheelRotation=(wheelRotation-wheelTravel/bike.wheelRadius)%(Math.PI*2);
+    wheelTravelTotal-=wheelTravel;
     driveTime+=dt;
     setText(district,districtAt(distance));
     const shownSpeed=reversing ? Math.abs(wheelTravel)/dt : speed;
     const kmh=Math.round(shownSpeed*3.6);
     if(speedLabel.textContent!==String(kmh)) {
       setText(speedLabel,String(kmh));
-      needle.setAttribute('transform',`rotate(${-135+2.25*clamp(kmh,0,120)} 88 83)`);
+      needle.setAttribute('transform',`rotate(${-135+1.8*clamp(kmh,0,150)} 88 83)`);
     }
     if(cruiseButton.getAttribute('aria-pressed')!==String(cruise)) {
       cruiseButton.setAttribute('aria-pressed',String(cruise));
@@ -456,16 +480,16 @@ function run() {
   function setBikeHeight(x,dt) {
     const yaw=bike.root.rotation.y;
     const side=-Math.sin(yaw), forward=Math.cos(yaw);
-    const front=world.rideHeightAt(x+side*FRONT_AXLE,distance+forward*FRONT_AXLE);
-    const rear=world.rideHeightAt(x+side*REAR_AXLE,distance+forward*REAR_AXLE);
-    const pitch=Math.atan2(front-rear,FRONT_AXLE-REAR_AXLE);
+    const front=world.rideHeightAt(x+side*bike.front,distance+forward*bike.front);
+    const rear=world.rideHeightAt(x+side*bike.rear,distance+forward*bike.rear);
+    const pitch=Math.atan2(front-rear,bike.front-bike.rear);
     bike.root.rotation.x=damp(bike.root.rotation.x,pitch,18,dt);
     const slope=Math.sin(bike.root.rotation.x);
     const pitchClearance=bike.wheelRadius*(1-Math.cos(bike.root.rotation.x));
     const rollClearance=.11*(1-Math.cos(bike.lean.rotation.z));
     // Support both wheels while the chassis pitches over a change of grade.
     const undercarriage=world.rideHeightAt(x,distance)-.23;
-    return Math.max(front-FRONT_AXLE*slope,rear-REAR_AXLE*slope,undercarriage)+pitchClearance+rollClearance+.017;
+    return Math.max(front-bike.front*slope,rear-bike.rear*slope,undercarriage)+pitchClearance+rollClearance+.017;
   }
 
   let previousTime = performance.now();
@@ -474,7 +498,10 @@ function run() {
     const dt = clamp(frameDt,0,.045);
     previousTime = ms;
     timeUniform.value += dt;
-    if(state==='ride') physics(dt);
+    if(state==='ride') {
+      physics(dt);
+      engine.update(reversing?reverseSpeed:speed,key('KeyW','ArrowUp'));
+    }
     const center = roadCenter(distance);
     const x = center+lateral;
     travel.value = distance;
@@ -489,7 +516,7 @@ function run() {
       bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*steer,6.1,dt);
       look=damp(look,-.19*steer,3.1,dt);
       seat.pose(bike.fork.rotation.y,look);
-      for (const tire of bike.tires) tire.rotation.x=wheelRotation;
+      for (const {wheel,radius} of bike.wheels) wheel.rotation.x=wheelTravelTotal/radius;
     }
     contactShadow.position.set(x+.16,world.rideHeightAt(x+.16,distance-.16)+.016,.16);
     contactShadow.rotation.set(-Math.PI/2+bike.root.rotation.x,0,bike.root.rotation.y);
@@ -498,7 +525,8 @@ function run() {
     camHeight=damp(camHeight,2.54+ y*.55 + speed*.009,4.6,dt);
     camBehind=damp(camBehind,5.34+speed*.037,3.1,dt);
     if(state==='intro') {
-      camera.position.set(x+2.85,y+1.72,-2.78);
+      if(bike.spec?.id==='chopper') camera.position.set(x+1.90,y+2.10,-3.35);
+      else camera.position.set(x+2.85,y+1.82,-2.78);
       camAim.set(x,y+.85,-.08);
     } else if (rideCamera === 'offset') {
       camera.position.set(center+camLateral+.72,camHeight,camBehind);

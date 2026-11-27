@@ -5,6 +5,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 const path = (relative) => new URL(relative, import.meta.url);
 const template = await readFile(path('../src/template.html'), 'utf8');
 const license = await readFile(path('../node_modules/three/LICENSE'), 'utf8');
+const meshopt = await readFile(path('../src/assets/bikes/meshoptimizer-LICENSE.txt'), 'utf8');
+const motorcycles = await readFile(path('../src/assets/bikes/CREDITS.txt'), 'utf8');
 const rocketbox = await readFile(path('../src/assets/rocketbox-LICENSE.txt'), 'utf8');
 const result = await build({
   entryPoints: [fileURLToPath(path('../src/main.js'))],
@@ -21,6 +23,10 @@ const html = template
   .replace('/* LICENSE */', () => `/*\nThree.js\n${license}\nSand textures: Aerial Beach 01 by Rob Tuytel, Poly Haven (CC0 1.0).
 Riders adapted from Microsoft Rocketbox, Male_Adult_11 (MIT).
 ${rocketbox}
+Motorcycles:
+${motorcycles}
+Meshoptimizer decoder:
+${meshopt}
 */`)
   .replace('/* BUNDLE */', () => bundle);
 await mkdir(path('../dist/'), { recursive: true });

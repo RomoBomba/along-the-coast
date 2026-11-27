@@ -25,7 +25,7 @@ export function roadsidePost(x,distance) {
   return {x,distance,halfWidth:.066,halfDepth:.068,kind:'roadside-post'};
 }
 
-function postHitsBike(dx,ds,cos,sin,post) {
+function postHitsBike(dx,ds,cos,sin,post,parts) {
   // The post stays aligned with the world axes. Project both footprints onto
   // those axes and the rotated bike axes so angled corner passes stay clear.
   const across = dx*cos + ds*sin;
@@ -33,7 +33,7 @@ function postHitsBike(dx,ds,cos,sin,post) {
   const absCos = Math.abs(cos), absSin = Math.abs(sin);
   const postAcross = post.halfWidth*absCos + post.halfDepth*absSin;
   const postAlong = post.halfWidth*absSin + post.halfDepth*absCos;
-  for (const [left,right,rear,front] of lowerBikeParts) {
+  for (const [left,right,rear,front] of parts) {
     if (across+postAcross <= left || across-postAcross >= right ||
         along+postAlong <= rear || along-postAlong >= front) continue;
     const midX = (left+right)*.5, midS = (rear+front)*.5;
@@ -58,16 +58,16 @@ function diskHitsBox(x,distance,radiusSquared,obstacle) {
   return gapX*gapX + gapS*gapS < radiusSquared;
 }
 
-export function bikeHits(x, distance, yaw, obstacles) {
+export function bikeHits(x, distance, yaw, obstacles, profile) {
   const side = -Math.sin(yaw);
   const forward = Math.cos(yaw);
   for (const obstacle of obstacles) {
     if (obstacle.kind === 'roadside-post') {
       const dx = obstacle.x-x, ds = obstacle.distance-distance;
-      if (Math.abs(dx)<1.7 && Math.abs(ds)<1.7 && postHitsBike(dx,ds,forward,-side,obstacle)) return true;
+      if (Math.abs(dx)<1.7 && Math.abs(ds)<1.7 && postHitsBike(dx,ds,forward,-side,obstacle,profile?.lowParts ?? lowerBikeParts)) return true;
       continue;
     }
-    for (const [along,radius] of bikeDisks) {
+    for (const [along,radius] of (profile?.disks ?? bikeDisks)) {
       const px = x + side*along;
       const ps = distance + forward*along;
       if (obstacle.radius === undefined) {

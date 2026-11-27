@@ -183,6 +183,11 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
 .receiver button:focus-visible,#music-control:focus-visible{outline:2px solid #ffc57f;outline-offset:2px}
 @media(max-width:560px){.receiver{right:12px;width:min(364px,calc(100% - 24px));padding-inline:13px}.face{grid-template-columns:minmax(0,1fr) 58px;gap:7px}}
 .radio-message{margin:9px 0 0;color:#ffdfab;font-size:12px}
+.garage-row,.motor-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+#bike-choice{font-size:13px;font-family:inherit;font-weight:650;color:var(--ink);background:#ede4ca;border:1px solid #889487;padding:5px 7px;width:55%}
+.motor-row{display:none}.motor-row input{accent-color:#e58047}.motor-row label{font-size:13px}.motor-row input[type=range]{width:42%}#app[data-mode=pause] .motor-row{display:flex}
+@media(max-height:740px){.cover-title,.menu .cover-title{padding-block:4px}.camera-picker,.look-picker,.garage-row,.motor-row{margin-bottom:6px}.cover-title #title{max-width:235px}.portrait img{height:clamp(52px,9vh,70px)}.go{margin-top:10px}}
+@media(max-width:480px){.garage-row,.motor-row{grid-column:1/-1}}
 </style></head>
 <body><main id="app" data-mode="intro">
 <div class="stage" id="game" aria-hidden="true"></div>
@@ -247,6 +252,8 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
       <label><input type="radio" name="ride-camera" value="offset"><span>Чуть сбоку</span></label>
     </div>
   </div>
+  <div class="garage-row"><label for="bike-choice" class="micro">Мотоцикл</label><select id="bike-choice" aria-label="Мотоцикл"></select></div>
+  <div class="motor-row"><label><input id="engine-switch" type="checkbox" checked> Звук мотора</label><input type="range" id="engine-volume" aria-label="Громкость мотора" min="0" max="1" value=".38" step=".01"></div>
   <fieldset class="driver-picker" id="rider-picker"><legend id="driver-label">Кто за рулём</legend><div class="cards"></div><div id="rider-message" role="status"></div></fieldset>
   <button class="go" id="go" disabled type="button"><span id="go-text">Поехать</span><svg class="gas-letters" viewBox="0 0 316 71" aria-hidden="true" focusable="false"><g transform="translate(14 7) skewX(-11)" fill="currentColor" fill-rule="evenodd">
 <path transform="translate(0)" d="M0 0H41V56H28V11H13V56H0Z"/>
@@ -305,8 +312,8 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
 <path d="M155.67 96.46L160.58 97.44" stroke="#9ca89b" stroke-width="1"/>
 <path d="M151.75 109.41L156.37 111.32" stroke="#9ca89b" stroke-width="1"/>
 <path d="M145.37 121.33L149.53 124.11" stroke="#9ca89b" stroke-width="1"/>
-<path d="M133.25 128.25L140.33 135.33" stroke="#efce94" stroke-width="2.3"/><g text-anchor="middle" fill="#e3dfc9" font-family="Arial,sans-serif" font-size="9.5" font-weight="600"><text x="49.11" y="124.89">0</text><text x="33.00" y="86.00">20</text><text x="49.11" y="47.11">40</text><text x="88.00" y="31.00">60</text><text x="126.89" y="47.11">80</text><text x="143.00" y="86.00">100</text><text x="126.89" y="124.89">120</text></g>
-    <g id="needle" transform="rotate(-22.5 88 83)">
+<path d="M133.25 128.25L140.33 135.33" stroke="#efce94" stroke-width="2.3"/><g text-anchor="middle" fill="#e3dfc9" font-family="Arial,sans-serif" font-size="9.5" font-weight="600"><text x="49.11" y="124.89">0</text><text x="33.00" y="86.00">25</text><text x="49.11" y="47.11">50</text><text x="88.00" y="31.00">75</text><text x="126.89" y="47.11">100</text><text x="143.00" y="86.00">125</text><text x="126.89" y="124.89">150</text></g>
+    <g id="needle" transform="rotate(-135 88 83)">
 <path d="M85.8 92 87 35 88 20 89.1 35 90.2 92Z" fill="#ff9359"/></g>
     <circle cx="88" cy="83" r="5.1" fill="#162421" stroke="#93a193" stroke-width="1.2"/>
   </svg>
