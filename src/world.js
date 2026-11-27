@@ -6,7 +6,8 @@ import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
-import { CHUNK, randomFor, roadCenter, shoreOffset, groundHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL } from './coastline.js';
+import { CHUNK, ROAD, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
+  LAGOON_PERIOD, LAGOON_CENTER, CINEMA_PERIOD, CINEMA_START, lagoonBank, lagoonStation } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
@@ -93,6 +94,14 @@ export function makeWater(travel, clock) {
         float center=${roadGLSL("s")};
         float coast=center+(${shoreGLSL("s")});
         float waterline=pos.x-coast;
+        float t=mod(s,${LAGOON_PERIOD.toFixed(1)})-${LAGOON_CENTER.toFixed(1)};
+        float x=pos.x-center;
+        float lagoon=0.;
+        if(abs(t)<${CHUNK.toFixed(1)}){
+          float bank=min(max(abs(t)-22.,x-25.),(length(vec2((x-32.)/35.,t/59.))-1.)*34.);
+          waterline=min(waterline,bank-3.);
+          lagoon=smoothstep(-16.,6.,x);
+        }
         float swash=.61*sin(clock*.62+s*.075)+.47*noise2(vec2(s*.28,clock*.18));
         if(waterline>1.48+swash)discard;
 
@@ -130,7 +139,7 @@ export function makeWater(travel, clock) {
         float edge=(1.-smoothstep(.018,.32,abs(waterline-(1.22+swash+(brokenEdge-.5)*.22))))
           * mix(.44,.97,brokenEdge);
         float froth=noise2(p*vec2(1.3,1.8)+vec2(clock*.52,0.));
-        base=mix(base,foam,clamp((outer*.82+edge*.96)*(.58+.42*froth)*(1.-smoothstep(90.,310.,d)),0.,.9));
+        base=mix(base,foam,clamp((outer*.82+edge*.96)*(.58+.42*froth)*(1.-smoothstep(90.,310.,d))*(1.-.88*lagoon),0.,.9));
         float glow=pow(max(0.,align),15.);
         vec3 coastalMist=mix(mist,gold,glow*.64);
         base=mix(base,coastalMist,.67*smoothstep(225.,1430.,d));
@@ -191,6 +200,22 @@ function beachMaterial(travel) {
         vec3 tint = mix(vec3(1.04,.90,.73),vec3(.44,.38,.33),wetSand*.77);
         tint = mix(tint,vec3(.57,.56,.33),scrub*.37);
         diffuseColor.rgb *= tint * (.87 + .24*mottling);
+        float film=mod(distanceAlong,${CINEMA_PERIOD.toFixed(1)})-${CINEMA_START.toFixed(1)};
+        float gravel=0.;
+        if(film>3. && film<81. && lateral>2. && lateral<45.){
+          float edge=3.66+4.4*smoothstep(22.,34.,film)*(1.-smoothstep(56.,68.,film));
+          float lot=min(min(lateral-edge,43.-lateral),min(film-5.,79.-film));
+          float footprint=max(length(dFdx(coastalPoint)),length(dFdy(coastalPoint)));
+          float grit=mix(noise2(coastalPoint*14.),.5,smoothstep(.03,.15,footprint));
+          gravel=smoothstep(-.48,.65,lot+(mottling-.5)*.55);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.184,.16)*(.73+.56*grit+.17*mottling),
+            gravel);
+        }
+      `)
+      .replace('#include <normal_fragment_maps>', `
+        vec3 sandBaseNormal=normal;
+        #include <normal_fragment_maps>
+        normal=normalize(mix(normal,sandBaseNormal,.80*gravel));
       `)
       .replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
@@ -321,7 +346,7 @@ function stoneGeometry(phase) {
   return mesh;
 }
 
-export function makeWorld(scene, travel) {
+export function makeWorld(scene, travel, clock) {
   const chunks = new Map();
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
   const glass = new T.MeshStandardMaterial({ roughness: .42, metalness: .09, emissive: color('#5d3231'), emissiveIntensity: .31 });
@@ -344,7 +369,7 @@ export function makeWorld(scene, travel) {
     slab: [stoneGeometry(4.68),stone,true],
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
-  Object.assign(variants,landmarkMeshes(variants.slab));
+  Object.assign(variants,landmarkMeshes(variants.slab,clock));
   const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef']);
   const beach = beachMaterial(travel);
   const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), roughness: .95 });
@@ -355,8 +380,10 @@ export function makeWorld(scene, travel) {
     const start = index * CHUNK;
     const rnd = randomFor(7477 + index * 6221);
     const phase = districtIndex(index);
+    const area=landmarkAt(index);
+    const lagoon=area?.kind==='lagoon';
     const city = phase <= 2 || phase === 11;
-    const transition = phase === 3 || phase === 10;
+    const transition = !lagoon && (phase === 3 || phase === 10);
     const greenery = phase === 4 || phase === 5 || phase === 9;
     const group = new T.Group();
     const ground = new T.Mesh(strips(
@@ -365,7 +392,7 @@ export function makeWorld(scene, travel) {
     ), beach);
     ground.receiveShadow = true;
     group.add(ground);
-    const surface = (x, s) => groundHeight(x,s)+ROAD_STRIP.lift;
+    const surface = (x, s) => roadHeight(x,s)+ROAD_STRIP.lift;
     const road = new T.Mesh(strips([ROAD_STRIP.columns],start,CHUNK,ROAD_STRIP.maxStep,
       surface,(x,s)=>[x*.66,s*.66]),asphalt);
     road.receiveShadow = true;
@@ -397,7 +424,6 @@ export function makeWorld(scene, travel) {
       add(key,x,y,z,width,height,depth,hue,yaw);
       obstacles.push(boxObstacle(x,start-z,width,depth,yaw));
     };
-    const area=landmarkAt(index);
     if(area)addLandmark(index,area,add,solidBox,buildings,obstacles);
     function palm(x, s, height) {
       const maxBranch = 2.15 + height * .182;
@@ -573,7 +599,7 @@ export function makeWorld(scene, travel) {
         for(let j=0;j<5;j++) rock(lateral+(rnd()-.5)*2.55,s+(rnd()-.5)*3.25,.15+rnd()*.49,j%2===0);
       }
     }
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 2 && !lagoon && area?.kind!=='cinema'; i++) {
       const s = start + 13 + i * 42;
       const x = city ? -4.60 : 4.64;
       const post = roadsidePost(roadCenter(s)+x,s);
@@ -636,6 +662,11 @@ export function makeWorld(scene, travel) {
       return height;
     },
     blocksBike(x,distance,yaw,profile) {
+      const t=lagoonStation(distance);
+      if (Math.abs(t)<CHUNK) {
+        const lateral=x-roadCenter(distance);
+        if (Math.abs(lateral)>ROAD && lagoonBank(lateral,t)<.4) return true;
+      }
       const current = Math.floor(distance/CHUNK);
       const inside = chunks.get(current);
       if (inside && bikeHits(x,distance,yaw,inside.obstacles,profile)) return true;

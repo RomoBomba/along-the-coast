@@ -26,7 +26,7 @@ test('each stretch has a continuous marina and a single lighthouse on the cape',
         assert.equal(district, 'Яхтенная марина');
         assert.ok(parts.includes('hull') && parts.includes('sail'));
         assert.equal(boxes.length, 1);
-      } else {
+      } else if (area.kind==='cape') {
         cape.push(phase);
         assert.equal(district, 'Мыс Маячный');
         assert.ok(parts.includes('reef'));

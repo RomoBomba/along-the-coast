@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
-import { roadCenter, districtAt } from './coastline.js';
+import { roadCenter, districtAt, bridgeLift, cinemaStation } from './coastline.js';
 import { moveBike } from './collision.js';
 import { makeEngine } from './engine.js';
 import { initRadio } from './radio.js';
@@ -59,7 +59,7 @@ function run() {
   const sky = makeSky();
   const water = makeWater(travel,timeUniform);
   scene.add(sky,water);
-  const world = makeWorld(scene,travel);
+  const world = makeWorld(scene,travel,timeUniform);
   const bike = makeBike();
   const seat = makeRiderSeat(bike);
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
@@ -484,7 +484,10 @@ function run() {
     }
 
     const signedSpeed=reversing ? -reverseSpeed : speed;
-    const edge=Math.max(0,lateral-10.25)-Math.max(0,-lateral-14.55);
+    const film=cinemaStation(distance);
+    const lotAccess=clamp(Math.min(film+8,92-film)/14,0,1);
+    const rightEdge=10.25+32*lotAccess;
+    const edge=Math.max(0,lateral-rightEdge)-Math.max(0,-lateral-14.55);
     if (Math.abs(signedSpeed)>.15) {
       const nextYaw=-roadYaw-turnHeading;
       if (!blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
@@ -578,19 +581,20 @@ function run() {
     contactShadow.rotation.set(-Math.PI/2+bike.root.rotation.x,0,bike.root.rotation.y);
 
     camLateral=damp(camLateral,lateral,5.0,dt);
-    camHeight=damp(camHeight,2.54+ y*.55 + speed*.009,4.6,dt);
+    const bridge=bridgeLift(distance);
+    camHeight=damp(camHeight,2.54+ y*.55 + bridge*.45 + speed*.009,4.6,dt);
     camBehind=damp(camBehind,5.34+speed*.037,3.1,dt);
     if(state==='intro') {
       camera.position.set(x+1.94,y+2.05,-3.42);
       camAim.set(x,y+.85,-.08);
     } else if (rideCamera === 'offset') {
       camera.position.set(center+camLateral+.72,camHeight,camBehind);
-      camAim.set(roadCenter(distance+8)+camLateral*.72-1.92,1.93+speed*.011+.49*y,-9.8);
+      camAim.set(roadCenter(distance+8)+camLateral*.72-1.92,1.93+speed*.011+.49*y+.51*bridge,-9.8);
     } else {
       const backX = Math.sin(bike.root.rotation.y);
       const backZ = Math.cos(bike.root.rotation.y);
       camera.position.set(x + backX*camBehind, camHeight, backZ*camBehind);
-      camAim.set(x - backX*9.8, .62+speed*.011+.49*y, -backZ*9.8);
+      camAim.set(x - backX*9.8, .62+speed*.011+.49*y+.51*bridge, -backZ*9.8);
     }
     camera.lookAt(camAim);
     sky.position.copy(camera.position);

@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { CHUNK, roadCenter, shoreOffset, randomFor } from './coastline.js';
+import { addLagoon } from './lagoon.js';
+import { addCinema, cinemaMeshes } from './cinema.js';
 
 function hullGeometry() {
   const positions=[], indices=[];
@@ -35,10 +37,11 @@ function sailGeometry(jib) {
   return g;
 }
 
-export function landmarkMeshes(stone) {
+export function landmarkMeshes(stone,clock={value:0}) {
   const paint=new T.MeshLambertMaterial({side:T.DoubleSide});
   const lamp=new T.MeshBasicMaterial({color:0xffdf99});
   return {
+    ...cinemaMeshes(clock),
     hull:[hullGeometry(),paint,true],
     sail:[sailGeometry(false),paint,false],jib:[sailGeometry(true),paint,false],
     round:[new T.CylinderGeometry(.5,.5,1,16),paint,true],
@@ -50,6 +53,8 @@ export function landmarkMeshes(stone) {
 }
 
 export function addLandmark(index,area,add,solidBox,reservations,obstacles) {
+  if (area.kind==='lagoon') return addLagoon(index,add,reservations,obstacles);
+  if (area.kind==='cinema') return addCinema(index,add,solidBox,reservations,obstacles);
   const start=index*CHUNK;
   const rnd=randomFor(17421+index*7591);
   const shore=s=>roadCenter(s)+shoreOffset(s);

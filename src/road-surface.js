@@ -1,4 +1,4 @@
-import { CHUNK, ROAD, districtIndex, groundHeight, roadCenter } from './coastline.js';
+import { CHUNK, ROAD, districtIndex, groundHeight, roadCenter, roadHeight, cinemaLot, cinemaStation, landmarkAt } from './coastline.js';
 
 export const SAND_STRIP = {
   columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,8.7,10,10.9,12,13.3,14,16,
@@ -6,7 +6,7 @@ export const SAND_STRIP = {
   maxStep: 2.1,
   lift: 0,
 };
-export const ROAD_STRIP = { columns: [-ROAD,-1.9,0,1.9,ROAD], maxStep: 3.5, lift: .013 };
+export const ROAD_STRIP = { columns: [-ROAD,-1.9,0,1.9,ROAD], maxStep: 3.5, lift: .013, height:roadHeight };
 const WALKWAY_LEFT = 8.7, WALKWAY_RIGHT = 13.3;
 export const WALKWAY_STRIP = {
   columns:SAND_STRIP.columns.filter(x=>x>=WALKWAY_LEFT && x<=WALKWAY_RIGHT),
@@ -17,6 +17,7 @@ const WALKWAY_TRANSITION = 15*SAND_STRIP.maxStep;
 
 export function walkwaySpan(index) {
   const start = index*CHUNK;
+  if (landmarkAt(index)?.kind==='lagoon') return null;
   switch (districtIndex(index)) {
     case 3: return {start,length:WALKWAY_TRANSITION};
     case 10: return {start:start+CHUNK-WALKWAY_TRANSITION,length:WALKWAY_TRANSITION};
@@ -30,7 +31,7 @@ export function walkwaySpan(index) {
 
 function stripHeight(worldX,s,start,length,strip) {
   if (s<start || s>start+length) return -Infinity;
-  const {columns,maxStep,lift} = strip;
+  const {columns,maxStep,lift,height=groundHeight} = strip;
   const rows = Math.ceil(length/maxStep);
   const row = Math.min(rows-1,Math.floor((s-start)*rows/length));
   const near = start + row*length/rows;
@@ -43,10 +44,10 @@ function stripHeight(worldX,s,start,length,strip) {
   const right = columns.findIndex((x,i)=>i>0 && across<=x);
   const a = columns[right-1], b = columns[right];
   const u = (across-a)/(b-a);
-  const nearRight = groundHeight(b,near);
-  const farLeft = groundHeight(a,far);
-  if (u+v<=1) return lift+(1-u-v)*groundHeight(a,near)+u*nearRight+v*farLeft;
-  return lift+(u+v-1)*groundHeight(b,far)+(1-v)*nearRight+(1-u)*farLeft;
+  const nearRight = height(b,near);
+  const farLeft = height(a,far);
+  if (u+v<=1) return lift+(1-u-v)*height(a,near)+u*nearRight+v*farLeft;
+  return lift+(u+v-1)*height(b,far)+(1-v)*nearRight+(1-u)*farLeft;
 }
 
 export function surfaceHeightAt(x,distance) {
@@ -62,6 +63,7 @@ export function surfaceHeightAt(x,distance) {
 
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
+  if (cinemaLot(lateral,cinemaStation(distance))>=0) return 'Гравий';
   if (lateral>=WALKWAY_LEFT && lateral<=WALKWAY_RIGHT) {
     const walk = walkwaySpan(Math.floor(distance/CHUNK));
     if (walk && distance>=walk.start && distance<=walk.start+walk.length) return 'Тротуар';
