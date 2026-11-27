@@ -1,0 +1,140 @@
+import surf from './assets/music/surf-line.mp3';
+import night from './assets/music/night-promenade.mp3';
+
+const byId = id => document.getElementById(id);
+const timestamp = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2,'0');
+const acceptsAudio = file => file.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|aiff|webm)$/i.test(file.name);
+
+export function initRadio(openRadio) {
+  const audio = byId('audio'), play = byId('play'), song = byId('song');
+  const source = byId('source'), counter = byId('counter'), message = byId('radio-message');
+  const seek = byId('seek'), elapsed = byId('elapsed'), total = byId('total');
+  const volume = byId('volume'), dial = byId('dial-base'), volOut = byId('vol-out');
+  const input = byId('audio-files'), dropNotice = byId('drop-notice');
+  const playlist = [
+    {name:'Линия прибоя', url:surf},
+    {name:'Ночной променад', url:night},
+  ];
+  let selected = 0;
+  let fileURL;
+  let dropDepth = 0;
+
+  function notice(text) {
+    message.textContent = text;
+    message.hidden = !text;
+  }
+
+  function playAudio() {
+    const entry = playlist[selected];
+    audio.play().catch(error => {
+      if (entry !== playlist[selected] || error.name === 'AbortError') return;
+      notice(error.name === 'NotAllowedError' ? 'Нажми ▶, чтобы включить музыку.' : 'Не удалось воспроизвести трек.');
+    });
+  }
+
+  function select(index, autoplay) {
+    selected = (index + playlist.length) % playlist.length;
+    const entry = playlist[selected];
+    const previousURL = fileURL;
+    fileURL = entry.file ? URL.createObjectURL(entry.file) : null;
+    audio.src = fileURL || entry.url;
+    if (previousURL) URL.revokeObjectURL(previousURL);
+    song.textContent = song.title = entry.name;
+    source.textContent = entry.file ? 'Мои треки' : 'Фонотека';
+    counter.textContent = [selected+1,playlist.length].map(n => String(n).padStart(2,'0')).join(' / ');
+    notice('');
+    if (autoplay) playAudio();
+  }
+
+  function addFiles(files) {
+    const first = playlist.length;
+    for (const file of files) {
+      if (acceptsAudio(file)) playlist.push({file, name:file.name.replace(/\.[^.]+$/,'') || file.name});
+    }
+    if (playlist.length > first) select(first,true);
+    else notice('Выбери аудиофайл, например MP3.');
+  }
+
+  function syncPlayback() {
+    const playing = !audio.paused && !audio.ended && !audio.error;
+    document.body.classList.toggle('is-playing',playing);
+    play.setAttribute('aria-label',playing ? 'Приостановить музыку' : 'Воспроизвести');
+  }
+
+  function syncPosition() {
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    seek.disabled = duration <= 0;
+    seek.value = duration ? Math.round(audio.currentTime/duration*1000) : 0;
+    seek.parentElement.style.setProperty('--progress',Number(seek.value)/10+'%');
+    elapsed.textContent = timestamp(audio.currentTime || 0);
+    total.textContent = timestamp(duration);
+    seek.setAttribute('aria-valuetext',elapsed.textContent+' из '+total.textContent);
+  }
+
+  byId('choose-music').addEventListener('click',() => input.click());
+  input.addEventListener('change',() => {
+    if (input.files.length) addFiles(input.files);
+    input.value = '';
+  });
+  play.addEventListener('click',() => audio.paused ? playAudio() : audio.pause());
+  byId('previous').addEventListener('click',() => select(selected-1,!audio.paused));
+  byId('next').addEventListener('click',() => select(selected+1,!audio.paused));
+  audio.addEventListener('ended',() => select(selected+1,true));
+  audio.addEventListener('error',() => {
+    if (audio.error) notice('Не удалось воспроизвести трек «'+playlist[selected].name+'».');
+  });
+  for (const event of ['play','pause','ended','emptied','error']) audio.addEventListener(event,syncPlayback);
+  for (const event of ['loadedmetadata','durationchange','timeupdate','emptied']) audio.addEventListener(event,syncPosition);
+  seek.addEventListener('input',() => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) audio.currentTime = audio.duration*Number(seek.value)/1000;
+    syncPosition();
+  });
+
+  function syncVolume() {
+    audio.volume = Number(volume.value);
+    dial.style.setProperty('--angle',(audio.volume*270-135)+'deg');
+    volOut.textContent = Math.round(audio.volume*100)+'%';
+    volume.setAttribute('aria-valuetext',volOut.textContent);
+  }
+  let drag;
+  volume.addEventListener('input',syncVolume);
+  volume.addEventListener('pointerdown',event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    volume.focus();
+    volume.setPointerCapture(event.pointerId);
+    drag = {x:event.clientX,y:event.clientY,initial:audio.volume,id:event.pointerId};
+  });
+  volume.addEventListener('pointermove',event => {
+    if (event.pointerId !== drag?.id) return;
+    const dx = event.clientX-drag.x, dy = drag.y-event.clientY;
+    volume.value = String(drag.initial+(Math.abs(dx)>Math.abs(dy) ? dx : dy)/95);
+    syncVolume();
+  });
+  volume.addEventListener('lostpointercapture',() => { drag = null; });
+
+  const hasFiles = event => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  window.addEventListener('dragenter',event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dropDepth++;
+    dropNotice.hidden = false;
+  });
+  window.addEventListener('dragover',event => { if (hasFiles(event)) event.preventDefault(); });
+  window.addEventListener('dragleave',() => {
+    dropDepth = Math.max(0,dropDepth-1);
+    if (!dropDepth) dropNotice.hidden = true;
+  });
+  window.addEventListener('drop',event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    dropDepth = 0;
+    dropNotice.hidden = true;
+    openRadio();
+    addFiles(event.dataTransfer.files);
+  });
+
+  syncVolume();
+  syncPosition();
+  select(0,false);
+}

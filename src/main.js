@@ -5,6 +5,7 @@ import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, districtAt } from './coastline.js';
 import { FRONT_AXLE, REAR_AXLE, moveBike } from './collision.js';
+import { initRadio } from './radio.js';
 import { surfaceAt } from './road-surface.js';
 
 const byId = (id) => document.getElementById(id);
@@ -12,19 +13,8 @@ const setText = (el, value) => { if (el.textContent !== value) el.textContent = 
 const damp = (value,target,strength,dt) => T.MathUtils.damp(value,target,strength,dt);
 const clamp = T.MathUtils.clamp;
 
-const audio = byId('audio');
-const track = byId('track');
 const music = byId('music');
 const musicButton = byId('music-control');
-const mediaInput = byId('audio-files');
-const previous = byId('previous');
-const next = byId('next');
-const play = byId('play');
-const volume = byId('volume');
-let playlist = [];
-let selected = 0;
-let audioURL = '';
-let dropDepth = 0;
 const help = byId('help');
 const helpSheet = byId('keys');
 
@@ -45,79 +35,9 @@ function showMusic(open) {
   musicButton.setAttribute('aria-expanded',String(open));
 }
 
-function playAudio() {
-  audio.play().catch((error) => {
-    if (error.name === 'NotAllowedError') setText(track,'Нажми ▶, чтобы включить музыку.');
-  });
-}
-
-function selectTrack(index, autoplay) {
-  if (!playlist.length) return;
-  selected = (index + playlist.length) % playlist.length;
-  if (audioURL) URL.revokeObjectURL(audioURL);
-  const file = playlist[selected];
-  audioURL = URL.createObjectURL(file);
-  audio.src = audioURL;
-  setText(track,`${selected + 1} / ${playlist.length} · ${file.name}`);
-  if (autoplay) playAudio();
-}
-
-function setPlaylist(files) {
-  const supported = Array.from(files).filter((file) => file.type.startsWith('audio/') || /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|aiff|webm)$/i.test(file.name));
-  if (!supported.length) {
-    setText(track,'Выбери аудиофайл, например MP3.');
-    return;
-  }
-  playlist = supported;
-  play.disabled = false;
-  previous.disabled = next.disabled = playlist.length < 2;
-  selectTrack(0,true);
-}
-
-function syncAudio() {
-  const playing = !audio.paused;
-  setText(play,playing ? 'Ⅱ' : '▶');
-  play.setAttribute('aria-label',playing ? 'Приостановить музыку' : 'Воспроизвести');
-}
 musicButton.addEventListener('click',() => showMusic(music.hidden));
 byId('close-music').addEventListener('click',() => { showMusic(false); musicButton.focus(); });
-byId('choose-music').addEventListener('click',() => mediaInput.click());
-mediaInput.addEventListener('change',() => {
-  if (mediaInput.files.length) setPlaylist(mediaInput.files);
-  mediaInput.value = '';
-});
-play.addEventListener('click',() => audio.paused ? playAudio() : audio.pause());
-previous.addEventListener('click',() => selectTrack(selected - 1,!audio.paused));
-next.addEventListener('click',() => selectTrack(selected + 1,!audio.paused));
-audio.addEventListener('ended',() => selectTrack(selected + 1,true));
-audio.addEventListener('play',syncAudio);
-audio.addEventListener('pause',syncAudio);
-audio.addEventListener('error',() => {
-  if (playlist[selected]) setText(track,`Этот файл не удалось воспроизвести · ${playlist[selected].name}`);
-});
-audio.volume = Number(volume.value);
-volume.addEventListener('input',() => {audio.volume = Number(volume.value);});
-const dropNotice = byId('drop-notice');
-const hasFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
-window.addEventListener('dragenter',(event) => {
-  if (!hasFiles(event)) return;
-  event.preventDefault();
-  dropDepth++;
-  dropNotice.hidden = false;
-});
-window.addEventListener('dragover',(event) => { if (hasFiles(event)) event.preventDefault(); });
-window.addEventListener('dragleave',() => {
-  dropDepth = Math.max(0,dropDepth - 1);
-  if (!dropDepth) dropNotice.hidden = true;
-});
-window.addEventListener('drop',(event) => {
-  if (!hasFiles(event)) return;
-  event.preventDefault();
-  dropDepth = 0;
-  dropNotice.hidden = true;
-  showMusic(true);
-  setPlaylist(event.dataTransfer.files);
-});
+initRadio(() => showMusic(true));
 
 function run() {
   const renderer = new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});

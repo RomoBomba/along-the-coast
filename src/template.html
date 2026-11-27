@@ -15,7 +15,7 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
 .sunmark{display:inline-block;width:46px;height:29px;position:relative;overflow:hidden;color:var(--ink);flex-shrink:0}
 .sunmark::before{content:"";position:absolute;width:32px;height:32px;left:7px;top:0;border-radius:50%;background:linear-gradient(to bottom,var(--sun) 0 48%,transparent 48% 55%,currentColor 55% 63%,transparent 63% 70%,currentColor 70% 77%,transparent 77% 84%,currentColor 84%)}
 .sunmark::after{content:"";position:absolute;left:0;right:0;top:62%;height:2px;background:currentColor;box-shadow:0 5px currentColor,0 10px currentColor}
-.text-btn{font-size:13px;padding:8px 0;display:inline-flex;align-items:center;gap:9px;font-weight:600}.text-btn:hover,.minor:hover,.media-actions button:hover{text-decoration:underline;text-underline-offset:4px}
+.text-btn{font-size:13px;padding:8px 0;display:inline-flex;align-items:center;gap:9px;font-weight:600}.text-btn:hover,.minor:hover{text-decoration:underline;text-underline-offset:4px}
 .keyboard{width:18px;height:12px;border:1.5px solid currentColor;border-radius:2px;display:inline-grid;place-items:center}.keyboard:before{content:'';width:11px;height:5px;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px);border-bottom:1px solid currentColor}
 .cover-title{margin:auto 0;display:flex;flex-direction:column;align-items:flex-start;padding:clamp(18px,3.8vh,42px) 0}
 .cover-title h1,.pause-title{font-family:"Archivo Narrow",Impact,"Arial Narrow",Arial,sans-serif;font-weight:900;text-transform:uppercase;font-stretch:condensed;margin:0;letter-spacing:-.037em}
@@ -39,7 +39,6 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
 .corner{position:absolute;right:var(--rim);top:var(--rim);display:flex;gap:8px;align-items:center}
 .utility{color:#fff5e8;background:#1a302eef;min-height:38px;padding:0 13px;display:inline-flex;gap:9px;align-items:center;font-size:13px;font-weight:600}
 .utility:hover{background:#284542}.utility.icon{width:38px;padding:0;justify-content:center}
-.eq{display:flex;align-items:center;gap:2px}.eq i{width:2px;height:7px;background:currentColor}.eq i:nth-child(2){height:14px}.eq i:nth-child(3){height:10px}.eq i:nth-child(4){height:5px}
 .pause-bars{display:block;width:9px;height:12px;border-left:3px solid currentColor;border-right:3px solid currentColor}
 .credit{position:absolute;right:var(--rim);left:calc(var(--panel) + var(--rim));bottom:var(--rim);gap:12px;color:#fffaef;text-shadow:0 1px 7px #131a13b0;pointer-events:none}
 .credit:after{content:"";height:1px;background:#fff7df78;flex:1}.pin{width:11px;height:11px;display:inline-block;flex:none;border:2px solid currentColor;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
@@ -55,7 +54,6 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
 .sheet{position:absolute;z-index:3;top:calc(var(--rim) + 49px);right:var(--rim);width:min(340px,calc(100% - 36px));background:var(--paper);padding:21px 23px;box-shadow:0 8px 28px #131c183b;border-top:3px solid var(--ink)}
 .sheet header{justify-content:space-between;gap:8px;margin-bottom:19px}.sheet h2{font-size:23px;letter-spacing:-.04em;margin:0}.close{font-size:24px;line-height:1;padding:2px 5px}.sheet p{font-size:14px;line-height:1.45}
 .keys dl{margin:0}.keys dl div{justify-content:space-between;padding:10px 0;border-top:1px solid #c4c3b6;font-size:14px}.keys dd{margin:0}.keys kbd{font:12px/1 Menlo,Consolas,monospace}
-.file-button{padding:13px 14px;background:var(--ink);color:white;width:100%;font-size:14px;font-weight:600}.track{overflow-wrap:anywhere}.media-actions{display:flex;justify-content:space-between;align-items:center;margin:12px 0 0}.media-actions button{font-size:13px;padding:6px}.media-actions button:disabled{opacity:.4}.volume{width:86px;accent-color:var(--ink)}
 @media(max-height:620px){:root{--rim:21px}.cover-title{padding:13px 0}.mast{padding-bottom:9px}.driver-picker legend{margin-bottom:7px}.name{padding-top:5px}.go{margin-top:15px}.minor{margin-top:6px}.portrait img{height:76px}}
 @media(max-width:700px){:root{--panel:45vw;--rim:18px}.cover-title h1{font-size:clamp(42px,9vw,64px)}.cards{gap:7px}.portrait img{height:clamp(65px,14vw,100px)}.go{padding:0 12px}.text-btn{font-size:11px;gap:4px}.sunmark{transform:scale(.85);transform-origin:left}.credit{font-size:10px;gap:7px}}
 @media(max-width:480px){:root{--rim:16px}.stage{inset:0 0 36% 0}.menu,#app[data-mode="pause"] .menu{inset:auto 0 0;width:100%;max-height:60%;padding:14px 17px;display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}.mast{border:0;grid-column:1/-1;padding:0}.sunmark{height:24px}.cover-title{padding:0;margin:auto 0}.cover-title h1{font-size:clamp(38px,10vw,52px)}.driver-picker legend{font-size:9px;margin:0 0 5px}.portrait img{height:52px}.name{font-size:13px;padding:4px 0}.card:has(:checked) .name{padding-bottom:2px}.go{grid-column:1/-1;margin:0;min-height:44px}.minor{grid-column:1/-1;margin:0}.credit{display:none}#app[data-mode="ride"] .stage,#app[data-mode="pause"] .stage{bottom:0}.corner{top:14px;right:14px}.road-place{font-size:12px}}
@@ -133,6 +131,58 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
 .neon{background:linear-gradient(#342b78,#9d4ba4 44%,#ff768f 70%,#ffb675)}
 @media(max-height:650px){.look-picker{margin-bottom:9px}.look-picker legend{margin-bottom:4px}.look-options label{min-height:32px}.menu .cover-title{padding-block:8px}}
 @media(max-width:480px){.look-picker{grid-column:1/-1;grid-row:3;margin:0}.look-options label{min-height:30px}.look-picker legend{margin-bottom:3px}}
+#music-control{height:39px;min-width:129px;gap:10px;position:relative;padding:0 11px 2px 12px;border:1px solid #a49e84;border-bottom:2px solid #101d1b;border-radius:5px;background:linear-gradient(175deg,#37483e,#182c28 85%);box-shadow:inset 0 1px #768075,0 2px 3px #10201a65;color:#f5e2b6;font:bold italic 18px/1 Georgia,serif}
+#music-control:hover,#music-control[aria-expanded=true]{background:linear-gradient(170deg,#415449,#243b35)}
+.mini-dial{display:block;width:33px;height:17px;position:relative;overflow:hidden;background:linear-gradient(#d4b776,#f4dfac 50%,#c7b781);border:1px solid #172321;border-radius:2px;box-shadow:0 1px #6b7362}
+.mini-dial:before{content:"";position:absolute;inset:4px 2px 4px;background:repeating-linear-gradient(to right,#344540 0 1px,transparent 1px 4px);border-bottom:1px solid #46534b}
+.mini-dial:after{content:"";position:absolute;left:61%;top:1px;bottom:1px;width:2px;background:#b13a21}
+.pilot{width:6px;height:6px;border-radius:50%;background:#946e50;box-shadow:0 0 0 1px #17231d}
+body.is-playing .pilot{background:#ffaa54;box-shadow:0 0 6px #ffa457}
+.receiver{position:absolute;z-index:4;right:var(--rim);top:calc(var(--rim) + 50px);width:min(392px,calc(100% - 2 * var(--rim)));color:#f3e3bd;border:2px solid #a39b87;border-bottom-color:#706d61;border-radius:9px;padding:12px 18px 15px;background:linear-gradient(157deg,#36443d,#263a32 50%,#20322e 82%,#293931);box-shadow:inset 0 0 0 2px #142521,inset 0 3px 0 2px #596256,0 3px 0 #10221e,0 10px 26px #0d151f65;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+.receiver:before,.receiver:after{content:"";position:absolute;bottom:5px;width:4px;height:4px;border-radius:50%;background:linear-gradient(135deg,#56594b 37%,#1a2720 38% 58%,#878779 59%);box-shadow:0 0 0 1px #14231b}
+.receiver:before{left:5px}.receiver:after{right:5px}
+.face-head,.signature,.keybed,.bank{display:flex;align-items:center}
+.face-head{height:27px;margin-bottom:10px;gap:12px}
+.signature{gap:8px}.signature h2{font:bold italic 26px/1 Georgia,"Times New Roman",serif;letter-spacing:-1.4px;text-shadow:0 2px 0 #14261e;margin:0}
+.races{display:flex;gap:2px;transform:skew(-23deg);padding-left:2px}.races i{width:5px;height:13px;background:#d3643d}.races i:nth-child(2){background:#e89b58}.races i:nth-child(3){background:#ebc784}
+.vent{height:13px;width:68px;margin-left:auto;background:repeating-linear-gradient(0deg,#15271f 0 2px,#5c6655 2px 3px,transparent 3px 5px);border-radius:2px}
+.shut{padding:0;width:27px;height:27px;line-height:23px;font-size:21px;border:1px solid #798071;border-radius:3px;color:#e1d6b7;box-shadow:0 1px #15261f}
+.face{display:grid;grid-template-columns:minmax(0,1fr) 66px;align-items:center;gap:12px}
+.glass{position:relative;min-width:0;background:linear-gradient(165deg,#b3ac7c 0%,#e6d299 23%,#eedba4 68%,#c6ba84);border:3px solid #16251e;border-radius:4px;color:#2a3c30;padding:9px 12px 5px;box-shadow:inset 0 2px 5px #5e593754,0 1px #72806a;overflow:hidden}
+.screen-head,.times,.vol-label,#vol-out{font:600 10px/1.1 Menlo,Consolas,"Courier New",monospace}
+.screen-head,.times{display:flex;align-items:center;justify-content:space-between}
+.screen-head{text-transform:uppercase;letter-spacing:.1em}.screen-head span:last-child{letter-spacing:.02em}
+.song{margin:4px 0 3px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:bold 22px/1.16 "Arial Narrow",Arial,sans-serif;letter-spacing:-.05em}
+.tuner{position:relative;height:17px;display:grid;align-items:center}
+.rail{position:relative;height:10px;border-bottom:1px solid #566246;background:repeating-linear-gradient(90deg,#586244 0 1px,transparent 1px 10%) bottom left/100% 8px no-repeat,repeating-linear-gradient(90deg,#6f7654 0 1px,transparent 1px 2%) bottom left/100% 4px no-repeat}
+#pointer{position:absolute;top:-2px;bottom:-2px;width:3px;background:#ab4125;left:var(--progress,0%);transform:translateX(-50%);box-shadow:1px 0 1px #6a44254d}
+#seek,#volume{margin:0;position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.tuner:focus-within{outline:2px solid #805334;outline-offset:1px}
+.times{color:#46533c;font-size:9px;font-variant-numeric:tabular-nums}
+.volbox{display:grid;justify-items:center;align-content:center;gap:4px}
+.vol-label{text-transform:uppercase;letter-spacing:.08em;color:#ded7b6}
+.dial-base{position:relative;width:54px;height:54px;border-radius:50%;background:repeating-conic-gradient(from 0deg,#a5a286 0 2deg,transparent 2deg 24deg);touch-action:none}
+.knob{position:absolute;inset:5px;border:2px solid #14231e;border-radius:50%;background:repeating-conic-gradient(#778074 0 3deg,#424f46 3deg 7deg);box-shadow:0 3px 4px #13201d}
+.knob:before{content:"";position:absolute;inset:3px;border-radius:50%;background:linear-gradient(135deg,#7e8475,#445348 55%,#28382f);box-shadow:inset 0 1px #a2a38b}
+.knob i{display:block;position:absolute;inset:1px;transform:rotate(var(--angle,40.5deg))}
+.knob i:before{content:"";display:block;width:3px;height:9px;margin:2px auto;background:#f6b36b;border-radius:2px}
+.dial-base:focus-within{outline:2px solid #edb777;outline-offset:2px}
+#vol-out{color:#e2d6b5;font-size:10px}
+.keybed{gap:14px;border-top:1px solid #637060;margin-top:12px;padding-top:10px}
+.bank{gap:3px;flex:1}
+.deck-key,.load{height:34px;border-radius:3px;box-shadow:inset 0 1px #fff5d5a8,0 2px #111f1a,0 3px #566052}
+.deck-key{position:relative;background:linear-gradient(#e9ddba,#c9bf9e);color:#293b32;flex:1;display:grid;place-items:center;padding:0}
+.deck-key.play-key{background:linear-gradient(#f9a56d,#e67b49);font-size:0}
+.deck-key:before{content:"";width:15px;height:12px;background:currentColor;clip-path:polygon(0 0,22% 0,22% 45%,100% 0,100% 100%,22% 55%,22% 100%,0 100%)}
+.deck-key.next:before{transform:rotate(180deg)}.play-key:before{width:12px;clip-path:polygon(8% 0,100% 50%,8% 100%)}
+body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0,64% 0,100% 0,100% 100%,64% 100%,64% 0)}
+.deck-key:hover,.load:hover{filter:brightness(1.08)}.deck-key:active,.load:active{transform:translateY(1px)}
+.deck-key:disabled{opacity:.6;cursor:default}
+.load{display:flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;border:1px solid #84907c;background:linear-gradient(#445b4f,#35483e);color:#f7e8c8;font-size:12px;font-weight:650}
+.load i{width:13px;height:11px;background:currentColor;clip-path:polygon(50% 0,100% 70%,0 70%,50% 0,0 85%,100% 85%,100% 100%,0 100%,0 85%)}
+.receiver button:focus-visible,#music-control:focus-visible{outline:2px solid #ffc57f;outline-offset:2px}
+@media(max-width:560px){.receiver{right:12px;width:min(364px,calc(100% - 24px));padding-inline:13px}.face{grid-template-columns:minmax(0,1fr) 58px;gap:7px}}
+.radio-message{margin:9px 0 0;color:#ffdfab;font-size:12px}
 </style></head>
 <body><main id="app" data-mode="intro">
 <div class="stage" id="game" aria-hidden="true"></div>
@@ -219,7 +269,7 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
   <button type="button" class="minor" id="home" hidden><span class="return-mark" aria-hidden="true"><svg viewBox="0 0 24 16" focusable="false">
 <path d="M20 2v6H4m5-5L4 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span>На главный экран</span></button>
 </aside>
-<div class="corner"><button type="button" class="utility" id="music-control" aria-controls="music" aria-expanded="false"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Музыка</button><button type="button" class="utility icon" aria-label="Пауза" title="Пауза (Esc)" id="pause" hidden><b class="pause-bars" aria-hidden="true"></b></button></div>
+<div class="corner"><button type="button" class="utility" id="music-control" title="Музыка (M)" aria-controls="music" aria-expanded="false"><span class="mini-dial" aria-hidden="true"></span>Музыка<span class="pilot" aria-hidden="true"></span></button><button type="button" class="utility icon" aria-label="Пауза" title="Пауза (Esc)" id="pause" hidden><b class="pause-bars" aria-hidden="true"></b></button></div>
 <div id="ride-status" role="status" hidden></div>
 <div class="credit micro" id="credit"><span class="pin" aria-hidden="true"></span>Городской пляж</div>
 <div class="road-place" id="road-place" hidden><span class="pin" aria-hidden="true"></span><span id="district">Городской пляж</span></div>
@@ -263,7 +313,32 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
   <div class="readout"><span id="speed">50</span><span class="speed-unit">км/ч</span></div>
   <button type="button" id="cruise" aria-pressed="true" aria-label="Круиз-контроль" title="Круиз-контроль (C)"><span class="lamp" aria-hidden="true"></span><span id="cruise-label">Круиз вкл</span></button>
 </div>
-<section id="music" class="sheet" aria-labelledby="playlist-title" hidden><header><h2 id="playlist-title">Моя музыка</h2><button class="close" type="button" id="close-music" aria-label="Закрыть музыку">×</button></header><button type="button" class="file-button" id="choose-music">Выбрать с компьютера</button><input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple id="audio-files" hidden><p class="track" id="track" aria-live="polite">Выбери аудиофайлы с компьютера.</p><div class="media-actions"><button type="button" id="previous" aria-label="Предыдущий трек" disabled>‹</button><button type="button" id="play" aria-label="Воспроизвести" disabled>▶</button><button type="button" id="next" aria-label="Следующий трек" disabled>›</button><input type="range" class="volume" id="volume" aria-label="Громкость" min="0" max="1" step=".01" value=".8"></div><audio id="audio"></audio></section>
+<section id="music" class="receiver" aria-labelledby="playlist-title" hidden>
+  <header class="face-head">
+    <div class="signature"><span class="races" aria-hidden="true"><i></i><i></i><i></i></span><h2 id="playlist-title">Прибой</h2></div>
+    <span class="vent" aria-hidden="true"></span>
+    <button type="button" class="shut" id="close-music" aria-label="Свернуть радио" title="Свернуть (M)">×</button>
+  </header>
+  <div class="face">
+    <div class="glass">
+      <div class="screen-head"><span id="source">Фонотека</span><span id="counter">01 / 02</span></div>
+      <p class="song" id="song" aria-live="polite">Линия прибоя</p>
+      <div class="tuner"><div class="rail" aria-hidden="true"><i id="pointer"></i></div><input type="range" min="0" max="1000" step="1" value="0" id="seek" aria-label="Позиция в треке"></div>
+      <div class="times"><span id="elapsed">0:00</span><span id="total">0:00</span></div>
+    </div>
+    <div class="volbox"><span class="vol-label" aria-hidden="true">Громк.</span><div class="dial-base" id="dial-base"><div class="knob"><i></i></div><input type="range" id="volume" min="0" max="1" step=".01" value=".65" aria-label="Громкость" title="Громкость: потяни вверх или вправо"></div><output for="volume" id="vol-out">65%</output></div>
+  </div>
+  <div class="keybed">
+    <div class="bank">
+      <button id="previous" class="deck-key prev" aria-label="Предыдущий трек" title="Предыдущий трек"></button>
+      <button id="play" class="deck-key play-key" aria-label="Воспроизвести" title="Воспроизведение / пауза">▶</button>
+      <button id="next" class="deck-key next" aria-label="Следующий трек" title="Следующий трек"></button>
+    </div>
+    <button id="choose-music" class="load" type="button" title="Выбрать аудиофайлы с компьютера"><i aria-hidden="true"></i>Свои треки</button>
+  </div>
+  <input type="file" id="audio-files" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden>
+  <p class="radio-message" id="radio-message" role="status" hidden></p><audio id="audio" preload="metadata"></audio>
+</section>
 
 <div id="drop-notice" hidden>Отпусти файлы, чтобы добавить музыку</div>
 <section id="fault" hidden><h2>Не удалось запустить 3D</h2><p>Открой игру в браузере с WebGL 2 и включённым аппаратным ускорением.</p></section>

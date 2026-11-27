@@ -9,7 +9,7 @@ const rocketbox = await readFile(path('../src/assets/rocketbox-LICENSE.txt'), 'u
 const result = await build({
   entryPoints: [fileURLToPath(path('../src/main.js'))],
   bundle: true,
-  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.glb': 'dataurl' },
+  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.glb': 'dataurl', '.mp3': 'dataurl' },
   format: 'iife',
   target: 'es2022',
   minify: true,
