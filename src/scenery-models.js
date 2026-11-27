@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import sedanURL from './assets/cars/fin-tail-sedan.glb';
 import wagonURL from './assets/cars/classic-station-wagon.glb';
+import promenadeURL from './assets/promenade.glb';
 import rowboatURL from './assets/rowboat.glb';
 
 export async function loadSceneryModels() {
@@ -31,8 +32,8 @@ export async function loadSceneryModels() {
     });
     return meshes;
   }
-  const [parkedSedan,parkedWagon,lagoonRowboat]=await Promise.all([
-    parts(sedanURL),parts(wagonURL),parts(rowboatURL,false),
+  const [parkedSedan,parkedWagon,lagoonRowboat,promenade]=await Promise.all([
+    parts(sedanURL),parts(wagonURL),parts(rowboatURL,false),loader.loadAsync(promenadeURL),
   ]);
-  return {parkedSedan,parkedWagon,lagoonRowboat};
+  return {parkedSedan,parkedWagon,lagoonRowboat,promenadeModels:promenade.scene};
 }

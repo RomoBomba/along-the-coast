@@ -94,6 +94,15 @@ export function bikeHits(x, distance, yaw, obstacles, profile) {
   const side = -Math.sin(yaw);
   const forward = Math.cos(yaw);
   for (const obstacle of obstacles) {
+    if (obstacle.kind==='fixture') {
+      const dx=obstacle.x-x,ds=obstacle.distance-distance;
+      const range=obstacle.halfWidth+obstacle.halfDepth+1.7;
+      if(Math.abs(dx)>range || Math.abs(ds)>range)continue;
+      const cos=forward*obstacle.cos-side*obstacle.sin,sin=-side*obstacle.cos-forward*obstacle.sin;
+      if(boxHitsParts(dx*obstacle.cos+ds*obstacle.sin,ds*obstacle.cos-dx*obstacle.sin,
+        cos,sin,obstacle.halfWidth,obstacle.halfDepth,profile?.bodyParts??lowerBikeParts))return true;
+      continue;
+    }
     if (obstacle.kind==='parked-car') {
       if (carHitsBike(x,distance,forward,-side,obstacle,profile)) return true;
       continue;

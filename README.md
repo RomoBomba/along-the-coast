@@ -58,4 +58,6 @@ npm run build
 
 Для асфальта использована фотография Charlotte Baglioni в обработке Dario Barresi. [Asphalt 01, Poly Haven (CC0)](https://polyhaven.com/a/asphalt_01)
 
+Между отелями встречаются пляжное кафе «У прибоя» и дворики со скамьёй и алоэ. К воде ведёт деревянный настил со спасательным кругом. [Авторы моделей и лицензии](src/assets/promenade-CREDITS.txt)
+
 В приливной лагуне стоит деревянная гребная лодка от vinish.dev. Для игры вёсла уложены на скамьи, добавлена кормовая панель, геометрия упрощена, материалы объединены и текстура уменьшена. [Rowboat](https://vinish.dev/free-3d-models/boats) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)

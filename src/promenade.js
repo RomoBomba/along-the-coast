@@ -1,0 +1,138 @@
+import * as T from 'three';
+import { CHUNK, districtIndex, landmarkAt, roadCenter, shoreOffset } from './coastline.js';
+import { surfaceHeightAt } from './road-surface.js';
+import { boxObstacle } from './collision.js';
+import { rideableSurface } from './rideable-props.js';
+import { atlasUV } from './promenade-art.js';
+
+const groundPlane=new T.PlaneGeometry().rotateX(-Math.PI/2);
+const lapNumber=index=>Math.floor(index/12);
+const mod=(n,m)=>((n%m)+m)%m;
+
+export function courtyardSite(index,fronts,reservations) {
+  if(fronts.length<2) return null;
+  const phase=districtIndex(index), lap=lapNumber(index);
+  const cafePhase=[2,1,0][mod(lap,3)];
+  const kind=phase===cafePhase?'cafe':phase===11 || phase===(cafePhase+2)%3?'court':null;
+  if(!kind)return null;
+  const start=index*CHUNK,[a,b]=fronts;
+  const half=kind==='cafe'?3.475:2.83;
+  const candidates=[
+    [a.s+a.depth/2+1.35,b.s-b.depth/2-1.35],
+    [b.s+b.depth/2+1.35,start+CHUNK-2],
+    [start+2,a.s-a.depth/2-1.35],
+  ];
+  for(const [near,far] of candidates) {
+    if(far-near<2*half+.4)continue;
+    const s=(near+far)/2,x=roadCenter(s)+16.66;
+    const bounds={left:x-3.41,right:x+3.41,front:s-half,back:s+half};
+    if(reservations.some(r=>bounds.left<r.right && bounds.right>r.left &&
+      bounds.front<r.back && bounds.back>r.front))continue;
+    let top=surfaceHeightAt(x,s);
+    for(const px of [bounds.left,x,bounds.right])for(const at of [bounds.front,s,bounds.back])
+      top=Math.max(top,surfaceHeightAt(px,at));
+    return {kind,x,s,y:top+.035,bounds,half};
+  }
+  return null;
+}
+
+// One beach entrance per town. Pick a corridor between the actual palm trunks.
+export function beachEntrance(index,palms) {
+  const phase=districtIndex(index), base=index-phase;
+  const selected=landmarkAt(base+1)?.kind==='marina'?0:1;
+  if(phase!==selected || landmarkAt(index))return null;
+  for(const local of [69,45,27,60,12]) {
+    const s=index*CHUNK+local, x=roadCenter(s)-6.5;
+    const endS=s+7.4, endX=roadCenter(endS)+shoreOffset(endS)+4.4;
+    const dx=endX-x,ds=endS-s,length=Math.hypot(dx,ds);
+    const nx=ds/length,ns=-dx/length;
+    const ringX=x+dx*.07+2.25*nx, ringS=s+ds*.07+2.25*ns;
+    const clear=palms.every(([px,ps])=>{
+      const t=Math.max(0,Math.min(1,((px-x)*dx+(ps-s)*ds)/(length*length)));
+      return Math.hypot(px-x-t*dx,ps-s-t*ds)>1.75 && Math.hypot(px-ringX,ps-ringS)>1.1;
+    });
+    if(clear)return {x,s,dx,ds,length,nx,ns,ringX,ringS};
+  }
+  return null;
+}
+
+export function boardwalkGeometry(path,start) {
+  const vertices=[],uv=[],indices=[];
+  const {x,s,dx,ds,length,nx,ns}=path;
+  // Each UV island covers eight boards. Subdivide it to follow the sand and
+  // sample the same surface triangles as the wheels, including both edges.
+  const islands=Math.ceil(length/1.72);
+  for(let k=0;k<islands;k++) {
+    const base=vertices.length/3;
+    for(let row=0;row<=4;row++){
+      const t=(k+row/4)/islands;
+      for(let col=0;col<3;col++){
+        const offset=(col-1)*.70,px=x+t*dx+nx*offset,ps=s+t*ds+ns*offset;
+        vertices.push(px,surfaceHeightAt(px,ps)+.032,start-ps);
+        uv.push(...atlasUV('boards',col/2,1-row/4));
+      }
+      if(row<4)for(let col=0;col<2;col++) {
+        const a=base+3*row+col;
+        indices.push(a,a+1,a+3,a+1,a+4,a+3);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(vertices.length).fill(1),3));
+  g.setIndex(indices);g.computeVertexNormals();
+  return g;
+}
+
+export function promenadeChunk(index,art,group,reservations,obstacles,rideables) {
+  const start=index*CHUNK,meshes=[];
+  function place(kind,x,y,s,yaw) {
+    const {geometry,solids}=art[kind];
+    const mesh=new T.Mesh(geometry,art.material);
+    mesh.position.set(x,y,start-s);
+    mesh.rotation.y=yaw;
+    mesh.userData.sharedGeometry=true;
+    mesh.castShadow=kind!=='towel';
+    mesh.receiveShadow=true;
+    group.add(mesh);
+    meshes.push({mesh,s,range:kind==='cafe'?260:kind==='court'?200:140});
+    const c=Math.cos(yaw),n=Math.sin(yaw);
+    for(const part of solids) {
+      const ox=x+part.x*c+part.z*n,os=s+part.x*n-part.z*c;
+      const obstacle=boxObstacle(ox,os,part.w,part.d,yaw+part.yaw);
+      obstacle.kind='fixture';
+      obstacles.push(obstacle);
+    }
+  }
+  return {
+    meshes,
+    balcony(x,railTop,s,depth,floors,nearHotel) {
+      const pattern=mod(index+(nearHotel?0:3),5);
+      if(pattern!==0 && pattern!==2)return;
+      const floor=Math.min(floors-1,pattern===0?1:2);
+      place('towel',x,railTop+floor*2.63,s+(pattern===0?.22:-.15)*depth,-Math.PI/2);
+    },
+    courtyard(fronts) {
+      const site=courtyardSite(index,fronts,reservations);
+      if(!site)return;
+      const {kind,x,y,s,bounds,half}=site;
+      reservations.push(bounds);
+      place(kind,x,y,s,-Math.PI/2);
+      const deck=new T.Matrix4().makeScale(kind==='cafe'?6.78:6.76,1,2*half).setPosition(x,y,start-s);
+      rideables.push(rideableSurface(groundPlane,deck));
+    },
+    beach(palms) {
+      const path=beachEntrance(index,palms);
+      if(!path)return;
+      const {x,s,dx,ds,ringX,ringS}=path;
+      reservations.push({left:x+dx-1,right:Math.max(x,ringX)+1,front:s-1,back:s+ds+1});
+      place('ring',ringX,surfaceHeightAt(ringX,ringS),ringS,.74);
+      const geometry=boardwalkGeometry(path,start);
+      const mesh=new T.Mesh(geometry,art.material);
+      mesh.receiveShadow=true;group.add(mesh);
+      meshes.push({mesh,s,range:150});
+      rideables.push(rideableSurface(geometry,new T.Matrix4()));
+    },
+  };
+}

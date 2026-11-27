@@ -5,6 +5,8 @@ import { bikeHits, boxObstacle, roadsidePost } from './collision.js';
 import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
 import asphaltURL from './assets/asphalt.jpg';
+import { makePromenadeArt } from './promenade-art.js';
+import { promenadeChunk } from './promenade.js';
 import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
@@ -331,6 +333,8 @@ function stoneGeometry(phase) {
 
 export function makeWorld(scene, travel, clock, sceneryModels) {
   const chunks = new Map();
+  const {promenadeModels,...otherModels}=sceneryModels;
+  const promenadeArt=makePromenadeArt(promenadeModels);
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
   const glass = new T.MeshStandardMaterial({ roughness: .42, metalness: .09, emissive: color('#5d3231'), emissiveIntensity: .31 });
   const glazing = new T.MeshLambertMaterial({ emissive: color('#312b3b'), emissiveIntensity: .19 });
@@ -354,7 +358,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   };
   Object.assign(variants,landmarkMeshes(variants.slab,clock));
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
-  Object.assign(meshParts,sceneryModels);
+  Object.assign(meshParts,otherModels);
   const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef']);
   const beach = beachMaterial(travel);
   const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), vertexColors: true, roughness: .96 });
@@ -411,6 +415,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const palms = [];
     const obstacles = [];
     const rideables = [];
+    const promenade=promenadeChunk(index,promenadeArt,group,buildings,obstacles,rideables);
     const clearOfBuildings = (x, s, padding) => buildings.every(({left,right,front,back}) =>
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
@@ -459,6 +464,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         front: s - depth*.5 - .97,
         back: s + depth*.5 + .97,
       });
+      if (lateral<30) promenade.balcony(x-width*.5-1.62,y+1.197,s,depth,floors,poolside);
       const level = 2.63;
       const height = floors * level;
       const paint = poolside ? '#dfc6a6' : '#d3ad91';
@@ -537,6 +543,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     }
 
     addHotelParking(index,streetFronts,add,buildings,obstacles);
+    promenade.courtyard(streetFronts);
 
     const leftPalms = city ? 10 : transition || greenery ? 8 : 4;
     for (let i=0; i<leftPalms; i++) {
@@ -553,6 +560,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         if (palm(roadCenter(s)+lateral,s,height)) break;
       }
     }
+
+    promenade.beach(palms);
 
     const plants = ['#e5dfb0','#dfdbb1','#ced6b1','#f0dfa9','#d0dabc'];
     const anchorCount = city ? 14 : 23;
@@ -635,7 +644,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     }
 
     scene.add(group);
-    chunks.set(index,{group,obstacles,rideables,carBatches});
+    chunks.set(index,{group,obstacles,rideables,carBatches,decor:promenade.meshes});
   }
 
   let lastChunk = Infinity;
@@ -647,7 +656,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
           if (index >= current - 2 && index <= current + 6) continue;
           for (const mesh of group.children) {
             if (mesh.isInstancedMesh) mesh.dispose();
-            else mesh.geometry.dispose();
+            else if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
           }
           group.removeFromParent();
           chunks.delete(index);
@@ -655,11 +664,12 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         for (let i = current - 2; i <= current + 6; i++) if (!chunks.has(i)) fillChunk(i);
         lastChunk = current;
       }
-      for (const [index,{group,carBatches}] of chunks) {
+      for (const [index,{group,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;
         // Skip detailed cars in distant, fog-covered chunks in either direction.
         const near = Math.abs(group.position.z-CHUNK/2) < 320+CHUNK/2;
         for (const mesh of carBatches) mesh.visible=near;
+        for (const {mesh,s,range} of decor) mesh.visible=Math.abs(distance-s)<range;
       }
     },
     rideHeightAt(x,distance) {
