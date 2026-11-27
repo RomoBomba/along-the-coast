@@ -5,7 +5,7 @@ import { loadSceneryModels } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, districtAt, bridgeLift, cinemaStation } from './coastline.js';
-import { moveBike } from './collision.js';
+import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { initRadio } from './radio.js';
 import { surfaceAt } from './road-surface.js';
@@ -171,7 +171,7 @@ function run(sceneryModels) {
   let brakeHeldAtRest = 0;
   let reversing = false;
   let reverseSpeed = 0;
-  let turnHeading = 0;
+  let camYaw = 0;
   let contactTime = 0;
   let cruiseTarget = 50 / 3.6;
   let lateral = .80;
@@ -277,6 +277,9 @@ function run(sceneryModels) {
       if(version!==request)return;
       if (mounted && mounted.spec!==spec) dissolveBike();
       const yaw=bike.fork.rotation.y;
+      // A longer replacement bike may need space at a paused parking spot.
+      if (mounted && mounted.spec!==spec && state==='pause' &&
+          world.blocksBike(roadCenter(distance)+lateral,distance,bike.root.rotation.y,rig.profile)) returnToRoad();
       bike.mount(rig);
       bike.fork.rotation.y=yaw;
       seat.mount(ready,yaw,look);
@@ -363,7 +366,7 @@ function run(sceneryModels) {
     cruise=false;
     obstructed=false;
     steer=0;
-    turnHeading=0;
+    camYaw=-roadHeading(distance);
     contactTime=0;
     bike.root.rotation.y=-roadHeading(distance);
     bike.lean.rotation.z=0;
@@ -445,7 +448,6 @@ function run(sceneryModels) {
 
   function physics(dt) {
     if (dt<=0) return;
-    if (blocked(roadCenter(distance)+lateral,distance,bike.root.rotation.y)) returnToRoad();
 
     const accelerate = key('KeyW','ArrowUp');
     const brake = key('KeyS','ArrowDown');
@@ -474,35 +476,30 @@ function run(sceneryModels) {
     }
 
     const roadYaw=roadHeading(distance);
-    const wasReversing=reversing;
-    reversing=brake && speed<.025 && (obstructed || brakeHeldAtRest>=.25);
-    if (reversing && !wasReversing) turnHeading=clamp(-bike.root.rotation.y-roadYaw,-.58,.58);
+    reversing=brake && speed<.025 && (reversing || obstructed || brakeHeldAtRest>=.25);
     reverseSpeed=reversing ? damp(reverseSpeed,1.60,5.1,dt) : 0;
     const turnLimit=.224+.25/(1+speed*.20);
-    if (!reversing || yawInput!==0) {
-      const target=steer*(reversing ? -.56 : turnLimit);
-      turnHeading=damp(turnHeading,target,reversing ? 4.4 : sand ? 4.8 : 8.1,dt);
-    }
+    const yaw=bike.root.rotation.y;
+    const targetYaw=reversing && yawInput===0 ? yaw : -roadYaw-steer*(reversing ? -.56 : turnLimit);
 
     const signedSpeed=reversing ? -reverseSpeed : speed;
     const film=cinemaStation(distance);
     const lotAccess=clamp(Math.min(film+8,92-film)/14,0,1);
     const rightEdge=10.25+32*lotAccess;
     const edge=Math.max(0,lateral-rightEdge)-Math.max(0,-lateral-14.55);
-    if (Math.abs(signedSpeed)>.15) {
-      const nextYaw=-roadYaw-turnHeading;
-      if (!blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
-    }
-    const facing=-bike.root.rotation.y-roadYaw;
+    const facing=-yaw-roadYaw;
     const edgeCorrection=edge*3.9*Math.min(1,Math.abs(signedSpeed)/3);
     const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
     lateralVelocity=signedSpeed===0 ? 0 : damp(lateralVelocity,lateralGoal,sand ? 4.5 : 8.7,dt);
     const advance=signedSpeed*Math.cos(facing)*dt;
-    const movement=moveBike(distance,lateral,advance,lateralVelocity*dt,bike.root.rotation.y,blocked);
+    const movement=moveBike(distance,lateral,advance,lateralVelocity*dt,yaw,blocked);
     const traveled=movement.distance-distance;
     const sideTravel=movement.lateral-lateral;
     distance=movement.distance;
     lateral=movement.lateral;
+    const travel=Math.hypot(traveled,sideTravel);
+    const nextYaw=steeringAfterTravel(yaw,targetYaw,travel,dt,reversing ? 4.4 : sand ? 4.8 : 8.1);
+    if (nextYaw!==yaw && !blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     if (movement.hitSide) {
       lateralVelocity*=.36;
       contactTime=.22;
@@ -513,9 +510,9 @@ function run(sceneryModels) {
       cruise=false;
       obstructed=true;
       contactTime=.25;
-    } else if (traveled>.010) obstructed=false;
+    } else if (Math.abs(traveled)>.00001) obstructed=false;
 
-    const wheelTravel=Math.sign(traveled)*Math.hypot(traveled,sideTravel);
+    const wheelTravel=Math.sign(traveled)*travel;
     wheelTravelTotal-=wheelTravel;
     driveTime+=dt;
     setText(district,districtAt(distance));
@@ -585,6 +582,7 @@ function run(sceneryModels) {
     const bridge=bridgeLift(distance);
     camHeight=damp(camHeight,2.54+ y*.55 + bridge*.45 + speed*.009,4.6,dt);
     camBehind=damp(camBehind,5.34+speed*.037,3.1,dt);
+    camYaw=damp(camYaw,bike.root.rotation.y,9,dt);
     if(state==='intro') {
       camera.position.set(x+1.94,y+2.05,-3.42);
       camAim.set(x,y+.85,-.08);
@@ -592,8 +590,8 @@ function run(sceneryModels) {
       camera.position.set(center+camLateral+.72,camHeight,camBehind);
       camAim.set(roadCenter(distance+8)+camLateral*.72-1.92,1.93+speed*.011+.49*y+.51*bridge,-9.8);
     } else {
-      const backX = Math.sin(bike.root.rotation.y);
-      const backZ = Math.cos(bike.root.rotation.y);
+      const backX = Math.sin(camYaw);
+      const backZ = Math.cos(camYaw);
       camera.position.set(x + backX*camBehind, camHeight, backZ*camBehind);
       camAim.set(x - backX*9.8, .62+speed*.011+.49*y+.51*bridge, -backZ*9.8);
     }
@@ -625,7 +623,7 @@ function run(sceneryModels) {
   });
   renderer.domElement.addEventListener('webglcontextrestored',() => { byId('fault').hidden=true; });
   camLateral=lateral;
-  bike.root.rotation.y=-roadHeading(distance);
+  camYaw=bike.root.rotation.y=-roadHeading(distance);
   setState('intro');
   world.update(distance);
   requestAnimationFrame(frame);

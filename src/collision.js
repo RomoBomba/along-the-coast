@@ -25,27 +25,59 @@ export function roadsidePost(x,distance) {
   return {x,distance,halfWidth:.066,halfDepth:.068,kind:'roadside-post'};
 }
 
-function postHitsBike(dx,ds,cos,sin,post,parts) {
-  // The post stays aligned with the world axes. Project both footprints onto
-  // those axes and the rotated bike axes so angled corner passes stay clear.
+function boxHitsParts(dx,ds,cos,sin,width,depth,parts) {
+  // Separating axes of the obstacle and of each bike slice, in obstacle space.
   const across = dx*cos + ds*sin;
   const along = ds*cos - dx*sin;
   const absCos = Math.abs(cos), absSin = Math.abs(sin);
-  const postAcross = post.halfWidth*absCos + post.halfDepth*absSin;
-  const postAlong = post.halfWidth*absSin + post.halfDepth*absCos;
+  const boxAcross = width*absCos + depth*absSin;
+  const boxAlong = width*absSin + depth*absCos;
   for (const [left,right,rear,front] of parts) {
-    if (across+postAcross <= left || across-postAcross >= right ||
-        along+postAlong <= rear || along-postAlong >= front) continue;
+    if (across+boxAcross <= left || across-boxAcross >= right ||
+        along+boxAlong <= rear || along-boxAlong >= front) continue;
     const midX = (left+right)*.5, midS = (rear+front)*.5;
     const halfX = (right-left)*.5, halfS = (front-rear)*.5;
-    if (Math.abs(dx-(midX*cos-midS*sin)) < post.halfWidth + halfX*absCos + halfS*absSin &&
-        Math.abs(ds-(midX*sin+midS*cos)) < post.halfDepth + halfX*absSin + halfS*absCos) return true;
+    if (Math.abs(dx-(midX*cos-midS*sin)) < width + halfX*absCos + halfS*absSin &&
+        Math.abs(ds-(midX*sin+midS*cos)) < depth + halfX*absSin + halfS*absCos) return true;
   }
   return false;
 }
 
 export function boxObstacle(x,distance,width,depth,yaw = 0) {
   return {x,distance,halfWidth:width*.5,halfDepth:depth*.5,cos:Math.cos(yaw),sin:Math.sin(yaw)};
+}
+
+// Local dimensions in metres, fitted to the two parked models after scaling.
+export function parkedCarObstacle(x,distance,width,length,yaw,model) {
+  const shell=boxObstacle(x,distance,width,length,yaw);
+  const end=length/2;
+  function section(left,right,rear,front,band) {
+    // Leave 1.5 cm at the sides for lean and rounded trim on sloping ground.
+    return {x:(left+right)/2,s:(rear+front)/2,w:(right-left)/2-.015,d:(front-rear)/2,band};
+  }
+  const sections=[section(-.93,.93,-2.16,2.16,'bodyParts')];
+  for (const side of [-1,1]) {
+    for (const [near,far,half] of [[2.16,2.40,.87],[2.40,2.49,.76],[2.49,end-.015,.49]]) {
+      sections.push(section(-half,half,side<0?-far:near,side<0?-near:far,'bodyParts'));
+    }
+    const mirror=side*.98;
+    sections.push(section(mirror-.065,mirror+.065,.53,.81,'mirrorParts'));
+  }
+  sections.push(section(-.76,.76,model==='parkedWagon'?-2.35:-1.97,.74,'upperParts'));
+  return {...shell,kind:'parked-car',sections};
+}
+
+const fallbackBars=[[-.37,.37,-.08,.22]];
+function carHitsBike(x,s,bikeCos,bikeSin,car,profile) {
+  const dx=x-car.x, ds=s-car.distance;
+  if (Math.abs(dx)>4.6 || Math.abs(ds)>4.6) return false;
+  const across=dx*car.cos+ds*car.sin, along=ds*car.cos-dx*car.sin;
+  const cos=bikeCos*car.cos+bikeSin*car.sin, sin=bikeSin*car.cos-bikeCos*car.sin;
+  for (const part of car.sections) {
+    const parts=profile?.[part.band] ?? (part.band==='bodyParts'?lowerBikeParts:fallbackBars);
+    if (boxHitsParts(part.x-across,part.s-along,cos,sin,part.w,part.d,parts)) return true;
+  }
+  return false;
 }
 
 function diskHitsBox(x,distance,radiusSquared,obstacle) {
@@ -62,9 +94,13 @@ export function bikeHits(x, distance, yaw, obstacles, profile) {
   const side = -Math.sin(yaw);
   const forward = Math.cos(yaw);
   for (const obstacle of obstacles) {
+    if (obstacle.kind==='parked-car') {
+      if (carHitsBike(x,distance,forward,-side,obstacle,profile)) return true;
+      continue;
+    }
     if (obstacle.kind === 'roadside-post') {
       const dx = obstacle.x-x, ds = obstacle.distance-distance;
-      if (Math.abs(dx)<1.7 && Math.abs(ds)<1.7 && postHitsBike(dx,ds,forward,-side,obstacle,profile?.lowParts ?? lowerBikeParts)) return true;
+      if (Math.abs(dx)<1.7 && Math.abs(ds)<1.7 && boxHitsParts(dx,ds,forward,-side,obstacle.halfWidth,obstacle.halfDepth,profile?.lowParts ?? lowerBikeParts)) return true;
       continue;
     }
     for (const [along,radius] of (profile?.disks ?? bikeDisks)) {
@@ -81,6 +117,14 @@ export function bikeHits(x, distance, yaw, obstacles, profile) {
     }
   }
   return false;
+}
+
+// Actual travel limits how much the chassis can turn. Steering against a
+// bumper at a standstill must not store a turn for the first free frame.
+export function steeringAfterTravel(yaw,target,travel,dt,response) {
+  const limit=.64*travel;
+  const change=(target-yaw)*(-Math.expm1(-response*dt));
+  return yaw+Math.max(-limit,Math.min(limit,change));
 }
 
 export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {

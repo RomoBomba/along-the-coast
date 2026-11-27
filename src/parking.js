@@ -1,6 +1,6 @@
 import { CHUNK, randomFor, roadCenter } from './coastline.js';
 import { surfaceHeightAt } from './road-surface.js';
-import { boxObstacle } from './collision.js';
+import { parkedCarObstacle } from './collision.js';
 
 const carSize = {parkedSedan:[2.10,1.47,5.14], parkedWagon:[2.10,1.47,5.10]};
 const paint = ['#659c9b','#b86853','#527564','#dbba89','#849fad','#ddd0b5'];
@@ -16,7 +16,7 @@ export function parkCar(add,obstacles,start,model,x,s,yaw,color) {
   const roll=Math.atan2((fr+rr-fl-rl)/2,1.62);
   add('carShadow',x,ground+.014,start-s,width*1.30,1,length*1.10,'#ffffff',yaw,pitch,roll);
   add(model,x,ground,start-s,width,height,length,color,yaw,pitch,roll);
-  obstacles.push(boxObstacle(x,s,width,length,yaw));
+  obstacles.push(parkedCarObstacle(x,s,width,length,yaw,model));
 }
 
 export function addHotelParking(index,fronts,add,reservations,obstacles) {

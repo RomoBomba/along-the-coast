@@ -11,24 +11,34 @@ export const bikes = [
   {id:'vintage', name:'Vintage Motorcycle', url:vintage, seat:[.752,.416], peg:[.205,.22,-.106], grip:[.341,.336,-.142]},
 ];
 
-// Measure the lower silhouette in short longitudinal slices. Preserve the free
-// space next to a tyre or an exhaust when passing a low roadside marker.
+// Slices are measured once per bike. A tyre, a grip and an exhaust can pass
+// different parts of the same parked car at different heights.
 function footprint(model) {
-  const bins = new Map(), point = new T.Vector3();
+  const low=new Map(), body=new Map(), upper=new Map(), mirrors=new Map();
+  const point=new T.Vector3();
+  function include(bins,bin,x,s) {
+    let box=bins.get(bin);
+    if (!box) bins.set(bin,box=[x,x,s,s]);
+    box[0]=Math.min(box[0],x); box[1]=Math.max(box[1],x);
+    box[2]=Math.min(box[2],s); box[3]=Math.max(box[3],s);
+  }
   model.traverse(mesh => {
     if (!mesh.isMesh || !mesh.visible) return;
-    const pos = mesh.geometry.attributes.position;
+    const pos=mesh.geometry.attributes.position;
     for (let i=0;i<pos.count;i++) {
       point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
-      if (point.y>.76) continue;
-      const bin = Math.floor(-point.z/.12);
-      const bounds = bins.get(bin) ?? [Infinity,-Infinity,bin*.12,(bin+1)*.12];
-      bounds[0]=Math.min(bounds[0],point.x);
-      bounds[1]=Math.max(bounds[1],point.x);
-      bins.set(bin,bounds);
+      const s=-point.z, bin=Math.floor(s/.12);
+      if (point.y<=.76) include(low,bin,point.x,s);
+      include(point.y<1 ? body : upper,bin,point.x,s);
+      if (point.y>.78 && point.y<1.10) include(mirrors,bin,point.x,s);
     }
   });
-  return [...bins.values()];
+  function slices(bins) {
+    // Join adjacent slices; keep the true ends at the front and rear tyres.
+    return [...bins].map(([bin,[left,right,rear,front]])=>[left,right,
+      bins.has(bin-1)?bin*.12:rear,bins.has(bin+1)?(bin+1)*.12:front]);
+  }
+  return {lowParts:slices(low),bodyParts:slices(body),upperParts:slices(upper),mirrorParts:slices(mirrors)};
 }
 
 async function loadBike(spec) {
@@ -37,7 +47,7 @@ async function loadBike(spec) {
   model.rotation.y=Math.PI;
   model.getObjectByName('Side_Stand')?.removeFromParent();
   model.updateMatrixWorld(true);
-  const lowParts=footprint(model);
+  const profile=footprint(model);
   const container=new T.Group();
   container.add(model);
   model.traverse(o=>{if(o.isMesh)o.castShadow=true;});
@@ -63,7 +73,7 @@ async function loadBike(spec) {
   }
   const [front,rear]=wheels;
   const disks=[[rear.axle,rear.radius],[0,.49],[front.axle,front.radius]];
-  return {spec,container,fork,grips,wheels,front:front.axle,rear:rear.axle,wheelRadius:rear.radius,profile:{lowParts,disks}};
+  return {spec,container,fork,grips,wheels,front:front.axle,rear:rear.axle,wheelRadius:rear.radius,profile:{...profile,disks}};
 }
 
 export function makeBike() {

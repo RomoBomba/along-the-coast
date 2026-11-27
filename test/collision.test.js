@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bikeHits, boxObstacle, moveBike, roadsidePost } from '../src/collision.js';
+import { bikeHits, boxObstacle, moveBike, roadsidePost, parkedCarObstacle, steeringAfterTravel } from '../src/collision.js';
 import { roadCenter } from '../src/coastline.js';
 
 const facingForward = 0;
@@ -99,4 +99,37 @@ test('a shallow approach cannot cut across the corner of a raised entrance', () 
   assert(!blocked(roadCenter(impact.distance)+impact.lateral,impact.distance,-.11));
   const retreat = moveBike(impact.distance,impact.lateral,-1.42,-.22,-.11,blocked);
   assert(retreat.distance<impact.distance-1.35);
+});
+
+test('a wheel can pass the bumper corner while a direct bumper or mirror hit remains solid', () => {
+  // Two height bands distinguish the narrow tyre from the wide bars.
+  const profile={bodyParts:[[-.07,.07,.48,1.08],[-.20,.20,-.85,.34]],
+    upperParts:[[-.42,.42,-.04,.18]],mirrorParts:[[-.42,.42,-.04,.18]]};
+  for (const [model,length] of [['parkedSedan',5.14],['parkedWagon',5.10]]) {
+    for (const yaw of [0,.27,Math.PI-.11]) {
+      const car=parkedCarObstacle(7,15,2.1,length,yaw,model);
+      const hits=(x,s)=>bikeHits(7+x*Math.cos(yaw)-s*Math.sin(yaw),
+        15+x*Math.sin(yaw)+s*Math.cos(yaw),yaw,[car],profile);
+      for (const side of [-1,1]) {
+        assert.equal(hits(side*1.11,-length/2-.47),false);
+        assert.equal(hits(side*.36,-length/2-.47),true);
+        assert.equal(hits(side*1.39,-1.05),false);
+        assert.equal(hits(side*1.39,.60),true);
+        assert.equal(hits(side*1.49,.60),false);
+      }
+    }
+  }
+});
+
+test('holding opposite steering at a stop cannot snap the chassis on the first reverse frame', () => {
+  for (const dt of [1/144,1/60,1/30,.045]) {
+    let yaw=-.40;
+    for(let frame=0;frame<120;frame++) yaw=steeringAfterTravel(yaw,.56,0,dt,4.4);
+    assert.equal(yaw,-.40);
+    const firstTravel=.04*dt;
+    const next=steeringAfterTravel(yaw,.56,firstTravel,dt,4.4);
+    assert.ok(next>yaw && next-yaw<=.64*firstTravel+1e-12);
+    for(let t=0;t<3;t+=dt) yaw=steeringAfterTravel(yaw,.56,1.60*dt,dt,4.4);
+    assert.ok(yaw>.55);
+  }
 });
