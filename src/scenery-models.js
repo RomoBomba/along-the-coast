@@ -6,6 +6,11 @@ import wagonURL from './assets/cars/classic-station-wagon.glb';
 import promenadeURL from './assets/promenade.glb';
 import rowboatURL from './assets/rowboat.glb';
 
+import lifeguardURL from './assets/stops/lifeguard.glb';
+import boardsURL from './assets/stops/boards.glb';
+import pumpURL from './assets/stops/pump.glb';
+import kioskURL from './assets/stops/kiosk.glb';
+
 export async function loadSceneryModels() {
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   async function parts(url, normalizeCar = true) {
@@ -32,8 +37,9 @@ export async function loadSceneryModels() {
     });
     return meshes;
   }
-  const [parkedSedan,parkedWagon,lagoonRowboat,promenade]=await Promise.all([
+  const [parkedSedan,parkedWagon,lagoonRowboat,promenade,lifeguard,boards,pump,gasKiosk]=await Promise.all([
     parts(sedanURL),parts(wagonURL),parts(rowboatURL,false),loader.loadAsync(promenadeURL),
+    parts(lifeguardURL,false),parts(boardsURL,false),parts(pumpURL,false),parts(kioskURL,false),
   ]);
-  return {parkedSedan,parkedWagon,lagoonRowboat,promenadeModels:promenade.scene};
+  return {parkedSedan,parkedWagon,lagoonRowboat,lifeguard,boards,pump,gasKiosk,promenadeModels:promenade.scene};
 }

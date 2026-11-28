@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHUNK, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START,
-  groundHeight, roadCenter, landmarkAt, bridgeLift, districtAt, districtIndex} from '../src/coastline.js';
+  groundHeight, roadCenter, shoreOffset, landmarkAt, bridgeLift, districtAt, districtIndex} from '../src/coastline.js';
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
 import {addHotelParking} from '../src/parking.js';
 import {addLandmark} from '../src/landmarks.js';
 import {bikeHits,boxObstacle} from '../src/collision.js';
 
-function fixtures(index) {
+function fixtures(index,rideSeed=0) {
   const obstacles=[],parts=[];
   const add=(...part)=>parts.push(part);
   const solid=(key,x,y,z,w,h,d,color,yaw)=>{add(key,x,y,z,w,h,d,color,yaw);
     obstacles.push(boxObstacle(x,index*CHUNK-z,w,d,yaw));};
-  addLandmark(index,landmarkAt(index),add,solid,[],obstacles);
+  addLandmark(index,landmarkAt(index),add,solid,[],obstacles,rideSeed);
   return {obstacles,parts};
 }
 
@@ -95,4 +95,70 @@ test('hotel parking leaves the carriageway, walkway and porch approaches clear o
   }
   assert.equal(models.size,2);
   assert.ok(spaces>0 && empty>0);
+});
+
+test('the station has three solid parked cars, an open parallel bay and two through lanes',()=>{
+  for(const index of [-19,17,53]){
+    const start=index*CHUNK,cx=roadCenter(start+40);
+    assert.equal(districtAt(start+40),'Заправка «Волна»');
+    const {obstacles,parts}=fixtures(index);
+    const cars=parts.filter(([key])=>key==='parkedSedan'||key==='parkedWagon');
+    assert.equal(cars.length,3);
+    assert.equal(new Set(cars.map(([key])=>key)).size,2);
+    for(const [key,x,,z,,,,,angle] of cars){
+      assert.ok(bikeHits(x,start-z,angle,obstacles),key);
+    }
+    // Travel along the front and back of the island in either direction.
+    for(const dx of [11.6,18.2])for(const yaw of [0,Math.PI]){
+      for(let t=23;t<58;t+=.5)assert.ok(!bikeHits(cx+dx,start+t,yaw,obstacles));
+    }
+    const bay=[18,28,38,48].find(t=>cars.every(part=>Math.abs(-part[3]-t)>1));
+    assert.notEqual(bay,undefined);
+    for(let t=bay-6;t<bay+5;t+=.25){
+      const x=cx+18.2+(t-bay+6)*.32;
+      assert.ok(!bikeHits(x,start+t,-.31,obstacles));
+      assert.equal(surfaceAt(x-roadCenter(start+t),start+t),'Гравий');
+    }
+    for(let t=0;t<CHUNK;t++)assert.ok(!bikeHits(roadCenter(start+t)+1,start+t,0,obstacles));
+  }
+});
+
+test('the rescue tower, boards and offshore float line leave the approach open',()=>{
+  for(const index of [-68,4,40]){
+    const start=index*CHUNK;
+    assert.equal(districtAt(start+44),'Пляж спасателей');
+    const {parts,obstacles}=fixtures(index);
+    assert.equal(parts.filter(([key])=>key==='lifeguard').length,1);
+    const boards=parts.filter(([key])=>key==='boards');
+    assert.equal(boards.length,1);
+    assert.ok(bikeHits(boards[0][1],start-boards[0][3],0,obstacles));
+    for(let t=5;t<78;t+=.5){
+      for(const dx of [-7,-3,1])assert.ok(!bikeHits(roadCenter(start+t)+dx,start+t,0,obstacles));
+    }
+    for(const [,x,,z] of parts.filter(([key])=>key==='round')){
+      const at=start-z;
+      assert.ok(x-roadCenter(at)<shoreOffset(at)-5);
+    }
+  }
+  assert.equal(landmarkAt(12*12+4).kind,'marina');
+});
+
+test('station parking is repeatable on return and varies by stop and ride',()=>{
+  const vacant=new Set(), faces=new Set(),colours=new Set(),patterns=new Set();
+  const lineup=(index,seed)=>fixtures(index,seed).parts.filter(([key])=>key==='parkedSedan'||key==='parkedWagon');
+  for(let seed=0;seed<100;seed++) {
+    const cars=lineup(17,seed);
+    assert.deepEqual(cars,lineup(17,seed));
+    assert.equal(new Set(cars.map(car=>car[7])).size,3);
+    assert.equal(new Set(cars.map(car=>car[0])).size,2);
+    const space=[18,28,38,48].find(t=>cars.every(part=>Math.abs(-part[3]-t)>1));
+    vacant.add(space);
+    for(const car of cars){faces.add(Math.cos(car[8])>0);colours.add(car[7]);}
+    patterns.add(cars.map(car=>car[0]+' '+car[7]).join('/'));
+  }
+  assert.deepEqual(vacant,new Set([18,28,38,48]));
+  assert.equal(faces.size,2);
+  assert.ok(colours.size>=5 && patterns.size>20);
+  const signature=cars=>cars.map(car=>[car[0],car[3],car[7],car[8]]);
+  assert.notDeepEqual(signature(lineup(17,815)),signature(lineup(53,815)));
 });

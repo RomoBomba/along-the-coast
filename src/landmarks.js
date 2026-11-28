@@ -3,6 +3,8 @@ import { CHUNK, roadCenter, shoreOffset, randomFor } from './coastline.js';
 import { addLagoon } from './lagoon.js';
 import { addCinema, cinemaMeshes } from './cinema.js';
 
+import { addStation, addRescueBeach, coastalStopMeshes } from './coastal-stops.js';
+
 function hullGeometry() {
   const positions=[], indices=[];
   // Sections from the transom to the pointed bow; the deck closes the hull.
@@ -46,7 +48,7 @@ export function landmarkMeshes(stone,clock={value:0}) {
   const waterShade=new T.MeshBasicMaterial({color:'#263b3c',vertexColors:true,transparent:true,depthWrite:false});
   const lamp=new T.MeshBasicMaterial({color:0xffdf99});
   return {
-    ...cinemaMeshes(clock),
+    ...cinemaMeshes(clock),...coastalStopMeshes(),
     boatContact:[contact,waterShade,false],
     hull:[hullGeometry(),paint,true],
     sail:[sailGeometry(false),paint,false],jib:[sailGeometry(true),paint,false],
@@ -58,7 +60,9 @@ export function landmarkMeshes(stone,clock={value:0}) {
   };
 }
 
-export function addLandmark(index,area,add,solidBox,reservations,obstacles) {
+export function addLandmark(index,area,add,solidBox,reservations,obstacles,rideSeed=0) {
+  if (area.kind==='station') return addStation(index,add,reservations,obstacles,rideSeed);
+  if (area.kind==='rescue') return addRescueBeach(index,add,reservations,obstacles);
   if (area.kind==='lagoon') return addLagoon(index,add,reservations,obstacles);
   if (area.kind==='cinema') return addCinema(index,add,solidBox,reservations,obstacles);
   const start=index*CHUNK;

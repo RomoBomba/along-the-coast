@@ -11,7 +11,7 @@ import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
-  LAGOON_PERIOD, LAGOON_CENTER, CINEMA_PERIOD, CINEMA_START, lagoonBank, lagoonStation } from './coastline.js';
+  LAGOON_PERIOD, LAGOON_CENTER, CINEMA_PERIOD, CINEMA_START, STATION_START, lagoonBank, lagoonStation } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
@@ -203,13 +203,20 @@ function beachMaterial(travel) {
         vec3 tint = mix(vec3(1.04,.90,.73),vec3(.44,.38,.33),wetSand*.77);
         tint = mix(tint,vec3(.57,.56,.33),scrub*.37);
         diffuseColor.rgb *= tint * (.87 + .24*mottling);
-        float film=mod(distanceAlong,${CINEMA_PERIOD.toFixed(1)})-${CINEMA_START.toFixed(1)};
+        float lap=mod(distanceAlong,${CINEMA_PERIOD.toFixed(1)});
+        float film=lap-${CINEMA_START.toFixed(1)};
+        float gas=lap-${STATION_START.toFixed(1)};
+        bool atCinema=film>0. && film<${CHUNK.toFixed(1)};
+        float localLot=atCinema?film:gas;
+        float lotWidth=atCinema?43.:27.;
         float gravel=0.;
-        if(film>3. && film<81. && lateral>2. && lateral<45.){
-          float edge=3.66+4.4*smoothstep(22.,34.,film)*(1.-smoothstep(56.,68.,film));
-          float lot=min(min(lateral-edge,43.-lateral),min(film-5.,79.-film));
+        if(localLot>3. && localLot<81. && lateral>2. && lateral<lotWidth+2.){
+          float edge=3.66+4.4*smoothstep(22.,34.,localLot)*(1.-smoothstep(56.,68.,localLot));
+          float lot=min(min(lateral-edge,lotWidth-lateral),min(localLot-5.,79.-localLot));
           float footprint=max(length(dFdx(coastalPoint)),length(dFdy(coastalPoint)));
-          float grit=mix(noise2(coastalPoint*14.),.5,smoothstep(.03,.15,footprint));
+          vec2 grains=atCinema?coastalPoint:mat2(.927,.375,-.375,.927)*vec2(lateral,localLot);
+          float grit=mix(noise2(grains*14.),.5,smoothstep(.03,.15,footprint));
+          if(!atCinema)grit=mix(.5,grit,.55);
           gravel=smoothstep(-.48,.65,lot+(mottling-.5)*.55);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.184,.16)*(.73+.56*grit+.17*mottling),
             gravel);
@@ -365,7 +372,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   const whitePaint = new T.MeshStandardMaterial({ color: '#d4c5ab', roughness: .98 });
   const yellowPaint = new T.MeshStandardMaterial({ color: '#cca663', roughness: .98 });
 
-  function fillChunk(index) {
+  function fillChunk(index,rideSeed) {
     const start = index * CHUNK;
     const rnd = randomFor(7477 + index * 6221);
     const phase = districtIndex(index);
@@ -425,7 +432,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       add(key,x,y,z,width,height,depth,hue,yaw);
       obstacles.push(boxObstacle(x,start-z,width,depth,yaw));
     };
-    if(area)addLandmark(index,area,add,solidBox,buildings,obstacles);
+    if(area)addLandmark(index,area,add,solidBox,buildings,obstacles,rideSeed);
     function palm(x, s, height) {
       const maxBranch = 2.15 + height * .182;
       const crownClearance = maxBranch * 1.13 + 1.2;
@@ -607,7 +614,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         for(let j=0;j<5;j++) rock(lateral+(rnd()-.5)*2.55,s+(rnd()-.5)*3.25,.15+rnd()*.49,j%2===0);
       }
     }
-    for (let i = 0; i < 2 && !lagoon && area?.kind!=='cinema'; i++) {
+    for (let i = 0; i < 2 && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
       const s = start + 13 + i * 42;
       const x = city ? -4.60 : 4.64;
       const post = roadsidePost(roadCenter(s)+x,s);
@@ -647,13 +654,14 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     chunks.set(index,{group,obstacles,rideables,carBatches,decor:promenade.meshes});
   }
 
-  let lastChunk = Infinity;
+  let lastChunk = Infinity, previousSeed;
   return {
-    update(distance) {
+    update(distance,rideSeed) {
       const current = Math.floor(distance / CHUNK);
-      if (current !== lastChunk) {
+      if (current !== lastChunk || rideSeed !== previousSeed) {
         for (const [index, {group}] of chunks) {
-          if (index >= current - 2 && index <= current + 6) continue;
+          const refreshParking=rideSeed!==previousSeed && landmarkAt(index)?.kind==='station';
+          if (index >= current - 2 && index <= current + 6 && !refreshParking) continue;
           for (const mesh of group.children) {
             if (mesh.isInstancedMesh) mesh.dispose();
             else if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
@@ -661,8 +669,9 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
           group.removeFromParent();
           chunks.delete(index);
         }
-        for (let i = current - 2; i <= current + 6; i++) if (!chunks.has(i)) fillChunk(i);
+        for (let i = current - 2; i <= current + 6; i++) if (!chunks.has(i)) fillChunk(i,rideSeed);
         lastChunk = current;
+        previousSeed=rideSeed;
       }
       for (const [index,{group,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;

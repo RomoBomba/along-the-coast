@@ -19,6 +19,20 @@ export function parkCar(add,obstacles,start,model,x,s,yaw,color) {
   obstacles.push(parkedCarObstacle(x,s,width,length,yaw,model));
 }
 
+export function parkStationCars(index,rideSeed,x,centers,add,obstacles) {
+  const rnd=randomFor(Math.imul(rideSeed,0x85ebca6b) ^ Math.imul(index,0x9e3779b1));
+  const vacant=Math.floor(rnd()*centers.length);
+  const models=['parkedSedan','parkedWagon',rnd()<.5?'parkedSedan':'parkedWagon'];
+  const paints=[...paint];
+  const draw=pool=>pool.splice(Math.floor(rnd()*pool.length),1)[0];
+  for(const [bay,s] of centers.entries()) {
+    if(bay===vacant)continue;
+    const yaw=(rnd()<.5?0:Math.PI)+(rnd()-.5)*.075;
+    parkCar(add,obstacles,index*CHUNK,draw(models),x+(rnd()-.5)*.24,
+      s+(rnd()-.5)*.66,yaw,draw(paints));
+  }
+}
+
 export function addHotelParking(index,fronts,add,reservations,obstacles) {
   const start=index*CHUNK, rnd=randomFor(34179+index*1398147);
   for (const {s:hotel,depth} of fronts) {

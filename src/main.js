@@ -4,7 +4,7 @@ import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
-import { roadCenter, districtAt, bridgeLift, cinemaStation } from './coastline.js';
+import { roadCenter, districtAt, bridgeLift, cinemaStation, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { initRadio } from './radio.js';
@@ -164,6 +164,7 @@ function run(sceneryModels) {
     input.addEventListener('change', () => selectRideCamera(input.value));
   }
   const startDistance = 145;
+  let rideSeed=0;
   let distance = startDistance;
   let speed = 0;
   let cruise = true;
@@ -374,6 +375,7 @@ function run(sceneryModels) {
   }
 
   function begin() {
+    rideSeed=Math.floor(Math.random()*0x100000000);
     speed = 6.3;
     setState('ride');
   }
@@ -485,7 +487,9 @@ function run(sceneryModels) {
     const signedSpeed=reversing ? -reverseSpeed : speed;
     const film=cinemaStation(distance);
     const lotAccess=clamp(Math.min(film+8,92-film)/14,0,1);
-    const rightEdge=10.25+32*lotAccess;
+    const station=stationDistance(distance);
+    const forecourtAccess=clamp(Math.min(station+8,92-station)/14,0,1);
+    const rightEdge=10.25+Math.max(32*lotAccess,17*forecourtAccess);
     const edge=Math.max(0,lateral-rightEdge)-Math.max(0,-lateral-14.55);
     const facing=-yaw-roadYaw;
     const edgeCorrection=edge*3.9*Math.min(1,Math.abs(signedSpeed)/3);
@@ -562,7 +566,7 @@ function run(sceneryModels) {
     const center = roadCenter(distance);
     const x = center+lateral;
     travel.value = distance;
-    world.update(distance);
+    world.update(distance,rideSeed);
     const y=setBikeHeight(x,dt);
     const leanLimit=.42*Math.min(speed/18,1);
     const leanDirection=contactTime>0 ? 0 : clamp(-steer*leanLimit-.011*lateralVelocity,-.45,.45);
@@ -625,7 +629,7 @@ function run(sceneryModels) {
   camLateral=lateral;
   camYaw=bike.root.rotation.y=-roadHeading(distance);
   setState('intro');
-  world.update(distance);
+  world.update(distance,rideSeed);
   requestAnimationFrame(frame);
 }
 

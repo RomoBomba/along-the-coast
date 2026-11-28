@@ -1,0 +1,9 @@
+Beach Lifeguard Tower by Shuriken Studio
+https://shuriken.studio/models/buildings/beach-lifeguard-tower
+Free Model License (2026-11-13), https://shuriken.studio/legal/models
+Selected tower and surfboard geometry, adjusted scale and colours, prepared a board rack and compressed the meshes.
+
+Vintage Gas Pump and Station Kiosk by vinish.dev
+https://vinish.dev/free-3d-models/gas-station
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Static meshes simplified and compressed, paint colours adapted and materials consolidated.

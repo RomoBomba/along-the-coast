@@ -33,8 +33,18 @@ export const LAGOON_PERIOD = 24 * CHUNK;
 export const LAGOON_CENTER = 10 * CHUNK;
 export const CINEMA_PERIOD = 36 * CHUNK;
 export const CINEMA_START = 5 * CHUNK;
+export const STATION_START = 17 * CHUNK;
 export const lagoonStation = s => wrap(s, LAGOON_PERIOD) - LAGOON_CENTER;
 export const cinemaStation = s => wrap(s, CINEMA_PERIOD) - CINEMA_START;
+
+export const stationDistance = s => wrap(s, CINEMA_PERIOD) - STATION_START;
+
+// This stretch of dunes is clear of the extended marina on all its appearances.
+function hasRescueBeach(index) {
+  const lap=Math.floor(index/12);
+  return districtIndex(index)===4 && lap%3===0 && cycleOfFive(lap)!==2;
+}
+const cycleOfFive = lap => ((lap%5)+5)%5;
 
 export function bridgeLift(s) {
   const t = lagoonStation(s);
@@ -47,10 +57,13 @@ export function lagoonBank(x,t) {
     (Math.hypot((x-32)/35,t/59)-1)*34);
 }
 
-export function cinemaLot(x,t) {
+function roadsideLot(x,t,width) {
   const left = 3.66 + 4.4*smooth((t-22)/12)*(1-smooth((t-56)/12));
-  return Math.min(x-left, 43-x, t-5, 79-t);
+  return Math.min(x-left, width-x, t-5, 79-t);
 }
+
+export const cinemaLot = (x,t) => roadsideLot(x,t,43);
+export const stationLot = (x,t) => roadsideLot(x,t,27);
 
 // The port belongs to the town, the cape to the wild coast. Their lengths
 // and the position of the lighthouse vary between twelve-chunk stretches.
@@ -58,7 +71,9 @@ export function landmarkAt(index) {
   const lap=Math.floor(index/12), phase=districtIndex(index);
   if (lap%2===0 && (phase===9 || phase===10)) return {kind:'lagoon',part:phase-9};
   if (lap%3===0 && phase===5) return {kind:'cinema',part:0};
-  const pattern=((lap%5)+5)%5;
+  if (stationDistance(index*CHUNK)===0) return {kind:'station',part:0};
+  if (hasRescueBeach(index)) return {kind:'rescue',part:0};
+  const pattern=cycleOfFive(lap);
   const marina=pattern%2===0?2:1;
   const cape=pattern%3===0?6:7;
   if(phase>=marina && phase<marina+2+(pattern===2?1:0))
@@ -80,6 +95,7 @@ export function districtAt(distance) {
 
 const districtNames = {
   marina:'Яхтенная марина', cape:'Мыс Маячный',
+  rescue:'Пляж спасателей', station:'Заправка «Волна»',
   lagoon:'Приливная лагуна', cinema:'Автокинотеатр «Последний сеанс»',
 };
 
@@ -124,10 +140,20 @@ export function groundHeight(lateral, s) {
     if (approach>0) terrain += Math.max(0,bridgeLift(s)-terrain)*approach;
     terrain = -1.35 + (terrain+1.35)*dry;
   }
-  const film = cinemaStation(s);
-  if (film>0 && film<CHUNK && lateral>2) {
-    const level = smooth((cinemaLot(lateral,film)+5)/5)*smooth(film/5)*smooth((CHUNK-film)/5)*smooth((lateral-4)/2);
-    terrain += (.045-terrain)*level;
+  if (lateral>2) {
+    const film=cinemaStation(s), gas=stationDistance(s);
+    const local=film>=0 && film<CHUNK?film:gas;
+    if(local>0 && local<CHUNK) {
+      const lot=local===film?cinemaLot(lateral,local):stationLot(lateral,local);
+      const shoulder=local===film?5:13;
+      const level=smooth((lot+shoulder)/shoulder)*smooth(local/5)*smooth((CHUNK-local)/5)*smooth((lateral-4)/2);
+      terrain+=(.045-terrain)*level;
+    }
+  } else if (lateral < -5 && hasRescueBeach(Math.floor(s/CHUNK))) {
+    const local=wrap(s,CHUNK);
+    const level=smooth((local-6)/8)*smooth((76-local)/10)
+      *smooth((-5-lateral)/3)*smooth((lateral-shore-1.8)/3.2);
+    terrain+=(.055-terrain)*level;
   }
   return terrain;
 }
