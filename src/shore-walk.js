@@ -38,6 +38,11 @@ export function makeShoreWalk(blocked) {
     for(const side of (towardsDoor ? [1,-1] : [-1,1]))for(const along of [0,-.85,.85]) {
       const x=park.x+side*1.05*c-along*n,s=park.s+side*1.05*n+along*c;
       if(!free(x,s)) continue;
+      // Check the step as well as the landing spot so a thin fence cannot separate rider and bike.
+      const steps=Math.ceil(Math.hypot(x-park.x,s-park.s)/.16);
+      let clear=true;
+      for(let i=1;i<steps && clear;i++)clear=!blocked(park.x+(x-park.x)*i/steps,park.s+(s-park.s)*i/steps);
+      if(!clear)continue;
       const target=site.door??site.bench;
       Object.assign(walk,{x,s,yaw:Math.atan2(x-target.x,target.s-s),mode:'foot',velocity:0,turnRate:0});
       walk.gait.reset(walk);

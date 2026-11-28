@@ -5,7 +5,7 @@ import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
-import { ROAD, roadCenter, roadHeading, shoreOffset, districtAt, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
+import { CHUNK, ROAD, roadCenter, roadHeading, shoreOffset, districtAt, farmDistance, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { makeBenchView } from './bench-view.js';
@@ -182,7 +182,8 @@ function run(sceneryModels) {
     input.addEventListener('change', () => selectRideCamera(input.value));
   }
   const startDistance = 145;
-  let rideSeed=0;
+  let animalTime=0;
+  let rideSeed=Math.floor(Math.random()*0x100000000);
   let distance = startDistance;
   let speed = 0;
   let cruise = true;
@@ -196,6 +197,7 @@ function run(sceneryModels) {
   let cruiseTarget = 50 / 3.6;
   let lateral = .80;
   let lateralVelocity = 0;
+  let freeSteering = false;
   let wheelTravelTotal = 0;
   let steer = 0;
   let camLateral = 0;
@@ -425,7 +427,7 @@ function run(sceneryModels) {
         const site=world.walkStop(x,distance);
         if(site){
           if(Math.max(speed,reverseSpeed)<=1.5)label='Сойти с байка';
-          else note=site.parking?'Магазин «Бриз» · S — припарковаться':'Спуск к морю · S — притормозить';
+          else note=site.parking?districtAt(distance,lateral)+' · S — припарковаться':'Спуск к морю · S — притормозить';
         }
       }else{
         const action=walk.action();
@@ -444,6 +446,7 @@ function run(sceneryModels) {
     if(walk.mode!=='bike')remount();
     jump.reset();
     lateral=.80;
+    freeSteering=false;
     // Each car is just over five metres long. Leave room for either bike rig.
     while (traffic.carAtBike(roadCenter(distance)+lateral,distance,-roadHeading(distance),profile)) distance-=7;
     trafficNoteTime=0;
@@ -463,7 +466,7 @@ function run(sceneryModels) {
   }
 
   function begin() {
-    rideSeed=Math.floor(Math.random()*0x100000000);
+    animalTime=0;
     traffic.reset(distance,rideSeed);
     speed = 6.3;
     setState('ride');
@@ -479,6 +482,8 @@ function run(sceneryModels) {
   byId('home').addEventListener('click',() => {
     traffic.cars.length=0;
     distance=startDistance;
+    rideSeed=Math.floor(Math.random()*0x100000000);
+    world.update(distance,rideSeed);
     returnToRoad();
     cruise=true;
     cruiseTarget=50/3.6;
@@ -550,8 +555,14 @@ function run(sceneryModels) {
     const film=cinemaStation(distance);
     const roadPace=surface==='Асфальт' || (surface==='Гравий' && cinemaLot(lateral,film)>=0);
     const maxSpeed = sand ? SAND_TOP_SPEED : roadPace ? ROAD_TOP_SPEED : 16;
+    const farm=farmDistance(distance);
+    const yaw=bike.root.rotation.y,roadYaw=roadHeading(distance);
+    const inFarm=farm>=0 && farm<CHUNK && world.walkStop(roadCenter(distance)+lateral,distance)?.kind==='farm';
+    if(inFarm)freeSteering=true;
+    // Keep control through the gate until the rider lines up with either lane.
+    else if(Math.abs(Math.sin(yaw+roadYaw))<.35)freeSteering=false;
     const yawInput = Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
-    steer = damp(steer,yawInput,sand ? 4.45 : 7.4,dt);
+    steer = damp(steer,yawInput,sand && !freeSteering ? 4.45 : 7.4,dt);
     contactTime=Math.max(0,contactTime-dt);
 
     if (jump.airborne) {
@@ -576,10 +587,8 @@ function run(sceneryModels) {
       }
     }
 
-    const roadYaw=roadHeading(distance);
     reversing=brake && speed<.025 && (reversing || obstructed || brakeHeldAtRest>=.25);
     reverseSpeed=reversing ? damp(reverseSpeed,1.60,5.1,dt) : 0;
-    const yaw=bike.root.rotation.y;
 
     const signedSpeed=reversing ? -reverseSpeed : speed;
     const lotAccess=clamp(Math.min(film+8,92-film)/14,0,1);
@@ -588,14 +597,21 @@ function run(sceneryModels) {
     // Measured from the road centre. The cinema and station keep their wider lots.
     const market=marketDistance(distance);
     const marketAccess=clamp(Math.min(market,84-market)/14,0,1);
-    const rightEdge=22.25+Math.max(20*lotAccess,5*forecourtAccess,13*marketAccess);
+    const farmAccess=clamp(Math.min(farm,CHUNK-farm)/12,0,1);
+    const rightEdge=22.25+Math.max(20*lotAccess,5*forecourtAccess,13*marketAccess,22*farmAccess);
     const facing=-yaw-roadYaw;
-    const edgeCorrection=Math.max(0,lateral-rightEdge)*3.9*Math.min(1,Math.abs(signedSpeed)/3);
-    const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
-    // At parking speed the tyres track the chassis, including a gear change.
-    const grip=jump.airborne ? 2.1 : (sand ? 4.5 : 8.7)+12*(1-clamp(Math.abs(signedSpeed)/5,0,1));
-    lateralVelocity=signedSpeed===0 ? 0 : damp(lateralVelocity,lateralGoal,grip,dt);
-    const advance=signedSpeed*Math.cos(facing)*dt;
+    const edgeCorrection=inFarm ? 0 : Math.max(0,lateral-rightEdge)*3.9*Math.min(1,Math.abs(signedSpeed)/3);
+    const yardGrip=freeSteering && !jump.airborne;
+    const advance=signedSpeed*Math.cos(yardGrip ? yaw : facing)*dt;
+    if(yardGrip){
+      // Travel along the wheels in world space, then convert back to road-relative coordinates.
+      const centerShift=roadCenter(distance+advance)-roadCenter(distance);
+      lateralVelocity=-signedSpeed*Math.sin(yaw)-centerShift/dt-edgeCorrection;
+    }else{
+      const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
+      const grip=jump.airborne ? 2.1 : (sand ? 4.5 : 8.7)+12*(1-clamp(Math.abs(signedSpeed)/5,0,1));
+      lateralVelocity=signedSpeed===0 ? 0 : damp(lateralVelocity,lateralGoal,grip,dt);
+    }
     const movement=moveBike(distance,lateral,advance,lateralVelocity*dt,yaw,blocked);
     const traveled=movement.distance-distance;
     const sideTravel=movement.lateral-lateral;
@@ -604,7 +620,7 @@ function run(sceneryModels) {
     const travel=Math.hypot(traveled,sideTravel);
     const wheelTravel=Math.sign(signedSpeed)*travel;
     const response=jump.airborne ? 2.5 : sand ? 4.8 : 8.1;
-    const nextYaw=steeringAfterTravel(yaw,roadYaw,steer,wheelTravel,Math.abs(signedSpeed),dt,response);
+    const nextYaw=steeringAfterTravel(yaw,roadYaw,steer,wheelTravel,Math.abs(signedSpeed),dt,response,freeSteering);
     if (nextYaw!==yaw && !blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     // moveBike resolves along and across the road. At a driveway those axes
     // can trade places relative to the bike's actual direction of travel.
@@ -617,14 +633,15 @@ function run(sceneryModels) {
     if (scrape) contactTime=.22;
     const frontCar=aheadContact?.body ? aheadContact : null;
     const sideCar=sideContact?.body ? sideContact : null;
+    const followingCar=frontCar && frontCar.direction*Math.cos(facing)>.5;
     trafficNoteTime=Math.max(0,trafficNoteTime-dt);
     if (frontCar || sideCar) {
       trafficNoteTime=.9;
-      trafficNote=frontCar ? (frontCar.direction>0 ? 'Машина впереди' : 'Встречная машина · S назад') : 'Боковое касание';
+      trafficNote=frontCar ? (followingCar ? 'Машина впереди' : 'Встречная машина · S назад') : 'Боковое касание';
       if (!frontCar) speed*=Math.exp(-.8*dt);
     }
     if (hitAhead && !reversing) {
-      speed=frontCar?.direction===1 ? Math.min(speed,frontCar.speed) : 0;
+      speed=followingCar ? Math.min(speed,frontCar.speed) : 0;
       lateralVelocity=0;
       cruise=false;
       obstructed=speed<.025;
@@ -683,6 +700,7 @@ function run(sceneryModels) {
     previousTime = ms;
     timeUniform.value += dt;
     if (state==='ride') {
+      animalTime+=dt;
       const rider={s:distance,lateral,yaw:bike.root.rotation.y,profile:bike.profile,speed:reversing?-reverseSpeed:speed};
       traffic.step(dt,rider,walk.mode==='bike'?null:walk,world.signalClearance);
     }
@@ -700,7 +718,7 @@ function run(sceneryModels) {
     const center = roadCenter(distance);
     const x = center+lateral;
     travel.value = distance;
-    world.update(distance,rideSeed,walk.mode==='bike'?x:walk.x,walk.mode==='bike'?distance:walk.s);
+    world.update(distance,rideSeed,walk.mode==='bike'?x:walk.x,walk.mode==='bike'?distance:walk.s,animalTime);
     updateShoreHUD(x);
     const ground=world.rideHeightAt(x,distance);
     const y=setBikeHeight(x,ground,dt);
@@ -756,14 +774,16 @@ function run(sceneryModels) {
       bike.lean.localToWorld(camera.position);
       const pitch=bike.root.rotation.x*.48-.235;
       camAim.set(camera.position.x-Math.sin(camYaw),camera.position.y+Math.tan(pitch),camera.position.z-Math.cos(camYaw));
-    } else if (rideCamera === 'offset') {
+    } else if (rideCamera === 'offset' && !freeSteering && Math.cos(camYaw)>0) {
       camera.position.set(center+camLateral+.72,camHeight,camBehind);
       camAim.set(roadCenter(distance+8)+camLateral*.72-1.92,1.93+speed*.011+chaseHeight,-9.8);
     } else {
       const backX = Math.sin(camYaw);
       const backZ = Math.cos(camYaw);
-      camera.position.set(x + backX*camBehind, camHeight, backZ*camBehind);
-      camAim.set(x - backX*9.8, .62+speed*.011+chaseHeight, -backZ*9.8);
+      const offset=rideCamera==='offset';
+      const shoulder=offset?.72:0, aimSide=offset?-1.92:0;
+      camera.position.set(x+backX*camBehind+backZ*shoulder,camHeight,backZ*camBehind-backX*shoulder);
+      camAim.set(x-backX*9.8+backZ*aimSide,(offset?1.93:.62)+speed*.011+chaseHeight,-backZ*9.8-backX*aimSide);
     }
     if(state!=='intro' && walk.mode==='bike' && !camera.userData.cockpit && Math.abs(lateral)>ROAD)
       camera.position.y=Math.max(camera.position.y,surfaceHeightAt(camera.position.x,distance-camera.position.z)+.85);

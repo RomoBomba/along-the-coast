@@ -1,0 +1,20 @@
+Ферма. Модели Tevy, CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+Облегчённые модели и встроенные текстуры. У коров и овец сохранены скелеты и три оригинальные анимации: стойка, пастьба и шаг.
+
+https://tevy.dev/models/corn-row
+https://tevy.dev/models/dairy-cow
+https://tevy.dev/models/farm-tractor
+https://tevy.dev/models/frontier-stone-well
+https://tevy.dev/models/hay-barn
+https://tevy.dev/models/potato-plant
+https://tevy.dev/models/roundpole-fence
+https://tevy.dev/models/scarecrow
+https://tevy.dev/models/sheep
+https://tevy.dev/models/square-straw-bale
+https://tevy.dev/models/steel-field-gate
+https://tevy.dev/models/sunflower-patch
+https://tevy.dev/models/tilled-vegetable-bed
+https://tevy.dev/models/watering-can
+https://tevy.dev/models/wheelbarrow
+https://tevy.dev/models/wooden-apple-bucket

@@ -54,6 +54,23 @@ import marketEspresso from './assets/market/espresso-machine.glb';
 import marketSideboard from './assets/market/restaurant-server-station.glb';
 import marketChair from './assets/market/bentwood-cafe-chair.glb';
 
+import farmCorn from './assets/farm/corn-row.glb';
+import farmPotatoes from './assets/farm/potato-plant.glb';
+import farmSunflowers from './assets/farm/sunflower-patch.glb';
+import farmCow from './assets/farm/dairy-cow.glb';
+import farmSheep from './assets/farm/sheep.glb';
+import farmTractor from './assets/farm/farm-tractor.glb';
+import farmBarn from './assets/farm/hay-barn.glb';
+import farmWell from './assets/farm/frontier-stone-well.glb';
+import farmScarecrow from './assets/farm/scarecrow.glb';
+import farmBale from './assets/farm/square-straw-bale.glb';
+import farmBeds from './assets/farm/tilled-vegetable-bed.glb';
+import farmWheelbarrow from './assets/farm/wheelbarrow.glb';
+import farmBucket from './assets/farm/wooden-apple-bucket.glb';
+import farmCan from './assets/farm/watering-can.glb';
+import farmFence from './assets/farm/roundpole-fence.glb';
+import farmGate from './assets/farm/steel-field-gate.glb';
+
 const streetAndBeach={
   herbBox:herbBoxURL, onionBox:onionBoxURL, foodCart:foodCartURL, signal:signalURL,
   picnicTable:picnicTableURL, watercraft:watercraftURL, lounger:loungerURL,
@@ -110,6 +127,8 @@ export async function loadSceneryModels() {
   const objects={
     marketHall, marketCart, marketNested, marketTill, marketFridge, marketShelf, marketDairy, marketBaskets, marketBench, marketTable,
     marketCoffeeCounter, marketEspresso, marketSideboard, marketChair, marketGalleryBench,
+    farmCorn, farmPotatoes, farmSunflowers, farmTractor, farmBarn, farmWell,
+    farmScarecrow, farmBale, farmBeds, farmWheelbarrow, farmBucket, farmCan, farmFence, farmGate,
     ...streetAndBeach,
     lagoonRowboat:rowboatURL, lifeguard:lifeguardURL, boards:boardsURL, pump:pumpURL, gasKiosk:kioskURL,
     acacia:acaciaURL, cypress:cypressURL, floweringShrub:shrubURL,
@@ -118,13 +137,13 @@ export async function loadSceneryModels() {
     parkingSign:parkingSignURL, noEntry:noEntryURL, speedSign:speedSignURL,
     advertTower:advertTowerURL, buildingSite:buildingSiteURL,
   };
-  const [props,parkedSedan,parkedWagon,promenade,yacht]=await Promise.all([
+  const [props,parkedSedan,parkedWagon,promenade,yacht,cow,sheep]=await Promise.all([
     Promise.all(Object.entries(objects).map(async ([key,url])=>[key,await parts(url,false)])),
-    parts(sedanURL),parts(wagonURL),loader.loadAsync(promenadeURL),loader.loadAsync(yachtURL),
+    parts(sedanURL),parts(wagonURL),loader.loadAsync(promenadeURL),loader.loadAsync(yachtURL),loader.loadAsync(farmCow),loader.loadAsync(farmSheep),
   ]);
   // Both rigs use the same hull and deck. The water shader does not sample shadow maps.
   for (const key of ['yachtBody','yachtSet','yachtFurled']) {
     props.push([key,meshParts(yacht.scene.getObjectByName(key),false,false)]);
   }
-  return {...Object.fromEntries(props),parkedSedan,parkedWagon,promenadeModels:promenade.scene};
+  return {...Object.fromEntries(props),livestock:{farmCow:cow,farmSheep:sheep},parkedSedan,parkedWagon,promenadeModels:promenade.scene};
 }

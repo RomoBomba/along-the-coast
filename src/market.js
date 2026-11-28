@@ -47,8 +47,8 @@ export function addMarket(index,add,reservations,obstacles,seed) {
     const u=bays[2*i+(rnd()<.5?0:1)];
     parkCar(add,obstacles,start,model,x-13.8,s+u,(i===0?1:-1)*yaw,carPaint[Math.floor(rnd()*carPaint.length)]);
   }
-  fixture('marketCart',-7.1,-11.6,.52,1.05,.60,0,0,floor);
-  fixture('marketCart',12.4,-16.9,.52,1.05,-.48,0,0,floor);
+  fixture('marketCart',-7.1,-11.6-rnd()*.55,.52,1.05,.40+.45*rnd(),0,0,floor);
+  fixture('marketCart',12.4+rnd()*.75,-16.9,.52,1.05,-.65+.36*rnd(),0,0,floor);
 
   fixture('marketNested',-2.48,-4.88,.52,2.12,yaw);
   fixture('marketBaskets',1.47,-4.90,.46,.39);
@@ -59,9 +59,11 @@ export function addMarket(index,add,reservations,obstacles,seed) {
     put('marketShelf',u,2.16,tileY,.51,.66,.60,'#ffffff',Math.PI);
     solid(u,2.16,2.54*.51,1.03*.60,Math.PI);
   }
-  fixture('marketFridge',-7.8,1.98,3.76,1.02,Math.PI);
-  fixture('marketDairy',-3.35,1.98,3.76,1.02,Math.PI);
-  for(const u of [-7.45,-3.32])fixture('marketShelf',u,-1.64,2.54,1.03);
+  const chilled=rnd()<.5?['marketFridge','marketDairy']:['marketDairy','marketFridge'];
+  fixture(chilled[0],-7.8,1.98,3.76,1.02,Math.PI);
+  fixture(chilled[1],-3.35,1.98,3.76,1.02,Math.PI);
+  const aisleAngle=rnd()<.5?0:Math.PI/2;
+  for(const u of [-7.45,-3.32])fixture('marketShelf',u,-1.64+(rnd()-.5)*.32,2.54,1.03,aisleAngle);
   // Both ends meet brick between the shopfront windows and the rear glazing.
   const partitionU=7.30;
   for(const [v,length] of [[-4.02,3.44],[1.31,2.52]]){

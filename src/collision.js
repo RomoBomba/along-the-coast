@@ -140,10 +140,14 @@ export function landingHeight(x,s,yaw,profile,obstacles,fromY,floor) {
 
 // At walking pace the same handlebar angle traces an arc in either gear.
 // As speed builds, ease back into the road-following steering used at cruise.
-export function steeringAfterTravel(yaw,roadYaw,steer,signedTravel,speed,dt,response) {
+export function steeringAfterTravel(yaw,roadYaw,steer,signedTravel,speed,dt,response,freeSteering=false) {
   if (signedTravel===0) return yaw;
-  const relative=yaw+roadYaw;
   const arc=-steer*signedTravel*.40;
+  // In a yard the bars control curvature in either gear, independently of the highway.
+  if (freeSteering) return yaw+Math.max(-1.75*dt,Math.min(1.75*dt,arc));
+  // After a U-turn, assist the rider along the road in the direction they chose.
+  const heading=yaw+roadYaw;
+  const relative=heading-Math.round(heading/Math.PI)*Math.PI;
   const slowChange=arc<0 ? Math.max(arc,Math.min(0,-1.26-relative))
     : Math.min(arc,Math.max(0,1.26-relative));
   const t=Math.max(0,Math.min(1,(speed-3)/4));

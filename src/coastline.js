@@ -40,16 +40,59 @@ export const CINEMA_START = 5 * CHUNK;
 export const MARKET_START = 3 * CHUNK;
 export const STATION_START = 17 * CHUNK;
 export const lagoonStation = s => wrap(s, LAGOON_PERIOD) - LAGOON_CENTER;
-export const cinemaStation = s => wrap(s, CINEMA_PERIOD) - CINEMA_START;
 
-export const marketDistance = s => wrap(s,CINEMA_PERIOD)-MARKET_START;
+
+// Each 3 km sector has four buildable stretches, clear of bridges and coastal landmarks.
+const bands=[[4,5,6],[12,13,14,15,16,17],[19,20,21,22,23,24],[27,28,29,30]];
+let routeSeed;
+const sectorCache=new Map();
+
+// The title scene can use the original coastal itinerary before a ride seed is chosen.
+export function selectRoute(seed){
+  if(seed===routeSeed)return;
+  routeSeed=seed;
+  sectorCache.clear();
+}
+
+function sectorPlan(lap){
+  let plan=sectorCache.get(lap);
+  if(plan)return plan;
+  if(routeSeed===undefined){
+    plan={market:MARKET_START,cinema:CINEMA_START,station:STATION_START,farm:[19,28,20][wrap(lap,3)]*CHUNK};
+  }else{
+    const rnd=randomFor(Math.imul(lap,0x9e3779b1)^Math.imul(routeSeed,0x85ebca6b));
+    const kinds=['market','station','farm','cinema'];
+    // Opposite bands keep the farm and the shop far apart, including across sector boundaries.
+    const rotation=Math.floor(rnd()*4),direction=rnd()<.5?1:-1;
+    plan={};
+    for(const [i,band] of bands.entries()){
+      const candidates=band.filter(slot=>{
+        const index=lap*36+slot;
+        return !coastalLandmarkAt(index) && Math.abs(lagoonStation((index+.5)*CHUNK))>=1.5*CHUNK;
+      });
+      const slot=candidates[Math.floor(rnd()*candidates.length)];
+      plan[kinds[wrap(rotation+i*direction,4)]]=slot*CHUNK;
+    }
+  }
+  if(sectorCache.size>=4)sectorCache.delete(sectorCache.keys().next().value);
+  sectorCache.set(lap,plan);
+  return plan;
+}
+
+function stopDistance(s,kind){
+  const lap=Math.floor(s/CINEMA_PERIOD);
+  return s-lap*CINEMA_PERIOD-sectorPlan(lap)[kind];
+}
+export const marketDistance=s=>stopDistance(s,'market');
+export const cinemaStation=s=>stopDistance(s,'cinema');
+export const stationDistance=s=>stopDistance(s,'station');
+export const farmDistance=s=>stopDistance(s,'farm');
+
 export function marketLot(x,t) {
   const parking=Math.min(x-12,40-x,t-18,69-t);
   const driveway=Math.min(x-3.65,17-x,5.4-Math.abs(t-18-.65*x));
   return Math.max(parking,driveway);
 }
-
-export const stationDistance = s => wrap(s, CINEMA_PERIOD) - STATION_START;
 
 // This stretch of dunes is clear of the extended marina on all its appearances.
 function hasRescueBeach(index) {
@@ -80,10 +123,14 @@ export const stationLot = (x,t) => roadsideLot(x,t,27);
 // The port belongs to the town, the cape to the wild coast. Their lengths
 // and the position of the lighthouse vary between twelve-chunk stretches.
 export function landmarkAt(index) {
+  if (cinemaStation(index*CHUNK)===0) return {kind:'cinema',part:0};
+  if (stationDistance(index*CHUNK)===0) return {kind:'station',part:0};
+  return coastalLandmarkAt(index);
+}
+
+function coastalLandmarkAt(index) {
   const lap=Math.floor(index/12), phase=districtIndex(index);
   if (lap%2===0 && (phase===9 || phase===10)) return {kind:'lagoon',part:phase-9};
-  if (lap%3===0 && phase===5) return {kind:'cinema',part:0};
-  if (stationDistance(index*CHUNK)===0) return {kind:'station',part:0};
   if (hasRescueBeach(index)) return {kind:'rescue',part:0};
   const pattern=cycleOfFive(lap);
   const marina=pattern%2===0?2:1;
@@ -99,6 +146,8 @@ export function districtAt(distance,lateral=0) {
   const index=Math.floor(distance/CHUNK), area=landmarkAt(index);
   const market=marketDistance(distance);
   if(lateral>=8 && market>10 && market<74)return 'Магазин «Бриз»';
+  const farm=farmDistance(distance);
+  if(lateral>0 && farm>6 && farm<77)return 'Прибрежная ферма';
   if(area) return districtNames[area.kind];
   const phase = districtIndex(index);
   if (phase <= 2 || phase >= 11) return 'Городской пляж';
@@ -161,6 +210,11 @@ export function groundHeight(lateral, s) {
     terrain = shallows+(terrain-shallows)*smooth((bank-2)/bankWidth);
   }
   if (lateral>2) {
+    const farm=farmDistance(s);
+    if(farm>0 && farm<CHUNK){
+      const flat=smooth((lateral-4)/4)*smooth((54-lateral)/8)*smooth((farm-1)/8)*smooth((83-farm)/9);
+      terrain+=(.055-terrain)*flat;
+    }
     const market=marketDistance(s);
     if(market>0 && market<CHUNK){
       const level=smooth((lateral-3.82)/3)*smooth((48-lateral)/5)*smooth((market-1)/9)*smooth((82-market)/8);
