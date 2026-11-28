@@ -9,7 +9,7 @@ test('stop, walk to the bench, stand and return to the parked bike',()=>{
   assert.equal(walk.dismount(park,site,6),false);
   assert.equal(walk.dismount(park,null,0),false);
   assert.ok(walk.dismount(park,site,0));
-  for(let i=0;i<220;i++)walk.move(1,0,1/60);
+  for(let i=0;i<420 && walk.action()!=='sit';i++)walk.move(1,0,1/60);
   assert.equal(walk.interact(),'sit');
   const seatedX=walk.x;walk.move(1,1,1);assert.equal(walk.x,seatedX);
   assert.equal(walk.interact(),'stand');
@@ -25,4 +25,25 @@ test('safe side to dismount and foot collision at a thin post or rotated bench',
   assert.equal(walkerHits(3.7,0,props),false);
   const p={x:0,s:0,dx:-15,ds:0,nx:0,ns:1};
   assert.ok(beachBench(p,[[-13,1.85]]).s<0);
+});
+
+
+test('turning in place alternates planted feet without translating the player',()=>{
+  const walk=makeShoreWalk(()=>false);
+  walk.dismount(park,site,0);
+  const {x,s,yaw}=walk;
+  const lifted=new Set();
+  for(let i=0;i<120;i++){
+    const before=walk.gait.feet.map(f=>[f.x,f.s,f.yaw]);
+    walk.move(0,1,1/60);
+    assert.ok(walk.gait.feet.some((f,j)=>f.lift===0 && f.x===before[j][0] && f.s===before[j][1] && f.yaw===before[j][2]));
+    walk.gait.feet.forEach((f,j)=>{if(f.lift>.04)lifted.add(j);});
+  }
+  assert.deepEqual([walk.x,walk.s],[x,s]);
+  assert.equal(lifted.size,2);assert.ok(walk.yaw<yaw-3);
+  for(let i=0;i<100;i++)walk.move(0,0,1/60);
+  const stopped=walk.gait.feet.map(f=>({...f}));
+  for(let i=0;i<50;i++)walk.move(0,0,1/60);
+  assert.deepEqual(walk.gait.feet,stopped);
+  assert.ok(stopped.every(f=>f.lift===0 && f.pitch===0));
 });

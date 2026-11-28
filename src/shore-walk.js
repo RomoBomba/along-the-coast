@@ -1,3 +1,5 @@
+import { makeFootsteps } from './footsteps.js';
+
 // Coordinates use the same absolute distance along the coast as parked props.
 const range = (a,b) => Math.hypot(a.x-b.x,a.s-b.s);
 const nearSeat = 1.65;
@@ -13,7 +15,7 @@ export function beachBench(path,palms) {
 }
 
 export function makeShoreWalk(blocked) {
-  const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,stride:0,motion:0};
+  const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,velocity:0,turnRate:0,gait:makeFootsteps()};
   function free(x,s) {
     const p=walk.park;
     if (Math.hypot(x-p.x,s-p.s)>38 || blocked(x,s)) return false;
@@ -27,23 +29,27 @@ export function makeShoreWalk(blocked) {
       const c=Math.cos(park.yaw),n=Math.sin(park.yaw);
       const x=park.x+side*1.05*c-along*n,s=park.s+side*1.05*n+along*c;
       if(!free(x,s)) continue;
-      Object.assign(walk,{x,s,yaw:Math.atan2(x-site.bench.x,site.bench.s-s),mode:'foot',stride:0,motion:0});
+      Object.assign(walk,{x,s,yaw:Math.atan2(x-site.bench.x,site.bench.s-s),mode:'foot',velocity:0,turnRate:0});
+      walk.gait.reset(walk);
       return true;
     }
     walk.park=walk.site=null;
     return false;
   }
   function move(forward,turn,dt) {
-    if(walk.mode!=='foot')return;
-    walk.yaw-=turn*2.15*dt;
-    const step=forward*dt*(forward>0?2.12:1.45);
+    if(walk.mode!=='foot' || dt<=0)return;
+    const wantedSpeed=forward*(forward>0?1.78:1.12);
+    walk.velocity+=(wantedSpeed-walk.velocity)*(1-Math.exp(-(forward?8:15)*dt));
+    walk.turnRate+=(-turn*2.12-walk.turnRate)*(1-Math.exp(-10*dt));
+    if(!forward && Math.abs(walk.velocity)<.025)walk.velocity=0;
+    if(!turn && Math.abs(walk.turnRate)<.02)walk.turnRate=0;
+    walk.yaw+=walk.turnRate*dt;
+    const step=walk.velocity*dt;
     const x=walk.x,s=walk.s,nx=x-step*Math.sin(walk.yaw),ns=s+step*Math.cos(walk.yaw);
     if(free(nx,ns)){walk.x=nx;walk.s=ns;}
     else if(free(nx,s))walk.x=nx;
     else if(free(x,ns))walk.s=ns;
-    const travel=Math.hypot(walk.x-x,walk.s-s);
-    walk.stride+=Math.sign(forward)*travel*4.7;
-    walk.motion+=(Math.min(1,travel/Math.max(.001,dt)/1.3)-walk.motion)*(1-Math.exp(-13*dt));
+    walk.gait.update(walk,(walk.x-x)/dt,(walk.s-s)/dt,dt);
   }
   function action() {
     if(walk.mode==='bench') return 'stand';
@@ -55,12 +61,13 @@ export function makeShoreWalk(blocked) {
     const next=action();
     if(next==='sit'){
       walk.beforeSeat={x:walk.x,s:walk.s,yaw:walk.yaw};
-      Object.assign(walk,walk.site.bench,{yaw:Math.PI/2,mode:'bench',motion:0});
+      Object.assign(walk,walk.site.bench,{yaw:Math.PI/2,mode:'bench',velocity:0,turnRate:0});
     } else if(next==='stand'){
       Object.assign(walk,walk.beforeSeat,{mode:'foot'});
+      walk.gait.reset(walk);
     } else if(next==='mount')reset();
     return next;
   }
-  function reset(){walk.mode='bike';walk.park=walk.site=null;walk.motion=0;}
+  function reset(){walk.mode='bike';walk.park=walk.site=null;walk.velocity=walk.turnRate=0;}
   return Object.assign(walk,{dismount,move,action,interact,reset});
 }

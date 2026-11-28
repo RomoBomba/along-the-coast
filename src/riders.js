@@ -109,31 +109,110 @@ function seatRider(model,bike) {
   };
 }
 
-// Solve four poses once per character. Walking only interpolates the moving joints.
-function walkingPoses({model,rest}) {
-  const joints=[];
-  for(const side of ['R','L'])for(const name of ['Thigh','Calf','Foot','UpperArm','Forearm','Hand'])
-    joints.push(model.getObjectByName('Bip01_'+side+'_'+name));
-  const poses=[];
+// Calibrate in the character's forward-facing frame. Both Rocketbox skeletons
+// share bone names, but the measured lengths and bind rotations belong to each rig.
+function walkingRig({model,rest}) {
+  model.position.set(0,0,0);
   model.rotation.set(0,Math.PI,0);
-  for(const phase of [0,-1,1,'seated']){
-    const sitting=phase==='seated';
-    for(const [bone,q] of rest)bone.quaternion.copy(q);
-    model.position.set(0,sitting?-.33:0,0);
-    model.updateMatrixWorld(true);
-    for(const [i,sign] of [[0,1],[6,-1]]){
-      const [hip,knee,heel,arm,elbow,hand]=joints.slice(i,i+6);
-      const footOrientation=rotation(heel), swing=sitting?0:sign*phase;
-      const ankle=new T.Vector3(sign*(sitting?.145:.115),sitting?.12:.106+Math.max(0,swing)*.075,
-        sitting?-.39:-swing*.265);
-      bendLimb(hip,knee,heel,ankle,new T.Vector3(sign*.08,0,-1));
-      setWorldRotation(heel,footOrientation);
-      const wrist=new T.Vector3(sign*(sitting?.19:.26),sitting?.62:.89,sitting?-.30:swing*.17-.04);
-      bendLimb(arm,elbow,hand,wrist,new T.Vector3(sign*.50,0,1));
-    }
-    poses.push(joints.map(j=>j.quaternion.clone()));
+  model.updateMatrixWorld(true);
+  const bone=name=>model.getObjectByName('Bip01_'+name);
+  const legs=[],arms=[];
+  const spine=bone('Spine1'),neck=bone('Neck');
+  function jointFrame(joint){
+    const inv=rotation(joint).invert();
+    return {joint,base:joint.quaternion.clone(),x:axisX.clone().applyQuaternion(inv),y:axisY.clone().applyQuaternion(inv)};
   }
-  return {joints,poses};
+  const chest=jointFrame(spine),head=jointFrame(neck);
+  for(const [side,sign] of [['R',1],['L',-1]]){
+    const limb=name=>bone(side+'_'+name);
+    const thigh=limb('Thigh'),calf=limb('Calf'),foot=limb('Foot');
+    const hip=point(thigh),knee=point(calf),ankle=point(foot);
+    const upperDir=knee.clone().sub(hip),lowerDir=ankle.clone().sub(knee);
+    legs.push({thigh,calf,foot,hip,ankle,upper:upperDir.length(),lower:lowerDir.length(),
+      upperDir:upperDir.normalize(),lowerDir:lowerDir.normalize(),hipParent:rotation(thigh.parent).invert(),
+      thighQ:rotation(thigh),calfQ:rotation(calf),footQ:rotation(foot),sign,target:new T.Vector3()});
+    const arm=limb('UpperArm'),elbow=limb('Forearm'),hand=limb('Hand');
+    bendLimb(arm,elbow,hand,new T.Vector3(sign*.26,.89,-.04),new T.Vector3(sign*.50,0,1));
+    arms.push({arm:jointFrame(arm),elbow:jointFrame(elbow)});
+  }
+  const joints=rest.map(([joint])=>joint);
+  const stand=joints.map(j=>j.quaternion.clone());
+  model.position.y=-.33;
+  model.updateMatrixWorld(true);
+  for(const {thigh,calf,foot,footQ,sign} of legs){
+    bendLimb(thigh,calf,foot,new T.Vector3(sign*.145,.12,-.39),new T.Vector3(sign*.08,0,-1));
+    setWorldRotation(foot,footQ);
+    const {arm,elbow}=arms[sign===1?0:1],hand=bone((sign===1?'R':'L')+'_Hand');
+    bendLimb(arm.joint,elbow.joint,hand,new T.Vector3(sign*.19,.62,-.30),new T.Vector3(sign*.50,0,1));
+  }
+  const seated=joints.map(j=>j.quaternion.clone());
+  // Only the two moving legs need IK each frame. Work in metres, without
+  // updating whole bone subtrees during the solve or allocating per frame.
+  const forward=new T.Vector3(),pole=new T.Vector3(),kneeDir=new T.Vector3(),shinDir=new T.Vector3();
+  const upperTurn=new T.Quaternion(),lowerTurn=new T.Quaternion(),qHip=new T.Quaternion(),qKnee=new T.Quaternion(),q=new T.Quaternion();
+  function solve(leg,heading,pitch) {
+    forward.copy(leg.target).sub(leg.hip);
+    const d=T.MathUtils.clamp(forward.length(),.02,leg.upper+leg.lower-.0001);
+    forward.normalize();
+    pole.set(leg.sign*.08,.03,-1).addScaledVector(forward,-pole.dot(forward)).normalize();
+    const along=(leg.upper**2-leg.lower**2+d*d)/(2*d);
+    kneeDir.copy(forward).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,leg.upper**2-along**2)));
+    shinDir.copy(forward).multiplyScalar(d).sub(kneeDir).normalize();
+    upperTurn.setFromUnitVectors(leg.upperDir,kneeDir.normalize());
+    lowerTurn.setFromUnitVectors(pole.copy(leg.lowerDir).applyQuaternion(upperTurn),shinDir).multiply(upperTurn);
+    qHip.copy(upperTurn).multiply(leg.thighQ);
+    qKnee.copy(lowerTurn).multiply(leg.calfQ);
+    leg.thigh.quaternion.copy(leg.hipParent).multiply(qHip);
+    leg.calf.quaternion.copy(qHip.invert()).multiply(qKnee);
+    leg.foot.quaternion.copy(qKnee.invert())
+      .multiply(q.setFromAxisAngle(axisY,heading)).multiply(q.setFromAxisAngle(axisX,pitch)).multiply(leg.footQ);
+  }
+  function rotate(frame,pitch,yaw=0){
+    frame.joint.quaternion.copy(frame.base).multiply(q.setFromAxisAngle(frame.y,yaw)).multiply(q.setFromAxisAngle(frame.x,pitch));
+  }
+  let lastPose=null;
+  return {
+    reset(){lastPose=null;},
+    apply(walk,floor,ground){
+      const sitting=walk.mode==='bench';
+      if(lastPose!==walk.mode){
+        const pose=sitting?seated:stand;
+        joints.forEach((j,i)=>j.quaternion.copy(pose[i]));
+        lastPose=walk.mode;
+      }
+      if(sitting){model.position.set(0,-.33,0);return;}
+      const c=Math.cos(walk.yaw),n=Math.sin(walk.yaw);
+      const weight=walk.gait.weight, sideShift=weight*.030;
+      // A little knee flex at cruising pace leaves reach for the planted boot
+      // through toe-off, so the pelvis can travel level through the step.
+      const forwardSpeed=Math.max(0,walk.velocity);
+      let hipsY=-.015-.023*Math.min(1,Math.abs(walk.velocity))-.011*forwardSpeed;
+      for(let i=0;i<2;i++){
+        const leg=legs[i],foot=walk.gait.feet[i];
+        const dx=foot.x-walk.x,ds=foot.s-walk.s;
+        if(foot.x!==leg.groundX || foot.s!==leg.groundS){
+          leg.groundY=ground(foot.x,foot.s);
+          leg.groundX=foot.x;leg.groundS=foot.s;
+        }
+        const footHeight=leg.groundY-floor+leg.ankle.y+foot.lift+.12*Math.max(0,-Math.sin(foot.pitch));
+        leg.target.set(dx*c+ds*n-sideShift,footHeight,dx*n-ds*c);
+        const span=(leg.target.x-leg.hip.x)**2+(leg.target.z-leg.hip.z)**2;
+        const maxDrop=Math.sqrt(Math.max(0,(leg.upper+leg.lower-.003)**2-span));
+        hipsY=Math.min(hipsY,footHeight+maxDrop-leg.hip.y);
+      }
+      model.position.set(sideShift,Math.max(-.20,hipsY),0);
+      const swing=T.MathUtils.clamp((legs[0].target.z-legs[1].target.z)*.56,-.46,.46);
+      for(let i=0;i<2;i++){
+        const leg=legs[i],foot=walk.gait.feet[i];
+        leg.target.y-=model.position.y;
+        solve(leg,foot.yaw-walk.yaw,foot.pitch);
+        rotate(arms[i].arm,swing*leg.sign);
+        rotate(arms[i].elbow,.07*Math.max(0,swing*leg.sign));
+      }
+      rotate(chest,-.036*Math.abs(walk.velocity),-.21*swing+.047*walk.turnRate);
+      rotate(head,.012*Math.abs(walk.velocity),.08*walk.turnRate+.09*swing);
+    },
+  };
 }
 
 export function makeRiderSeat(bike) {
@@ -169,19 +248,11 @@ export function makeRiderSeat(bike) {
     onFoot(group) {
       active.model.removeFromParent();
       for(const [bone,q] of active.rest)bone.quaternion.copy(q);
-      active.walking??=walkingPoses(active);
+      active.walking??=walkingRig(active);
+      active.walking.reset();
       group.add(active.model);
-      this.step(0,0,false);
     },
-    step(phase,amount,sitting) {
-      const {joints,poses}=active.walking;
-      const swing=Math.sin(phase)*amount;
-      active.model.position.set(0,sitting?-.33:-.022*Math.abs(swing),0);
-      for(let i=0;i<joints.length;i++){
-        if(sitting)joints[i].quaternion.copy(poses[3][i]);
-        else joints[i].quaternion.slerpQuaternions(poses[0][i],poses[swing<0?1:2][i],Math.abs(swing));
-      }
-    },
+    step(walk,floor,ground){active.walking.apply(walk,floor,ground);},
     remount(yaw,look){if(active)this.mount(active,yaw,look);},
     pose(yaw,look) {active?.pose(yaw,look);},
   };

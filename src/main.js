@@ -7,6 +7,7 @@ import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, shoreOffset, districtAt, bridgeLift, cinemaStation, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
+import { makeBenchView } from './bench-view.js';
 import { makeShoreWalk } from './shore-walk.js';
 import { makeSurf } from './surf.js';
 import { initRadio } from './radio.js';
@@ -157,6 +158,7 @@ function run(sceneryModels) {
   const statusLabel = byId('ride-status');
 
   let state = 'intro';
+  const benchView=makeBenchView(renderer.domElement,()=>state==='ride' && walk.mode==='bench' && music.hidden);
   let rideCamera = 'rear';
   try {
     if (localStorage.getItem('coast.ride-camera') === 'offset') rideCamera = 'offset';
@@ -371,6 +373,9 @@ function run(sceneryModels) {
     engine.setRiding(riding && onBike);
     surf.setActive(riding && !onBike && !document.hidden);
     hud.hidden=!riding || !onBike;
+    const viewing=riding && walk.mode==='bench';
+    renderer.domElement.classList.toggle('bench-view',viewing);
+    if(!viewing)benchView.release();
     shoreHUD.hidden=!riding;
     if(onBike)radio.distance(0);
     if(!onBike)statusLabel.hidden=true;
@@ -388,7 +393,9 @@ function run(sceneryModels) {
       cruise=reversing=obstructed=false;
       seat.onFoot(walker);
     } else {
-      if(walk.interact()==='mount')seat.remount(bike.fork.rotation.y,look);
+      const action=walk.interact();
+      if(action==='mount')seat.remount(bike.fork.rotation.y,look);
+      if(action==='sit')benchView.reset();
     }
     pressed.clear();
     syncShoreMode();
@@ -407,6 +414,7 @@ function run(sceneryModels) {
       }else{
         const action=walk.action();
         label={stand:'Встать',sit:'Сесть на скамью',mount:'На байк'}[action]??'';
+        if(walk.mode==='bench')note='Обзор — потяни мышью или нажми стрелки';
         if(walk.mode==='foot')note=Math.hypot(walk.x-walk.park.x,walk.s-distance)>36
           ? 'Байк у спуска · R — вернуться' : 'W / S — шаг · A / D — поворот';
       }
@@ -493,6 +501,7 @@ function run(sceneryModels) {
       event.preventDefault();
       return;
     }
+    if (walk.mode==='bench' && !music.hidden && drivingKeys.has(event.code))return;
     if (drivingKeys.has(event.code)) {
       pressed.add(event.code);
       event.preventDefault();
@@ -620,8 +629,10 @@ function run(sceneryModels) {
     previousTime = ms;
     timeUniform.value += dt;
     if(state==='ride' && walk.mode!=='bike'){
-      walk.move(Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown')),
-        Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft')),dt);
+      const forward=Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown'));
+      const turn=Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
+      if(walk.mode==='bench')benchView.update(dt,-turn,forward);
+      else walk.move(forward,turn,dt);
       radio.distance(Math.hypot(walk.x-walk.park.x,walk.s-distance));
       surf.update(walk.x-roadCenter(walk.s)-shoreOffset(walk.s));
     }else if(state==='ride') {
@@ -661,16 +672,18 @@ function run(sceneryModels) {
       const floor=sitting?walk.site.bench.y:world.rideHeightAt(walk.x,walk.s);
       walker.position.set(walk.x,floor,distance-walk.s);
       walker.rotation.y=walk.yaw;
-      seat.step(walk.stride,walk.motion,sitting);
-      // Look over one shoulder at the sunset from the bench.
-      const yaw=sitting?.96:walk.yaw;
+      seat.step(walk,floor,world.rideHeightAt);
+      // Frame the horizon from behind and the rider when orbiting in front.
+      const yaw=sitting?benchView.yaw:walk.yaw;
       const nx=Math.sin(yaw),nz=Math.cos(yaw);
-      const back=sitting?2.15:3.4;
-      const shoulder=sitting?.65:.32;
+      const rear=sitting?(1+Math.cos(yaw-.96))*.5:0;
+      const back=sitting?2.65*Math.cos(benchView.pitch):3.4;
+      const shoulder=sitting?.16+.41*rear:.32;
+      const ahead=sitting?.72*rear:2;
       const cx=walk.x+nx*back+nz*shoulder;
       const cz=walker.position.z+nz*back-nx*shoulder;
-      camera.position.set(cx,Math.max(floor+(sitting?1.45:1.80),world.rideHeightAt(cx,distance-cz)+.45),cz);
-      camAim.set(walk.x-nx*2+nz*shoulder,floor+(sitting?1.22:1.05),walker.position.z-nz*2-nx*shoulder);
+      camera.position.set(cx,Math.max(floor+(sitting?1.10+2.65*Math.sin(benchView.pitch):1.80),world.rideHeightAt(cx,distance-cz)+.45),cz);
+      camAim.set(walk.x-nx*ahead+nz*shoulder,floor+1.05,walker.position.z-nz*ahead-nx*shoulder);
     } else if (rideCamera === 'offset') {
       camera.position.set(center+camLateral+.72,camHeight,camBehind);
       camAim.set(roadCenter(distance+8)+camLateral*.72-1.92,1.93+speed*.011+.49*y+.51*bridge,-9.8);
