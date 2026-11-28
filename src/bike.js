@@ -41,7 +41,7 @@ function footprint(model) {
   return {lowParts:slices(low),bodyParts:slices(body),upperParts:slices(upper),mirrorParts:slices(mirrors)};
 }
 
-async function loadBike(spec) {
+async function loadBike(spec,mirrorGlass) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const {scene:model} = await loader.loadAsync(spec.url);
   model.rotation.y=Math.PI;
@@ -50,7 +50,11 @@ async function loadBike(spec) {
   const profile=footprint(model);
   const container=new T.Group();
   container.add(model);
-  model.traverse(o=>{if(o.isMesh)o.castShadow=true;});
+  model.traverse(o=>{
+    if(!o.isMesh)return;
+    o.castShadow=true;
+    if(o.material.name==='Mirror')o.material=mirrorGlass;
+  });
   const steering=model.getObjectByName('Fork');
   const fork=new T.Group();
   steering.getWorldPosition(fork.position);
@@ -76,13 +80,13 @@ async function loadBike(spec) {
   return {spec,container,fork,grips,wheels,front:front.axle,rear:rear.axle,wheelRadius:rear.radius,profile:{...profile,disks}};
 }
 
-export function makeBike() {
+export function makeBike(mirrorGlass) {
   const root=new T.Group(), lean=new T.Group(), cache=new Map();
   root.add(lean);
   return {
     root,lean,fork:new T.Group(),wheels:[],front:1.13,rear:-1.018,wheelRadius:.409,
     prepare(spec) {
-      if(!cache.has(spec.id)) cache.set(spec.id,loadBike(spec).catch(error=>{cache.delete(spec.id);throw error;}));
+      if(!cache.has(spec.id)) cache.set(spec.id,loadBike(spec,mirrorGlass).catch(error=>{cache.delete(spec.id);throw error;}));
       return cache.get(spec.id);
     },
     mount(rig) {

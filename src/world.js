@@ -32,6 +32,12 @@ float noise2(vec2 p) {
 }
 `;
 
+const skyUvGLSL=`
+  vec2 skyUv(vec3 r) {
+    return vec2(atan(r.x,-r.z)/6.28318530718+.5,(asin(clamp(r.y,-1.,1.))+.08)/1.65079632679);
+  }
+`;
+
 export function makeSky() {
   const loader = new T.TextureLoader();
   const maps = [goldSkyURL, arcadeSkyURL].map(src => {
@@ -58,10 +64,10 @@ export function makeSky() {
       uniform sampler2D dome;
       uniform bool arcade;
       uniform vec3 sun;
+      ${skyUvGLSL}
       void main() {
         vec3 r = normalize(ray);
-        vec2 uv = vec2(atan(r.x,-r.z)/6.28318530718+.5, (asin(clamp(r.y,-1.,1.))+.08)/1.65079632679);
-        vec3 skyColor=texture2D(dome,uv).rgb;
+        vec3 skyColor=texture2D(dome,skyUv(r)).rgb;
         if(arcade){
           // Draw the arcade disc at screen resolution, independent of panorama size.
           float d=length(r-sun);
@@ -84,6 +90,37 @@ export function makeSky() {
   sky.renderOrder = -10;
   sky.userData.maps = maps;
   return sky;
+}
+
+// The mirrors share the active sunset panorama, with no second scene render.
+export function makeMirrorGlass(sky) {
+  return new T.ShaderMaterial({
+    uniforms:{dome:sky.material.uniforms.dome},toneMapped:false,side:T.BackSide,
+    vertexShader:`
+      varying vec3 eyeRay,glassNormal;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        glassNormal=normalMatrix*normal;
+        // Both imported lenses sit just inside the rider-facing chrome shell.
+        p.xyz-=normalize(glassNormal)*.0035;
+        eyeRay=p.xyz;
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      #include <common>
+      uniform sampler2D dome;
+      varying vec3 eyeRay,glassNormal;
+      ${skyUvGLSL}
+      void main(){
+        vec3 eye=normalize(eyeRay),n=normalize(glassNormal);
+        vec3 up=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
+        n=normalize(faceforward(n,eye,n)+.15*up);
+        vec3 r=inverseTransformDirection(reflect(eye,n),viewMatrix);
+        vec3 colour=texture2D(dome,skyUv(r)).rgb;
+        float sky=smoothstep(-.15,.04,r.y);
+        gl_FragColor=vec4(colour*mix(.46,.88,sky)*vec3(.91,.97,1.)+.035,1.);
+      }`,
+  });
 }
 
 export function makeWater(travel, clock) {

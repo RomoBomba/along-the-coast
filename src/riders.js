@@ -215,14 +215,47 @@ function walkingRig({model,rest}) {
   };
 }
 
+// Put the forearm and hand triangles first so the cockpit can draw just those
+// from the animated mesh. The shadow pass still gets the complete silhouette.
+function prepareCockpitMesh(mesh) {
+  const geometry=mesh.geometry;
+  let armCount=0;
+  if (mesh.material.name==='Outfit') {
+    const armBones=mesh.skeleton.bones.map(bone=>/^Bip01_[LR]_(Forearm|Hand|Finger)/.test(bone.name));
+    const {skinIndex,skinWeight}=geometry.attributes;
+    const armVertex=new Uint8Array(skinIndex.count);
+    for(let i=0;i<armVertex.length;i++) {
+      let weight=0;
+      for(let j=0;j<4;j++) if(armBones[skinIndex.getComponent(i,j)]) weight+=skinWeight.getComponent(i,j);
+      armVertex[i]=Number(weight>.5);
+    }
+    const indices=geometry.index.array, arms=[], body=[];
+    for(let i=0;i<indices.length;i+=3) {
+      const a=indices[i],b=indices[i+1],c=indices[i+2];
+      (armVertex[a] && armVertex[b] && armVertex[c] ? arms : body).push(a,b,c);
+    }
+    indices.set(arms);
+    indices.set(body,arms.length);
+    armCount=arms.length;
+  }
+  mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+    if(camera.userData.cockpit) geometry.setDrawRange(0,armCount);
+  };
+  mesh.onAfterRender=(_renderer,_scene,camera)=>{
+    if(camera.userData.cockpit) geometry.setDrawRange(0,Infinity);
+  };
+}
+
 export function makeRiderSeat(bike) {
   const cache=new Map();
+  const cockpitEye=new T.Vector3();
   let active=null;
   async function load(rider) {
     const buffer=Uint8Array.from(atob(rider.model.slice(rider.model.indexOf(',')+1)),c=>c.charCodeAt(0));
     const {scene:model}=await new GLTFLoader().parseAsync(buffer.buffer,'');
     model.traverse(o=>{
       if(!o.isMesh)return;
+      prepareCockpitMesh(o);
       o.castShadow=true;
       if(o.isSkinnedMesh)o.frustumCulled=false;
       if(o.material.name==='Hair roots')o.renderOrder=1;
@@ -233,6 +266,7 @@ export function makeRiderSeat(bike) {
     return {model,rest};
   }
   return {
+    cockpitEye,
     prepare(rider) {
       if(!cache.has(rider.id))cache.set(rider.id,load(rider).catch(e=>{cache.delete(rider.id);throw e;}));
       return cache.get(rider.id);
@@ -242,6 +276,14 @@ export function makeRiderSeat(bike) {
       active=next;
       for (const [bone,q] of active.rest) bone.quaternion.copy(q);
       active.pose=seatRider(active.model,bike);
+      // Measure the seated eye line once, while the rig is still in bike space.
+      active.pose(0,0);
+      cockpitEye.copy(point(active.model.getObjectByName('Bip01_LEye')))
+        .lerp(point(active.model.getObjectByName('Bip01_REye')),.5);
+      // Leave room for both grips, including the Chopper's high bars.
+      const wrist=point(active.model.getObjectByName('Bip01_R_Hand'));
+      cockpitEye.y=T.MathUtils.clamp(cockpitEye.y,wrist.y+.21,wrist.y+.36);
+      cockpitEye.z=Math.max(cockpitEye.z,wrist.z+.33);
       active.pose(yaw,look);
       bike.lean.add(active.model);
     },

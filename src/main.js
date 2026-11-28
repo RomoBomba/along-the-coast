@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
-import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
+import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, shoreOffset, districtAt, bridgeLift, cinemaStation, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
@@ -64,7 +64,7 @@ function run(sceneryModels) {
   const water = makeWater(travel,timeUniform);
   scene.add(sky,water);
   const world = makeWorld(scene,travel,timeUniform,sceneryModels);
-  const bike = makeBike();
+  const bike = makeBike(makeMirrorGlass(sky));
   const seat = makeRiderSeat(bike);
   const walker=new T.Group();
   scene.add(walker);
@@ -159,15 +159,18 @@ function run(sceneryModels) {
 
   let state = 'intro';
   const benchView=makeBenchView(renderer.domElement,()=>state==='ride' && walk.mode==='bench' && music.hidden);
+  const cameraInputs = [...document.querySelectorAll('input[name="ride-camera"]')];
+  const rideViews = cameraInputs.map(input => input.value);
   let rideCamera = 'rear';
   try {
-    if (localStorage.getItem('coast.ride-camera') === 'offset') rideCamera = 'offset';
+    const saved=localStorage.getItem('coast.ride-camera');
+    if (rideViews.includes(saved)) rideCamera=saved;
   } catch {}
-  const cameraInputs = document.querySelectorAll('input[name="ride-camera"]');
   function selectRideCamera(view) {
     rideCamera = view;
     for (const input of cameraInputs) input.checked = input.value === view;
     try { localStorage.setItem('coast.ride-camera', view); } catch {}
+    updateProjection();
   }
   for (const input of cameraInputs) {
     input.checked = input.value === rideCamera;
@@ -202,17 +205,23 @@ function run(sceneryModels) {
   const key = (first,second) => pressed.has(first) || pressed.has(second);
   const camAim = new T.Vector3();
 
-  function resize() {
-    const width = Math.max(1,stage.clientWidth), height = Math.max(1,stage.clientHeight);
+  function updateProjection(width=Math.max(1,stage.clientWidth),height=Math.max(1,stage.clientHeight)) {
     camera.clearViewOffset();
     camera.aspect = width / height;
+    camera.userData.cockpit=state!=='intro' && rideCamera==='first' && walk.mode==='bike';
     if (state === 'intro') {
       // Match the crop of the 16:10 cover, including the clear view of the rider's face.
       const fullWidth = Math.max(width,height*1.6), fullHeight = fullWidth/1.6;
       camera.fov = 40;
       camera.setViewOffset(fullWidth,fullHeight,(fullWidth-width)*.64,(fullHeight-height)*.5,width,height);
+    } else if (camera.userData.cockpit) {
+      camera.fov=camera.aspect<1.3 ? 84 : 74;
     } else camera.fov = camera.aspect < 1.3 ? 57 : 49;
     camera.updateProjectionMatrix();
+  }
+  function resize() {
+    const width=Math.max(1,stage.clientWidth),height=Math.max(1,stage.clientHeight);
+    updateProjection(width,height);
     renderer.setPixelRatio(quality);
     renderer.setSize(width,height,false);
   }
@@ -347,7 +356,6 @@ function run(sceneryModels) {
     previousFrame?.remove();
     previousFrame=null;
     state = value;
-    syncShoreMode();
     document.body.dataset.state = state;
     app.dataset.mode = state;
     const cover = state === 'intro';
@@ -363,7 +371,7 @@ function run(sceneryModels) {
     byId('road-place').hidden = !riding;
     pauseButton.hidden = !riding;
     statusLabel.hidden = !riding || walk.mode!=='bike' || !statusLabel.textContent;
-    resize();
+    syncShoreMode();
     if (riding && !music.contains(document.activeElement)) document.activeElement?.blur();
     if (!riding) pressed.clear();
   }
@@ -380,6 +388,7 @@ function run(sceneryModels) {
     shoreHUD.hidden=!riding;
     if(onBike)radio.distance(0);
     if(!onBike)statusLabel.hidden=true;
+    resize();
   }
   function remount(){
     walk.reset();seat.remount(bike.fork.rotation.y,look);
@@ -498,7 +507,7 @@ function run(sceneryModels) {
 
     if(event.code==='KeyE' && !event.repeat && music.hidden){shoreAction();event.preventDefault();return;}
     if (event.code === 'KeyV' && walk.mode==='bike' && !event.repeat && music.hidden) {
-      selectRideCamera(rideCamera === 'rear' ? 'offset' : 'rear');
+      selectRideCamera(rideViews[(rideViews.indexOf(rideCamera)+1)%rideViews.length]);
       event.preventDefault();
       return;
     }
@@ -685,6 +694,11 @@ function run(sceneryModels) {
       const cz=walker.position.z+nz*back-nx*shoulder;
       camera.position.set(cx,Math.max(floor+(sitting?1.10+2.65*Math.sin(benchView.pitch):1.80),world.rideHeightAt(cx,distance-cz)+.45),cz);
       camAim.set(walk.x-nx*ahead+nz*shoulder,floor+1.05,walker.position.z-nz*ahead-nx*shoulder);
+    } else if (camera.userData.cockpit) {
+      camera.position.copy(seat.cockpitEye);
+      bike.lean.localToWorld(camera.position);
+      const pitch=bike.root.rotation.x*.48-.235;
+      camAim.set(camera.position.x-Math.sin(camYaw),camera.position.y+Math.tan(pitch),camera.position.z-Math.cos(camYaw));
     } else if (rideCamera === 'offset') {
       camera.position.set(center+camLateral+.72,camHeight,camBehind);
       camAim.set(roadCenter(distance+8)+camLateral*.72-1.92,1.93+speed*.011+.49*y+.51*bridge,-9.8);
@@ -695,6 +709,7 @@ function run(sceneryModels) {
       camAim.set(x - backX*9.8, .62+speed*.011+.49*y+.51*bridge, -backZ*9.8);
     }
     camera.lookAt(camAim);
+    if(camera.userData.cockpit) camera.rotateZ(bike.lean.rotation.z*.22);
     sky.position.copy(camera.position);
     sunLight.target.position.set(center,0,-9);
     sunLight.position.copy(sunLight.target.position).add(sunVector);

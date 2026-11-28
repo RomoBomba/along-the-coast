@@ -108,11 +108,11 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
 #drop-notice{pointer-events:none;border:2px dashed #ffce80;display:grid;place-items:center}
 
 .camera-picker{display:flex;align-items:center;justify-content:space-between;gap:5px 10px;flex-wrap:wrap;margin:0 0 clamp(12px,2vh,20px)}
-.camera-options{display:inline-flex;border:1px solid currentColor}
+.camera-options{display:inline-flex;max-width:100%;border:1px solid currentColor}
 .camera-options label{display:inline-flex;position:relative;cursor:pointer}
 .camera-options label+label{border-left:1px solid currentColor}
 .camera-options input{position:absolute;opacity:0;width:1px;height:1px}
-.camera-options span{padding:6px 9px;font-size:12px;line-height:1.15;font-weight:650}
+.camera-options span{padding:6px 8px;font-size:12px;line-height:1.15;font-weight:650;text-align:center}
 .camera-options input:checked+span{background:var(--ink);color:var(--paper)}
 #app[data-mode=pause] .camera-options input:checked+span{background:#f3dfb3;color:#203b37}
 .camera-options input:focus-visible+span{outline:2px solid #e88343;outline-offset:2px}
@@ -265,6 +265,7 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
     <div class="camera-options">
       <label><input type="radio" name="ride-camera" value="rear" checked><span>Сзади</span></label>
       <label><input type="radio" name="ride-camera" value="offset"><span>Чуть сбоку</span></label>
+      <label><input type="radio" name="ride-camera" value="first"><span>От первого лица</span></label>
     </div>
   </div>
   <div class="garage-row" role="group" aria-labelledby="bike-heading">
