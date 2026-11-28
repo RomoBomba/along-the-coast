@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CHUNK, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START,
+import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START,
   groundHeight, roadCenter, shoreOffset, landmarkAt, bridgeLift, districtAt, districtIndex} from '../src/coastline.js';
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
 import {addHotelParking} from '../src/parking.js';
@@ -32,6 +32,29 @@ test('tidal crossings line up with the road in both directions and have solid ra
     assert.equal(bridgeLift(center-84),0);
     assert.equal(bridgeLift(center+84),0);
     assert.ok(bridgeLift(center)>3.5);
+  }
+});
+
+test('the submerged sand on either side of each bridge joins both banks',()=>{
+  for(const center of [LAGOON_CENTER-LAGOON_PERIOD,LAGOON_CENTER,LAGOON_CENTER+LAGOON_PERIOD]){
+    const index=Math.floor(center/CHUNK);
+    const obstacles=[...fixtures(index-1).obstacles,...fixtures(index).obstacles];
+    for(const lateral of [-12,8,20]){
+      let previous;
+      for(let ds=-CHUNK;ds<=CHUNK;ds+=.5){
+        const s=center+ds, x=roadCenter(s)+lateral;
+        const floor=surfaceHeightAt(x,s);
+        assert.ok(!bikeHits(x,s,0,obstacles));
+        assert.ok(floor>=WATER_LEVEL-.23);
+        if(Math.abs(ds)<=15){
+          assert.equal(surfaceAt(lateral,s),'Мелководье');
+          assert.ok(floor<WATER_LEVEL-.14);
+        }
+        if(Math.abs(ds)===CHUNK) assert.ok(floor>WATER_LEVEL);
+        if(previous!==undefined) assert.ok(Math.abs(floor-previous)<.23);
+        previous=floor;
+      }
+    }
   }
 });
 

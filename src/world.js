@@ -1,3 +1,4 @@
+import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { walkerHits, bikeHits, boxObstacle, roadsidePost } from './collision.js';
@@ -14,7 +15,7 @@ import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, shallowWaterLimit, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
-  LAGOON_PERIOD, LAGOON_CENTER, CINEMA_PERIOD, CINEMA_START, STATION_START, lagoonBank, lagoonStation } from './coastline.js';
+  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, CINEMA_PERIOD, CINEMA_START, STATION_START } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
@@ -144,8 +145,10 @@ export function makeWater(travel, clock, sky) {
         float t=mod(s,${LAGOON_PERIOD.toFixed(1)})-${LAGOON_CENTER.toFixed(1)};
         float x=pos.x-center;
         float lagoon=0.;
+        float shelf=0.;
         if(abs(t)<${CHUNK.toFixed(1)}){
           float bank=min(max(abs(t)-22.,x-25.),(length(vec2((x-32.)/35.,t/59.))-1.)*34.);
+          shelf=smoothstep(-9.,0.,waterline)*(1.-smoothstep(${LAGOON_SHELF_END.toFixed(1)},${(LAGOON_SHELF_END+12).toFixed(1)},x))*(1.-smoothstep(0.,4.,bank));
           waterline=min(waterline,bank-3.);
           lagoon=smoothstep(-16.,6.,x);
         }
@@ -167,7 +170,7 @@ export function makeWater(travel, clock, sky) {
         vec3 reflected=reflect(ray,normal);
         vec3 skyColor=sRGBTransferEOTF(texture2D(dome,skyUv(reflected))).rgb;
 
-        float shallow=smoothstep(-13.,1.6,waterline);
+        float shallow=max(smoothstep(-13.,1.6,waterline),.80*shelf);
         vec3 base=mix(deep,shallows,shallow);
         base=mix(base,beachGlow,smoothstep(-1.65,edge,waterline)*.68);
         base*=1.+slope.x*.92;
@@ -199,6 +202,7 @@ export function makeWater(travel, clock, sky) {
           base=mix(base,foam,clamp((rim+surf)*(1.-.91*lagoon)*(1.-smoothstep(80.,260.,d)),0.,.93));
         }
         base=mix(base,mix(farWater,mist,.4),.46*smoothstep(200.,1380.,d));
+        opacity*=1.-.36*shelf*(1.-grazing*grazing)*(1.-smoothstep(50.,125.,d));
         gl_FragColor=vec4(base,opacity);
         #include <colorspace_fragment>
       }
@@ -743,7 +747,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     }
 
     scene.add(group);
-    chunks.set(index,{group,obstacles,rideables,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    chunks.set(index,{group,obstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -756,6 +760,19 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   let activeLamp=-1;
   let lastChunk = Infinity, previousSeed;
   return {
+    drawTraffic:makeTrafficView(scene,meshParts),
+    signalClearance(car) {
+      if (activeLamp<=0) return Infinity;
+      const index=Math.floor(car.s/CHUNK);
+      for (const i of [index,index+car.direction]) {
+        const at=chunks.get(i)?.crossing;
+        if (at==null) continue;
+        const gap=(at-car.s)*car.direction-4.7;
+        // A car committed to the crossing on amber can finish clearing it.
+        if (gap>=0 && (activeLamp===2 || gap>car.speed*car.speed/10)) return gap;
+      }
+      return Infinity;
+    },
     update(distance,rideSeed) {
       const t=clock.value%32, phase=t<21?0:t<24?1:2;
       if(phase!==activeLamp){
@@ -816,11 +833,6 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       return false;
     },
     blocksBike(x,distance,yaw,profile) {
-      const t=lagoonStation(distance);
-      if (Math.abs(t)<CHUNK) {
-        const lateral=x-roadCenter(distance);
-        if (Math.abs(lateral)>ROAD && lagoonBank(lateral,t)<.4) return true;
-      }
       const current = Math.floor(distance/CHUNK);
       const inside = chunks.get(current);
       if (inside && bikeHits(x,distance,yaw,inside.obstacles,profile)) return true;

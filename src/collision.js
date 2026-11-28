@@ -68,7 +68,7 @@ export function parkedCarObstacle(x,distance,width,length,yaw,model) {
 }
 
 const fallbackBars=[[-.37,.37,-.08,.22]];
-function carHitsBike(x,s,bikeCos,bikeSin,car,profile) {
+export function carHitsBike(x,s,bikeCos,bikeSin,car,profile) {
   const dx=x-car.x, ds=s-car.distance;
   if (Math.abs(dx)>4.6 || Math.abs(ds)>4.6) return false;
   const across=dx*car.cos+ds*car.sin, along=ds*car.cos-dx*car.sin;
@@ -158,9 +158,11 @@ export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {
   const sideStep = shift/steps;
   // The water limit follows the beach. Clip only the seaward motion so that
   // either gear can follow the surf; test solid obstacles at the clipped point.
+  let obstacle, frontObstacle, sideObstacle;
   const tryMove = (s,offset) => {
     const nextLateral = Math.max(offset,shallowWaterLimit(s));
-    if (isBlocked(roadCenter(s)+nextLateral,s,yaw)) return false;
+    obstacle = isBlocked(roadCenter(s)+nextLateral,s,yaw);
+    if (obstacle) return false;
     distance = s;
     lateral = nextLateral;
     return true;
@@ -172,16 +174,18 @@ export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {
     const nextLateral = lateral+sideStep;
     if (tryMove(nextDistance,nextLateral)) continue;
 
+    const contact = obstacle;
     const sameWorldX = lateral+roadCenter(distance)-roadCenter(nextDistance);
     if (forwardStep && (tryMove(nextDistance,lateral) || tryMove(nextDistance,sameWorldX))) {
       hitSide = true;
+      sideObstacle = contact;
     } else if (sideStep && tryMove(distance,nextLateral)) {
-      hitFront ||= forwardStep !== 0;
+      if (forwardStep) { hitFront = true; frontObstacle = contact; }
     } else {
-      hitFront ||= forwardStep !== 0;
-      hitSide ||= sideStep !== 0;
+      if (forwardStep) { hitFront = true; frontObstacle = contact; }
+      if (sideStep) { hitSide = true; sideObstacle = contact; }
       break;
     }
   }
-  return {distance,lateral,hitFront,hitSide};
+  return {distance,lateral,hitFront,hitSide,frontObstacle,sideObstacle};
 }

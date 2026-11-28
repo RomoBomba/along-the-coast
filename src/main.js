@@ -1,10 +1,11 @@
+import { makeTraffic } from './traffic.js';
 import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
-import { roadCenter, shoreOffset, districtAt, bridgeLift, cinemaStation, stationDistance } from './coastline.js';
+import { roadCenter, roadHeading, shoreOffset, districtAt, bridgeLift, cinemaStation, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { makeBenchView } from './bench-view.js';
@@ -18,6 +19,8 @@ const setText = (el, value) => { if (el.textContent !== value) el.textContent = 
 const damp = (value,target,strength,dt) => T.MathUtils.damp(value,target,strength,dt);
 const clamp = T.MathUtils.clamp;
 const ROAD_TOP_SPEED = 144 / 3.6;
+const SAND_TOP_SPEED = 108 / 3.6;
+const SAND_ENTRY_DECELERATION = 2.5;
 
 const music = byId('music');
 const musicButton = byId('music-control');
@@ -68,11 +71,12 @@ function run(sceneryModels) {
   const seat = makeRiderSeat(bike);
   const walker=new T.Group();
   scene.add(walker);
-  const walk=makeShoreWalk((x,s)=>world.blocksWalk(x,s));
+  const traffic=makeTraffic();
+  const walk=makeShoreWalk((x,s)=>world.blocksWalk(x,s) || traffic.blocksFoot(x,s));
   const surf=makeSurf();
   const shoreHUD=byId('shore-hud'),shoreButton=byId('shore-action'),shoreNote=byId('shore-note');
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
-  const blocked = (x,s,yaw) => world.blocksBike(x,s,yaw,bike.profile);
+  const blocked = (x,s,yaw,profile=bike.profile) => world.blocksBike(x,s,yaw,profile) || traffic.carAtBike(x,s,yaw,profile);
   let look = 0;
   const contactShadow = makeContactShadow();
   bike.root.rotation.order = 'YXZ';
@@ -186,6 +190,7 @@ function run(sceneryModels) {
   let reverseSpeed = 0;
   let camYaw = 0;
   let contactTime = 0;
+  let trafficNoteTime = 0, trafficNote = '';
   let cruiseTarget = 50 / 3.6;
   let lateral = .80;
   let lateralVelocity = 0;
@@ -299,7 +304,7 @@ function run(sceneryModels) {
       const yaw=bike.fork.rotation.y;
       // A longer replacement bike may need space at a paused parking spot.
       if (mounted && mounted.spec!==spec && state==='pause' &&
-          world.blocksBike(roadCenter(distance)+lateral,distance,bike.root.rotation.y,rig.profile)) returnToRoad();
+          blocked(roadCenter(distance)+lateral,distance,bike.root.rotation.y,rig.profile)) returnToRoad(rig.profile);
       bike.mount(rig);
       bike.fork.rotation.y=yaw;
       seat.mount(ready,yaw,look);
@@ -374,7 +379,6 @@ function run(sceneryModels) {
     if (riding && !music.contains(document.activeElement)) document.activeElement?.blur();
     if (!riding) pressed.clear();
   }
-  const roadHeading = (s) => Math.atan2(roadCenter(s+.5)-roadCenter(s-.5),1);
 
   function syncShoreMode(){
     const riding=state==='ride', onBike=walk.mode==='bike';
@@ -432,9 +436,12 @@ function run(sceneryModels) {
     shoreButton.hidden=!label;shoreNote.hidden=!note;
     setText(byId('shore-label'),label);setText(shoreNote,note);
   }
-  function returnToRoad() {
+  function returnToRoad(profile=bike.profile) {
     if(walk.mode!=='bike')remount();
     lateral=.80;
+    // Each car is just over five metres long. Leave room for either bike rig.
+    while (traffic.carAtBike(roadCenter(distance)+lateral,distance,-roadHeading(distance),profile)) distance-=7;
+    trafficNoteTime=0;
     speed=0;
     lateralVelocity=0;
     reverseSpeed=0;
@@ -452,6 +459,7 @@ function run(sceneryModels) {
 
   function begin() {
     rideSeed=Math.floor(Math.random()*0x100000000);
+    traffic.reset(distance,rideSeed);
     speed = 6.3;
     setState('ride');
   }
@@ -464,6 +472,7 @@ function run(sceneryModels) {
   go.addEventListener('click',() => state === 'intro' ? begin() : togglePause());
   pauseButton.addEventListener('click',togglePause);
   byId('home').addEventListener('click',() => {
+    traffic.cars.length=0;
     distance=startDistance;
     returnToRoad();
     cruise=true;
@@ -532,8 +541,8 @@ function run(sceneryModels) {
     const accelerate = key('KeyW','ArrowUp');
     const brake = key('KeyS','ArrowDown');
     const surface = surfaceAt(lateral,distance);
-    const sand = surface==='Песок';
-    const maxSpeed = surface==='Асфальт' ? ROAD_TOP_SPEED : 16;
+    const sand = surface==='Песок' || surface==='Мелководье';
+    const maxSpeed = sand ? SAND_TOP_SPEED : surface==='Асфальт' ? ROAD_TOP_SPEED : 16;
     const yawInput = Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
     steer = damp(steer,yawInput,sand ? 4.45 : 7.4,dt);
     contactTime=Math.max(0,contactTime-dt);
@@ -544,14 +553,16 @@ function run(sceneryModels) {
       brakeHeldAtRest = speed<.025 ? brakeHeldAtRest+dt : 0;
     } else {
       brakeHeldAtRest=0;
-      if (accelerate && (!obstructed || contactTime===0)) {
-        if (speed<maxSpeed) speed=Math.min(maxSpeed,speed+dt*(sand ? 2.7 : 4.25));
+      if (sand && speed>maxSpeed && (accelerate || cruise)) {
+        speed=Math.max(maxSpeed,speed-SAND_ENTRY_DECELERATION*dt);
+      } else if (accelerate && (!obstructed || contactTime===0)) {
+        if (speed<maxSpeed) speed=Math.min(maxSpeed,speed+dt*(sand ? 3.3 : 4.25));
         else speed=damp(speed,maxSpeed,1.6,dt);
         if (cruise) cruiseTarget=Math.min(ROAD_TOP_SPEED,Math.max(cruiseTarget,speed));
       } else if (cruise) {
         speed=damp(speed,Math.min(cruiseTarget,maxSpeed),sand ? 1.22 : .68,dt);
       } else {
-        speed=Math.max(0,speed-dt*(sand ? 2.2 : .68));
+        speed=Math.max(0,speed-dt*(sand ? 1.45 : .68));
       }
     }
 
@@ -565,7 +576,8 @@ function run(sceneryModels) {
     const lotAccess=clamp(Math.min(film+8,92-film)/14,0,1);
     const station=stationDistance(distance);
     const forecourtAccess=clamp(Math.min(station+8,92-station)/14,0,1);
-    const rightEdge=10.25+Math.max(32*lotAccess,17*forecourtAccess);
+    // Measured from the road centre. The cinema and station keep their wider lots.
+    const rightEdge=22.25+Math.max(20*lotAccess,5*forecourtAccess);
     const facing=-yaw-roadYaw;
     const edgeCorrection=Math.max(0,lateral-rightEdge)*3.9*Math.min(1,Math.abs(signedSpeed)/3);
     const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
@@ -586,11 +598,19 @@ function run(sceneryModels) {
       lateralVelocity*=.36;
       contactTime=.22;
     }
+    const frontCar=movement.frontObstacle?.body ? movement.frontObstacle : null;
+    const sideCar=movement.sideObstacle?.body ? movement.sideObstacle : null;
+    trafficNoteTime=Math.max(0,trafficNoteTime-dt);
+    if (frontCar || sideCar) {
+      trafficNoteTime=.9;
+      trafficNote=frontCar ? (frontCar.direction>0 ? 'Машина впереди' : 'Встречная машина · S назад') : 'Боковое касание';
+      if (!frontCar) speed*=Math.exp(-.8*dt);
+    }
     if (movement.hitFront && !reversing) {
-      speed=0;
+      speed=frontCar?.direction===1 ? Math.min(speed,frontCar.speed) : 0;
       lateralVelocity=0;
       cruise=false;
-      obstructed=true;
+      obstructed=speed<.025;
       contactTime=.25;
     } else if (Math.abs(traveled)>.00001) obstructed=false;
 
@@ -610,6 +630,7 @@ function run(sceneryModels) {
     const currentSurface=surfaceAt(lateral,distance);
     let status=currentSurface==='Асфальт'?'':currentSurface;
     if (reversing) status=Math.abs(traveled)>.001 || !movement.hitFront ? 'Назад' : 'Зажато · R на дорогу';
+    else if (trafficNoteTime>0) status=trafficNote;
     else if (obstructed) status='Препятствие · S назад · R на дорогу';
     setText(statusLabel,status);
     statusLabel.hidden=!status;
@@ -636,6 +657,10 @@ function run(sceneryModels) {
     const dt = clamp(frameDt,0,.045);
     previousTime = ms;
     timeUniform.value += dt;
+    if (state==='ride') {
+      const rider={s:distance,lateral,yaw:bike.root.rotation.y,profile:bike.profile,speed:reversing?-reverseSpeed:speed};
+      traffic.step(dt,rider,walk.mode==='bike'?null:walk,world.signalClearance);
+    }
     if(state==='ride' && walk.mode!=='bike'){
       const forward=Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown'));
       const turn=Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
@@ -668,7 +693,7 @@ function run(sceneryModels) {
     contactShadow.rotation.set(-Math.PI/2+bike.root.rotation.x,0,bike.root.rotation.y);
 
     camLateral=damp(camLateral,lateral,5.0,dt);
-    const bridge=bridgeLift(distance);
+    const bridge=Math.min(bridgeLift(distance),Math.max(0,y));
     camHeight=damp(camHeight,2.54+ y*.55 + bridge*.45 + speed*.009,4.6,dt);
     camBehind=damp(camBehind,5.34+speed*.037,3.1,dt);
     camYaw=damp(camYaw,bike.root.rotation.y,9,dt);
@@ -708,6 +733,7 @@ function run(sceneryModels) {
     }
     camera.lookAt(camAim);
     if(camera.userData.cockpit) camera.rotateZ(bike.lean.rotation.z*.22);
+    world.drawTraffic(traffic.cars,distance,camera);
     sky.position.copy(camera.position);
     sunLight.target.position.set(center,0,-9);
     sunLight.position.copy(sunLight.target.position).add(sunVector);

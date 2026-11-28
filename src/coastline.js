@@ -15,6 +15,7 @@ export function randomFor(seed) {
 export const ROAD_WAVES = [[4.8, .0033], [1.42, .0107]];
 const waveOffset = (waves, s) => waves[0][0] * Math.sin(s * waves[0][1]) + waves[1][0] * Math.sin(s * waves[1][1]);
 export const roadCenter = (s) => waveOffset(ROAD_WAVES, s);
+export const roadHeading = (s) => Math.atan2(roadCenter(s+.5)-roadCenter(s-.5),1);
 export const shoreOffset = (s) => SHORE_CENTER + waveOffset(SHORE_WAVES, s);
 // Both riders and walkers can reach ankle-deep water along the open beach.
 export const shallowWaterLimit = (s) => shoreOffset(s) + .85;
@@ -33,6 +34,7 @@ export const districtIndex = (chunk) => cycle(chunk);
 const wrap = (s, period) => s - period * Math.floor(s / period);
 export const LAGOON_PERIOD = 24 * CHUNK;
 export const LAGOON_CENTER = 10 * CHUNK;
+export const LAGOON_SHELF_END = 27;
 export const CINEMA_PERIOD = 36 * CHUNK;
 export const CINEMA_START = 5 * CHUNK;
 export const STATION_START = 17 * CHUNK;
@@ -135,12 +137,18 @@ export function groundHeight(lateral, s) {
   const base = -.78 * (1 - beach);
   let terrain = base + outside * ((.042 + ripples) * beach + stableBank + coastalDune * higherBeach + duneHeight);
   const t = lagoonStation(s);
-  if (Math.abs(t) < CHUNK) {
+  if (Math.abs(t) < CHUNK+32) {
     const bank = lagoonBank(lateral,t);
-    const dry = smooth((bank+3)/10);
     const approach = (1-smooth((Math.abs(lateral)-ROAD)/4))*smooth((bank-5)/15);
     if (approach>0) terrain += Math.max(0,bridgeLift(s)-terrain)*approach;
-    terrain = -1.35 + (terrain+1.35)*dry;
+    // A sandy shelf crosses the whole rideable channel and tapers into deeper water.
+    const shelf = smooth((lateral-shore+9)/9)*(1-smooth((lateral-LAGOON_SHELF_END)/12));
+    const deepBed = -1.35, shelfBed = WATER_LEVEL-.19+.22*ripples;
+    const bed = deepBed+(shelfBed-deepBed)*shelf;
+    const lowBank = Math.min(terrain,WATER_LEVEL+.16);
+    const shallows = bed+(lowBank-bed)*smooth((bank+3)/7);
+    const bankWidth = 12+16*smooth((lateral-6)/12);
+    terrain = shallows+(terrain-shallows)*smooth((bank-2)/bankWidth);
   }
   if (lateral>2) {
     const film=cinemaStation(s), gas=stationDistance(s);

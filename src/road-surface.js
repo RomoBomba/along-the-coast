@@ -1,4 +1,4 @@
-import { CHUNK, ROAD, districtIndex, groundHeight, roadCenter, roadHeight, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt } from './coastline.js';
+import { CHUNK, ROAD, districtIndex, groundHeight, roadCenter, roadHeight, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
   columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,8.7,10,10.9,12,13.3,14,16,
@@ -63,6 +63,8 @@ export function surfaceHeightAt(x,distance) {
 
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
+  const t=lagoonStation(distance);
+  if (Math.abs(t)<CHUNK && lagoonBank(lateral,t)<0) return 'Мелководье';
   if (cinemaLot(lateral,cinemaStation(distance))>=0 || stationLot(lateral,stationDistance(distance))>=0) return 'Гравий';
   if (lateral>=WALKWAY_LEFT && lateral<=WALKWAY_RIGHT) {
     const walk = walkwaySpan(Math.floor(distance/CHUNK));

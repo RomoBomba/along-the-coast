@@ -2,8 +2,8 @@ import { CHUNK, randomFor, roadCenter } from './coastline.js';
 import { surfaceHeightAt } from './road-surface.js';
 import { parkedCarObstacle } from './collision.js';
 
-const carSize = {parkedSedan:[2.10,1.47,5.14], parkedWagon:[2.10,1.47,5.10]};
-const paint = ['#659c9b','#b86853','#527564','#dbba89','#849fad','#ddd0b5'];
+export const carSize = {parkedSedan:[2.10,1.47,5.14], parkedWagon:[2.10,1.47,5.10]};
+export const carPaint = ['#659c9b','#b86853','#527564','#dbba89','#849fad','#ddd0b5'];
 
 export function parkCar(add,obstacles,start,model,x,s,yaw,color) {
   const [width,height,length]=carSize[model];
@@ -28,7 +28,7 @@ export function parkCinemaCars(index,rideSeed,cx,add,obstacles) {
   const spaces=[[17,35],[23.5,36],[30,34],[37,36],[18,54],[24.5,56],[31.5,54],[38,55]];
   const models=['parkedSedan','parkedWagon','parkedSedan','parkedWagon',
     rnd()<.5?'parkedSedan':'parkedWagon'];
-  const paints=[...paint], start=index*CHUNK;
+  const paints=[...carPaint], start=index*CHUNK;
   for(const model of models) {
     const [dx,ds]=spaces.splice(Math.floor(rnd()*spaces.length),1)[0];
     const yaw=Math.atan2(dx-22,73-ds)*.63+(rnd()-.5)*.08;
@@ -41,7 +41,7 @@ export function parkStationCars(index,rideSeed,x,centers,add,obstacles) {
   const rnd=parkingRandom(index,rideSeed);
   const vacant=Math.floor(rnd()*centers.length);
   const models=['parkedSedan','parkedWagon',rnd()<.5?'parkedSedan':'parkedWagon'];
-  const paints=[...paint];
+  const paints=[...carPaint];
   const draw=pool=>pool.splice(Math.floor(rnd()*pool.length),1)[0];
   for(const [bay,s] of centers.entries()) {
     if(bay===vacant)continue;
@@ -63,7 +63,7 @@ export function addHotelParking(index,fronts,add,reservations,obstacles) {
     if (reservations.some(r=>box.left<=r.right && box.right>=r.left &&
         box.front<=r.back && box.back>=r.front)) continue;
     const model=rnd()<.55?'parkedSedan':'parkedWagon';
-    parkCar(add,obstacles,start,model,x,s,yaw+(rnd()<.27?Math.PI:0),paint[Math.floor(rnd()*paint.length)]);
+    parkCar(add,obstacles,start,model,x,s,yaw+(rnd()<.27?Math.PI:0),carPaint[Math.floor(rnd()*carPaint.length)]);
     reservations.push(box);
   }
 }

@@ -52,7 +52,7 @@ export function addLagoon(index, add, reservations, obstacles) {
     }
   }
   if (lagoonStation(start)===0) {
-    const s=start+16, x=roadCenter(s)+17, z=start-s;
+    const s=start+16, x=roadCenter(s)+38, z=start-s;
     // The keel sits 13 cm below the water. The floorboards stay above it.
     add('boatContact',x,WATER_LEVEL+.005,z,1.22,1,2.56,'#ffffff',.57);
     add('lagoonRowboat',x,WATER_LEVEL-.13,z,1.18,1.18,1.18,'#ffffff',.57);
