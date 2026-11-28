@@ -16,6 +16,8 @@ export const ROAD_WAVES = [[4.8, .0033], [1.42, .0107]];
 const waveOffset = (waves, s) => waves[0][0] * Math.sin(s * waves[0][1]) + waves[1][0] * Math.sin(s * waves[1][1]);
 export const roadCenter = (s) => waveOffset(ROAD_WAVES, s);
 export const shoreOffset = (s) => SHORE_CENTER + waveOffset(SHORE_WAVES, s);
+// Both riders and walkers can reach ankle-deep water along the open beach.
+export const shallowWaterLimit = (s) => shoreOffset(s) + .85;
 export const roadGLSL = (s) => ROAD_WAVES.map(([height, frequency]) => `${height}*sin(${s}*${frequency})`).join('+');
 export const shoreGLSL = (s) => [SHORE_CENTER, ...SHORE_WAVES.map(([height, frequency]) => `${height.toFixed(2)}*sin(${s}*${frequency})`)].join('+');
 

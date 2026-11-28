@@ -61,7 +61,7 @@ function run(sceneryModels) {
   const travel = {value:0};
   const timeUniform = {value:0};
   const sky = makeSky();
-  const water = makeWater(travel,timeUniform);
+  const water = makeWater(travel,timeUniform,sky);
   scene.add(sky,water);
   const world = makeWorld(scene,travel,timeUniform,sceneryModels);
   const bike = makeBike(makeMirrorGlass(sky));
@@ -567,9 +567,8 @@ function run(sceneryModels) {
     const station=stationDistance(distance);
     const forecourtAccess=clamp(Math.min(station+8,92-station)/14,0,1);
     const rightEdge=10.25+Math.max(32*lotAccess,17*forecourtAccess);
-    const edge=Math.max(0,lateral-rightEdge)-Math.max(0,-lateral-14.55);
     const facing=-yaw-roadYaw;
-    const edgeCorrection=edge*3.9*Math.min(1,Math.abs(signedSpeed)/3);
+    const edgeCorrection=Math.max(0,lateral-rightEdge)*3.9*Math.min(1,Math.abs(signedSpeed)/3);
     const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
     // At parking speed the tyres track the chassis, including a gear change.
     const grip=(sand ? 4.5 : 8.7)+12*(1-clamp(Math.abs(signedSpeed)/5,0,1));

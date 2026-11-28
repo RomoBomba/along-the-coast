@@ -4,6 +4,7 @@ import { walkerHits, bikeHits, boxObstacle, roadsidePost } from './collision.js'
 
 import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
+import ripplesURL from './assets/water-ripples.png';
 import asphaltURL from './assets/asphalt.jpg';
 import { makePromenadeArt } from './promenade-art.js';
 import { hasSportsCourt, hasBuildingSite, radioPosterMaterial, streetBlock, streetViewRange } from './city-street.js';
@@ -12,7 +13,7 @@ import { furnishBeach, promenadeChunk, watercraftAppears } from './promenade.js'
 import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
-import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
+import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, shallowWaterLimit, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
   LAGOON_PERIOD, LAGOON_CENTER, CINEMA_PERIOD, CINEMA_START, STATION_START, lagoonBank, lagoonStation } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
@@ -123,11 +124,15 @@ export function makeMirrorGlass(sky) {
   });
 }
 
-export function makeWater(travel, clock) {
+export function makeWater(travel, clock, sky) {
+  // RG stores the slopes of a tileable wave field. B stores broken foam ridges.
+  // Mipmaps average the small waves before they reach subpixel size.
+  const ripples=new T.TextureLoader().load(ripplesURL);
+  ripples.wrapS=ripples.wrapT=T.RepeatWrapping;
   const material = new T.ShaderMaterial({
-    toneMapped: false,
+    toneMapped: false, transparent: true,
     uniforms: {
-      travel, clock,
+      travel, clock, ripples:{value:ripples}, dome:sky.material.uniforms.dome,
       sun: { value: sunset },
       deep: { value: color('#356b76') },
       shallows: { value: color('#66877a') },
@@ -144,9 +149,10 @@ export function makeWater(travel, clock) {
     `,
     fragmentShader: `
       uniform float travel, clock;
+      uniform sampler2D ripples,dome;
       uniform vec3 sun, deep, shallows, farWater, beachGlow, foam, gold, mist;
       varying vec3 pos;
-      ${noiseGLSL}
+      ${skyUvGLSL}
       void main(){
         float s=travel-pos.z;
         float center=${roadGLSL("s")};
@@ -160,49 +166,57 @@ export function makeWater(travel, clock) {
           waterline=min(waterline,bank-3.);
           lagoon=smoothstep(-16.,6.,x);
         }
-        float swash=.61*sin(clock*.62+s*.075)+.47*noise2(vec2(s*.28,clock*.18));
-        if(waterline>1.48+swash)discard;
+        float swash=.60*sin(clock*.66+s*.085)+.21*sin(s*.39-clock*.43);
+        float edge=1.36+swash;
+        if(waterline>edge)discard;
 
         vec3 ray=normalize(pos-cameraPosition);
         float d=length(pos.xz-cameraPosition.xz);
-        float f=1.-exp(-d*.008);
-        vec3 base=mix(deep,farWater,f*.91);
-        float nearShore=smoothstep(-15.,1.8,waterline);
-        base=mix(base,shallows,nearShore*.83);
-        base=mix(base,beachGlow,smoothstep(-1.6,1.45,waterline)*.67);
-
         vec2 p=vec2(pos.x,s);
-        float warp=noise2(p*vec2(.35,.15)+vec2(clock*.3,0.));
-        float ripple=sin(p.x*.74+p.y*.22+clock*2.4+warp*4.4)*.53
-                    +sin(p.x*1.62-p.y*.46-clock*1.8+warp*3.6)*.28;
-        float bright=sin(p.x*3.73+p.y*.72+clock*2.6+warp*6.2+sin(p.y*.2)*1.5)*.5+.5;
-        float sampling=max(length(dFdx(p)),length(dFdy(p)));
-        float fade=(1.-smoothstep(48.,185.,d))*(1.-smoothstep(.23,1.1,sampling));
-        base*=1.+ripple*.16*fade;
-        base=mix(base,farWater,bright*.14*fade);
+        mat2 crossing=mat2(.84,.54,-.54,.84);
+        vec3 swell=texture2D(ripples,p/26.+clock*vec2(-.023,.004)).rgb;
+        vec3 chop=texture2D(ripples,crossing*p/8.7+clock*vec2(-.034,-.014)).rgb;
+        float phase=waterline*.92-clock*1.08+.76*sin(s*.19-clock*.12)+.43*sin(s*.57)+.82*(swell.r-.5);
+        vec2 slope=(swell.rg-.5)*.49+transpose(crossing)*(chop.rg-.5)*.25;
+        slope.x+=.048*cos(phase)*(1.-smoothstep(35.,110.,d));
+        slope*=mix(1.,.43,lagoon);
+        vec3 normal=normalize(vec3(-slope.x,1.,slope.y));
+        vec3 reflected=reflect(ray,normal);
+        vec3 skyColor=sRGBTransferEOTF(texture2D(dome,skyUv(reflected))).rgb;
 
-        float align=dot(normalize(ray.xz),normalize(sun.xz));
-        float spread=max(0.,1.-align);
-        float shimmer=exp(-spread*(112.+133.*f));
-        base=mix(base,gold,exp(-spread*19.)*.10);
-        float bands=noise2(vec2(p.x*.044+p.y*.021,p.y*.63+p.x*.46+clock*.45));
-        float crests=smoothstep(.40,.73,bands+.13*ripple);
-        float sparkle=mix(.22,pow(max(0.,bright*.58+warp*.28+ripple*.22),2.0),fade);
-        base=mix(base,gold,clamp(shimmer*(.18+crests*.94+sparkle*.49)*(.81+.19*f),0.,.94));
+        float shallow=smoothstep(-13.,1.6,waterline);
+        vec3 base=mix(deep,shallows,shallow);
+        base=mix(base,beachGlow,smoothstep(-1.65,edge,waterline)*.68);
+        base*=1.+slope.x*.92;
+        float grazing=1.-clamp(dot(-ray,normal),0.,1.);
+        float fresnel=.08+.55*grazing*grazing*grazing;
+        base=mix(base,skyColor,fresnel*(1.-.51*shallow));
 
-        float phase=waterline+swash*.69;
-        float breakers=sin(phase*1.22-clock*1.24+s*.035+warp*1.25);
-        float outer=smoothstep(.77,1.,breakers)*smoothstep(-12.,.35,phase)*(1.-smoothstep(-.4,1.4,phase));
-        float brokenEdge=noise2(p*vec2(1.9,.61)+vec2(clock*.22,0.));
-        float edge=(1.-smoothstep(.018,.32,abs(waterline-(1.22+swash+(brokenEdge-.5)*.22))))
-          * mix(.44,.97,brokenEdge);
-        float froth=noise2(p*vec2(1.3,1.8)+vec2(clock*.52,0.));
-        base=mix(base,foam,clamp((outer*.82+edge*.96)*(.58+.42*froth)*(1.-smoothstep(90.,310.,d))*(1.-.88*lagoon),0.,.9));
-        float glow=pow(max(0.,align),15.);
-        vec3 coastalMist=mix(mist,gold,glow*.64);
-        base=mix(base,coastalMist,.67*smoothstep(225.,1430.,d));
-        base+=(hash21(gl_FragCoord.xy)-.5)*.003;
-        gl_FragColor=vec4(base,1.);
+        // Broaden the low sun across unresolved wavelets towards the horizon.
+        float across=dot(ray.xz,vec2(sun.z,-sun.x));
+        float downSun=smoothstep(.45,.94,dot(ray.xz,sun.xz));
+        float path=exp(-across*across*55.)*downSun;
+        float sunGap=(reflected.y-sun.y)*8.5;
+        float glint=exp(-sunGap*sunGap);
+        float distant=smoothstep(65.,420.,d);
+        float facets=mix(smoothstep(.28,.77,swell.r*.53+chop.r*.47),.44,distant);
+        vec3 light=mix(gold,vec3(1.,.91,.74),.25);
+        base=mix(base,light,path*(.065+glint*(.19+.71*facets)));
+
+        float opacity=1.;
+        if(waterline>-8. && d<260.){
+          float crest=smoothstep(.56,.98,cos(phase))*smoothstep(-8.,-1.1,waterline);
+          float wash=edge-waterline;
+          float runout=wash+.25*(swell.r-.5)+.13*(chop.g-.5);
+          float rim=(1.-smoothstep(.04,.32,abs(runout-.38)))*(.30+.70*chop.b);
+          float lace=clamp(.12+.84*swell.b+.35*chop.b,0.,1.);
+          float surf=crest*lace+.42*lace*(1.-smoothstep(.0,1.10,wash));
+          opacity=smoothstep(0.,1.48,max(0.,runout)) + .35*rim;
+          opacity=mix(min(opacity,1.),1.,smoothstep(80.,260.,d));
+          base=mix(base,foam,clamp((rim+surf)*(1.-.91*lagoon)*(1.-smoothstep(80.,260.,d)),0.,.93));
+        }
+        base=mix(base,mix(farWater,mist,.4),.46*smoothstep(200.,1380.,d));
+        gl_FragColor=vec4(base,opacity);
         #include <colorspace_fragment>
       }
     `,
@@ -211,6 +225,8 @@ export function makeWater(travel, clock) {
   geometry.rotateX(-Math.PI / 2);
   geometry.translate(-1219, WATER_LEVEL, -1220);
   const water = new T.Mesh(geometry, material);
+  // Draw the shallow wash over the sand, before transparent scenery.
+  water.renderOrder = -1;
   water.frustumCulled = false;
   return water;
 }
@@ -808,7 +824,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       return null;
     },
     blocksWalk(x,s) {
-      if(x-roadCenter(s)<shoreOffset(s)+.85)return true;
+      if(x-roadCenter(s)<shallowWaterLimit(s))return true;
       const index=Math.floor(s/CHUNK);
       for(let i=index-1;i<=index+1;i++){
         const part=chunks.get(i);

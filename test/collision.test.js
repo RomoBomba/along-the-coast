@@ -1,10 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bikeHits, boxObstacle, moveBike, roadsidePost, parkedCarObstacle, steeringAfterTravel } from '../src/collision.js';
-import { roadCenter } from '../src/coastline.js';
+import { roadCenter, shallowWaterLimit } from '../src/coastline.js';
 
 const facingForward = 0;
 const blockAt = (...obstacles) => (x,distance,yaw) => bikeHits(x,distance,yaw,obstacles);
+
+test('the bike reaches the wading line, follows its bends in either gear and can steer back inland', () => {
+  const open = () => false;
+  for (const direction of [-1,1]) {
+    const start = 12;
+    let ride = moveBike(start,-14,0,-20,0,open);
+    assert.equal(ride.lateral,shallowWaterLimit(start));
+    for (let i=0; i<300; i++) {
+      ride = moveBike(ride.distance,ride.lateral,direction*.42,-.18,0,open);
+      assert.ok(Math.abs(ride.distance-(start+direction*(i+1)*.42))<1e-8);
+      assert.equal(ride.lateral,shallowWaterLimit(ride.distance));
+      assert.ok(!ride.hitFront && !ride.hitSide);
+    }
+    const leave = moveBike(ride.distance,ride.lateral,direction,1,0,open);
+    assert.ok(leave.lateral-shallowWaterLimit(leave.distance)>.85);
+  }
+});
+
+test('a pier still stops the bike when the requested movement points past the water limit', () => {
+  const s = 35;
+  const pier = boxObstacle(roadCenter(s)+shallowWaterLimit(s),s,5,1.85);
+  const blocked = blockAt(pier);
+  const stop = moveBike(s-6,shallowWaterLimit(s-6),12,-10,0,blocked);
+  assert.ok(stop.hitFront && stop.distance<s);
+  assert.ok(!blocked(roadCenter(stop.distance)+stop.lateral,stop.distance,0));
+  const retreat = moveBike(stop.distance,stop.lateral,-2,1,0,blocked);
+  assert.ok(!retreat.hitFront && retreat.distance<stop.distance-1.9);
+});
 
 test('ride past either side of a roadside post with a visible gap, also in reverse', () => {
   for (const [s,verge] of [[97,-4.60],[433,4.64]]) {

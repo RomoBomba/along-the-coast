@@ -1,4 +1,4 @@
-import { roadCenter } from './coastline.js';
+import { roadCenter, shallowWaterLimit } from './coastline.js';
 
 export const FRONT_AXLE = 1.13;
 export const REAR_AXLE = -1.018;
@@ -156,28 +156,26 @@ export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {
   const steps = Math.max(1, Math.ceil(Math.hypot(advance,shift)/.20));
   const forwardStep = advance/steps;
   const sideStep = shift/steps;
-  const blocked = (s,x) => isBlocked(roadCenter(s)+x,s,yaw);
+  // The water limit follows the beach. Clip only the seaward motion so that
+  // either gear can follow the surf; test solid obstacles at the clipped point.
+  const tryMove = (s,offset) => {
+    const nextLateral = Math.max(offset,shallowWaterLimit(s));
+    if (isBlocked(roadCenter(s)+nextLateral,s,yaw)) return false;
+    distance = s;
+    lateral = nextLateral;
+    return true;
+  };
   let hitFront = false, hitSide = false;
 
   for (let i=0; i<steps; i++) {
     const nextDistance = distance+forwardStep;
     const nextLateral = lateral+sideStep;
-    if (!blocked(nextDistance,nextLateral)) {
-      distance = nextDistance;
-      lateral = nextLateral;
-      continue;
-    }
+    if (tryMove(nextDistance,nextLateral)) continue;
 
     const sameWorldX = lateral+roadCenter(distance)-roadCenter(nextDistance);
-    if (forwardStep && !blocked(nextDistance,lateral)) {
-      distance = nextDistance;
+    if (forwardStep && (tryMove(nextDistance,lateral) || tryMove(nextDistance,sameWorldX))) {
       hitSide = true;
-    } else if (forwardStep && !blocked(nextDistance,sameWorldX)) {
-      distance = nextDistance;
-      lateral = sameWorldX;
-      hitSide = true;
-    } else if (sideStep && !blocked(distance,nextLateral)) {
-      lateral = nextLateral;
+    } else if (sideStep && tryMove(distance,nextLateral)) {
       hitFront ||= forwardStep !== 0;
     } else {
       hitFront ||= forwardStep !== 0;
