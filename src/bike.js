@@ -14,7 +14,7 @@ export const bikes = [
 // Slices are measured once per bike. A tyre, a grip and an exhaust can pass
 // different parts of the same parked car at different heights.
 function footprint(model) {
-  const low=new Map(), body=new Map(), upper=new Map(), mirrors=new Map();
+  const full=new Map(), low=new Map(), body=new Map(), upper=new Map(), mirrors=new Map();
   const point=new T.Vector3();
   function include(bins,bin,x,s) {
     let box=bins.get(bin);
@@ -28,6 +28,7 @@ function footprint(model) {
     for (let i=0;i<pos.count;i++) {
       point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
       const s=-point.z, bin=Math.floor(s/.12);
+      include(full,bin,point.x,s);
       if (point.y<=.76) include(low,bin,point.x,s);
       include(point.y<1 ? body : upper,bin,point.x,s);
       if (point.y>.78 && point.y<1.10) include(mirrors,bin,point.x,s);
@@ -38,7 +39,10 @@ function footprint(model) {
     return [...bins].map(([bin,[left,right,rear,front]])=>[left,right,
       bins.has(bin-1)?bin*.12:rear,bins.has(bin+1)?(bin+1)*.12:front]);
   }
-  return {lowParts:slices(low),bodyParts:slices(body),upperParts:slices(upper),mirrorParts:slices(mirrors)};
+  const fullParts=slices(full);
+  const reach=Math.max(...fullParts.map(([left,right,rear,front])=>
+    Math.hypot(Math.max(-left,right),Math.max(-rear,front))));
+  return {reach,fullParts,lowParts:slices(low),bodyParts:slices(body),upperParts:slices(upper),mirrorParts:slices(mirrors)};
 }
 
 async function loadBike(spec,mirrorGlass) {
@@ -76,8 +80,7 @@ async function loadBike(spec,mirrorGlass) {
     wheels.push({wheel,axle:-center.z,radius:center.y});
   }
   const [front,rear]=wheels;
-  const disks=[[rear.axle,rear.radius],[0,.49],[front.axle,front.radius]];
-  return {spec,container,fork,grips,wheels,front:front.axle,rear:rear.axle,wheelRadius:rear.radius,profile:{...profile,disks}};
+  return {spec,container,fork,grips,wheels,front:front.axle,rear:rear.axle,wheelRadius:rear.radius,profile};
 }
 
 export function makeBike(mirrorGlass) {

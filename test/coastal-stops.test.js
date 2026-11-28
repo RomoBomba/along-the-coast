@@ -5,7 +5,7 @@ import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
 import {addHotelParking} from '../src/parking.js';
 import {addLandmark} from '../src/landmarks.js';
-import {bikeHits,boxObstacle} from '../src/collision.js';
+import {bikeHits,boxObstacle,landingHeight} from '../src/collision.js';
 
 function fixtures(index,rideSeed=0) {
   const obstacles=[],parts=[];
@@ -219,4 +219,21 @@ test('the drive-in redraws five occupied bays per ride and keeps its aisle clear
   assert.equal(occupied.size,8);
   assert.equal(paint.size,6);
   assert.ok(patterns.size>10);
+});
+
+
+test('cinema cart and station canopy have finite height and support a landing from above',()=>{
+  for(const [index,key] of [[5,'foodCart'],[17,'pumpRoof']]){
+    const {obstacles,parts}=fixtures(index);
+    const [,x,,z]=parts.find(p=>p[0]===key), s=index*CHUNK-z;
+    const roofs=obstacles.filter(o=>o.overhead && Math.abs(o.x-x)<.01 && Math.abs(o.distance-s)<.01);
+    assert.equal(roofs.length,1);
+    const {top,bottom}=roofs[0];
+    assert.equal(bikeHits(x,s,0,obstacles,undefined,top+.02),false);
+    assert.equal(bikeHits(x,s,0,obstacles,undefined,top-.1),true);
+    assert.equal(landingHeight(x,s,0,undefined,obstacles,top+.02,0),top);
+    assert.ok(landingHeight(x,s,0,undefined,obstacles,bottom-.2,0)<bottom);
+    assert.equal(bikeHits(x,s,0,obstacles,undefined,.06),key==='foodCart');
+    assert.equal(landingHeight(x+25,s,0,undefined,roofs,top+5,.05),.05);
+  }
 });

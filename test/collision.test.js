@@ -115,7 +115,7 @@ test('the bike can back up while turning away from an obstacle', () => {
   assert.equal(cleared.hitFront,false);
 });
 
-test('a shallow approach cannot cut across the corner of a raised entrance', () => {
+test('a shallow approach cannot cut across the corner of a solid wall', () => {
   const porch = boxObstacle(10,22,2.95,4.0);
   const blocked = blockAt(porch);
   const start = 17.9;
@@ -127,6 +127,25 @@ test('a shallow approach cannot cut across the corner of a raised entrance', () 
   assert(!blocked(roadCenter(impact.distance)+impact.lateral,impact.distance,-.11));
   const retreat = moveBike(impact.distance,impact.lateral,-1.42,-.22,-.11,blocked);
   assert(retreat.distance<impact.distance-1.35);
+});
+
+test('a wheel clears a post or pillar alongside its tread, even at a driveway angle', () => {
+  const profile={reach:1.55,fullParts:[[-.08,.08,.7,1.52],[-.46,.46,-.5,.48]],
+    lowParts:[[-.08,.08,.7,1.52],[-.24,.24,-.5,.48]]};
+  for (const yaw of [-1.20,0,1.20]) {
+    for (const side of [-1,1]) {
+      function shapes(across,along) {
+        const x=across*Math.cos(yaw)-along*Math.sin(yaw);
+        const s=across*Math.sin(yaw)+along*Math.cos(yaw);
+        return [{x,distance:s,radius:.10},boxObstacle(x,s,.20,.20,yaw+.32)];
+      }
+      for (const clear of shapes(side*.24,1.1)) assert.equal(bikeHits(0,0,yaw,[clear],profile),false);
+      for (const contact of shapes(side*.15,1.1)) assert.equal(bikeHits(0,0,yaw,[contact],profile),true);
+      const [,rail]=shapes(side*.43,0);
+      assert.equal(bikeHits(0,0,yaw,[rail],profile),true);
+      assert.equal(bikeHits(0,0,yaw,[{...rail,kind:'low-wall'}],profile),false);
+    }
+  }
 });
 
 test('a wheel can pass the bumper corner while a direct bumper or mirror hit remains solid', () => {

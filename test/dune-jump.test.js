@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DuneJump } from '../src/dune-jump.js';
+import { roadCenter, roadHeading } from '../src/coastline.js';
+import { surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
+
+function crossRidge(lateral,start,end,kmh,dt) {
+  const jump=new DuneJump(), speed=kmh/3.6;
+  let launches=0, peak=0;
+  for(let s=start;s<end;s+=speed*dt) {
+    const x=roadCenter(s)+lateral;
+    const support=surfaceHeightAt(x,s)+.017;
+    const wasInAir=jump.airborne;
+    const y=jump.update(dt,support,x,s,-roadHeading(s),speed,surfaceAt(lateral,s)==='Песок');
+    if (jump.airborne && !wasInAir) launches++;
+    assert.ok(y>=support);
+    peak=Math.max(peak,jump.clearance);
+  }
+  return {launches,peak,landed:!jump.airborne};
+}
+
+test('a fast bike clears the dune crest once and settles back on the sand',()=>{
+  for(const dt of [1/144,1/60,1/30,.045]){
+    const ride=crossRidge(21,550,610,94,dt);
+    assert.equal(ride.launches,1);
+    assert.ok(ride.peak>.20 && ride.peak<.9);
+    assert.ok(ride.landed);
+  }
+});
+
+test('cruise speed, level sand, the bridge and shallow water keep both wheels down',()=>{
+  for(const [x,start,end,speed] of [[21,550,610,50],[6,545,680,100],[0,770,910,108],[10,817,858,108]]){
+    assert.equal(crossRidge(x,start,end,speed,1/60).launches,0);
+  }
+});
+
+test('the approach to each lot carries the bike off the descending lip and onto the gravel',()=>{
+  for (const start of [420,1428]) for (const dt of [1/144,1/60,1/30,.045]) {
+    const jump=new DuneJump(), speed=45/3.6;
+    let peak=0, airborneDistance=0;
+    for (let s=start-12;s<start+25;s+=speed*dt) {
+      const x=roadCenter(s)+16, floor=surfaceHeightAt(x,s)+.017;
+      const y=jump.update(dt,floor,x,s,-roadHeading(s),speed,true);
+      if(jump.airborne) airborneDistance+=speed*dt;
+      assert.ok(y>=floor);
+      peak=Math.max(peak,y-floor);
+    }
+    assert.ok(peak>1 && airborneDistance>4);
+    assert.equal(jump.airborne,false);
+  }
+});
+
+test('rolling off a roof immediately after landing still starts a fall from roof height',()=>{
+  const jump=new DuneJump(),dt=1/60;
+  jump.height=2.39;jump.velocity=-4;
+  assert.equal(jump.update(dt,2.38,16,434,0,2,true),2.38);
+  assert.equal(jump.airborne,false);
+  const y=jump.update(dt,.06,16,434.1,0,2,true);
+  assert.ok(jump.airborne && y>2.37 && y<2.38);
+  for(let i=0;i<60;i++)jump.update(dt,.06,16,434.2+i*dt*2,0,2,true);
+  assert.equal(jump.airborne,false);
+});

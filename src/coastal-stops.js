@@ -37,8 +37,8 @@ export function coastalStopMeshes() {
   };
 }
 
-function fixture(obstacles,x,s,width,length,yaw=0) {
-  obstacles.push({...boxObstacle(x,s,width,length,yaw),kind:'fixture'});
+function fixture(obstacles,x,s,width,length,yaw=0,top) {
+  obstacles.push({...boxObstacle(x,s,width,length,yaw),kind:'fixture',top});
 }
 
 export function addStation(index,add,reservations,obstacles,rideSeed) {
@@ -46,15 +46,16 @@ export function addStation(index,add,reservations,obstacles,rideSeed) {
   const ground=surfaceHeightAt(x,s);
   reservations.push({left:center+3,right:center+28,front:start+3,back:start+81});
   add('pumpRoof',x,ground+3.9,-38,1,1,1,'#e8d7b5');
+  obstacles.push({...boxObstacle(x,s,9,12.8),overhead:true,bottom:ground+3.68,top:ground+4.53});
   // Only the pump bodies and the slim supports touch a passing motorcycle.
   for(const side of [-1,1]) {
     add('concrete',x+side*4.5,ground+4.40,-38,.085,.16,12.85,'#bf5844');
     const postS=s+side*5.2;
     add('round',x,ground+1.88,start-postS,.22,3.76,.22,'#477876');
-    fixture(obstacles,x,postS,.22,.22);
+    fixture(obstacles,x,postS,.22,.22,0,ground+3.76);
     const pumpS=s+side*2.65;
     add('pump',x,ground,start-pumpS,1.18,1.18,1.18,'#ffffff',-Math.PI/2);
-    fixture(obstacles,x-.028,pumpS-.085,.56,.81);
+    fixture(obstacles,x-.028,pumpS-.085,.56,.81,0,ground+1.93*1.18);
     add('boatContact',x,ground+.016,start-pumpS,.61,1,.67,'#ffffff');
     add('concrete',x+side*2.28,ground+3.95,-38,.20,.10,4.1,'#ecddbc');
   }
@@ -63,7 +64,7 @@ export function addStation(index,add,reservations,obstacles,rideSeed) {
   }
   const boothX=center+22.8,boothS=start+62,angle=-1.12;
   add('gasKiosk',boothX,ground,start-boothS,1.3,1.3,1.3,'#ffffff',angle);
-  fixture(obstacles,boothX,boothS,4.15,3.15,angle);
+  fixture(obstacles,boothX,boothS,4.15,3.15,angle,ground+3*1.3);
 
   // Parallel bays let the bike pull in with its normal steering radius.
   const bayX=center+21.9, spacing=10.0, first=18;
@@ -77,7 +78,8 @@ export function addStation(index,add,reservations,obstacles,rideSeed) {
 
   const signX=center+16.9,signS=start+13,signY=surfaceHeightAt(signX,signS),yaw=-.43;
   add('round',signX,signY+1.86,start-signS,.24,3.72,.24,'#517b76');
-  fixture(obstacles,signX,signS,.24,.24);
+  fixture(obstacles,signX,signS,.24,.24,0,signY+3.72);
+  obstacles.push({...boxObstacle(signX,signS,4.02,.18,yaw),overhead:true,bottom:signY+3.64,top:signY+5.66});
   add('concrete',signX,signY+4.65,start-signS,4.02,2.02,.18,'#b68e67',yaw);
   for(const side of [-1,1]) {
     add('stationSign',signX+side*.096*Math.sin(yaw),signY+4.65,start-signS+side*.096*Math.cos(yaw),

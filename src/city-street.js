@@ -44,8 +44,10 @@ export function streetBlock(index,add,reservations,obstacles) {
     reservations.push({left:x-w/2,right:x+w/2,front:s-d/2,back:s+d/2});
   }
   function sign(key,x,s,yaw) {
-    model(key,x,surfaceHeightAt(x,s),s,yaw);
-    solid(x,s,.075,.055,yaw);
+    const floor=surfaceHeightAt(x,s), tall=key==='noEntry' ? 2.39 : 2.35;
+    model(key,x,floor,s,yaw);
+    obstacles.push({...boxObstacle(x,s,.075,.055,yaw),kind:'fixture',top:floor+tall});
+    obstacles.push({...boxObstacle(x,s,key==='noEntry' ? .64 : .60,.06,yaw),overhead:true,bottom:floor+tall-.62,top:floor+tall});
   }
   function rail(x,y,s,yaw) {
     model('rail',x,y,s,yaw);

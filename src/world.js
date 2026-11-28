@@ -1,7 +1,7 @@
 import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { walkerHits, bikeHits, boxObstacle, roadsidePost } from './collision.js';
+import { walkerHits, bikeHits, landingHeight, boxObstacle, roadsidePost } from './collision.js';
 
 import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
@@ -484,7 +484,10 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     };
     const solidBox = (key,x,y,z,width,height,depth,hue,yaw = 0) => {
       add(key,x,y,z,width,height,depth,hue,yaw);
-      obstacles.push(boxObstacle(x,start-z,width,depth,yaw));
+      const obstacle=boxObstacle(x,start-z,width,depth,yaw);
+      if (area?.kind==='cinema' || area?.kind==='station') obstacle.top=y+height/2;
+      if (height<=.9) obstacle.kind='low-wall';
+      obstacles.push(obstacle);
     };
     if(area)addLandmark(index,area,add,solidBox,buildings,obstacles,rideSeed);
     function palm(x, s, height) {
@@ -515,6 +518,12 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       return true;
     }
 
+    function entranceSlab(x,y,z,width,height,depth,hue) {
+      add('concrete',x,y,z,width,height,depth,hue);
+      const transform=new T.Matrix4().makeScale(width,height,depth).setPosition(x,y,z);
+      rideables.push(rideableSurface(variants.concrete[0],transform));
+    }
+
     function hotel(lateral, s, width, depth, floors, poolside) {
       const x = roadCenter(s) + lateral, z = start - s;
       const y = groundHeight(lateral,s) - .33;
@@ -540,7 +549,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       for (let f = 0; f < floors; f++) {
         const deck = y + f * level + .31;
         const addDeck = f===0 ? solidBox : add;
-        addDeck('concrete',x-.81,deck,z,width+1.9,.19,depth+.9,'#ead5bc');
+        if (f===0) entranceSlab(x-.81,deck,z,width+1.9,.19,depth+.9,'#ead5bc');
+        else add('concrete',x-.81,deck,z,width+1.9,.19,depth+.9,'#ead5bc');
         addDeck('glass',x-width*.5-1.61,deck+.5,z,.048,.7,depth*.95,rail);
         add('concrete',x-width*.5-1.62,deck+.86,z,.064,.05,depth*.95,'#a4a093');
         const count = 5;
@@ -558,7 +568,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         }
       }
       add('concrete',x-width*.5-2.1,y+2.42,z-depth*.24,2.5,.21,depth*.43,poolside?'#556b61':'#9b6d57');
-      solidBox('concrete',x-width*.5-2.21,y+.45,z-depth*.24,2.95,.25,depth*.49,'#b8a48a');
+      entranceSlab(x-width*.5-2.21,y+.45,z-depth*.24,2.95,.25,depth*.49,'#b8a48a');
       for (const side of [-1,1]) {
         const porch = s+depth*.24-side*depth*.185;
         solidBox('concrete',x-width*.5-2.93,y+1.37,start-porch,.10,2.0,.10,'#7e7065');
@@ -747,7 +757,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     }
 
     scene.add(group);
-    chunks.set(index,{group,obstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    const landingObstacles=obstacles.filter(o=>o.top!==undefined);
+    chunks.set(index,{group,obstacles,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -832,15 +843,24 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       }
       return false;
     },
-    blocksBike(x,distance,yaw,profile) {
+    lotLandingHeight(x,s,yaw,profile,fromY,floor) {
+      if (fromY<=floor) return floor;
+      const first=Math.floor((s-14)/CHUNK), last=Math.floor((s+14)/CHUNK);
+      for (let i=first;i<=last;i++) {
+        const roofs=chunks.get(i)?.landingObstacles;
+        if (roofs?.length) floor=landingHeight(x,s,yaw,profile,roofs,fromY,floor);
+      }
+      return floor;
+    },
+    blocksBike(x,distance,yaw,profile,baseY) {
       const current = Math.floor(distance/CHUNK);
       const inside = chunks.get(current);
-      if (inside && bikeHits(x,distance,yaw,inside.obstacles,profile)) return true;
+      if (inside && bikeHits(x,distance,yaw,inside.obstacles,profile,baseY)) return true;
       const intoChunk = distance - current*CHUNK;
       const edgePadding = 14;
       if (intoChunk>edgePadding && intoChunk<CHUNK-edgePadding) return false;
       const adjacent = chunks.get(current+(intoChunk<=edgePadding ? -1 : 1));
-      return Boolean(adjacent && bikeHits(x,distance,yaw,adjacent.obstacles,profile));
+      return Boolean(adjacent && bikeHits(x,distance,yaw,adjacent.obstacles,profile,baseY));
     },
   };
 }

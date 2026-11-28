@@ -92,18 +92,21 @@ export function addCinema(index,add,solidBox,reservations,obstacles,rideSeed) {
     solidBox('concrete',px,3.5,pz,.38,7,.48,'#58655c',yaw);
   }
   add('concrete',x,7.1,z,21,10.85,.38,'#344246',yaw);
+  obstacles.push({...boxObstacle(x,start-z,21,.38,yaw),overhead:true,bottom:7.1-10.85/2,top:7.1+10.85/2});
   add('film',x+.22*Math.sin(yaw),7.1,z+.22*Math.cos(yaw),20.3,10.35,1,'#ffffff',yaw);
 
   const sign=cx+9.8;
   solidBox('concrete',sign,2,-13.28,.34,4,.34,'#526a65');
   add('concrete',sign,4.28,-13,5.45,2.78,.24,'#3f665f',-.15);
+  obstacles.push({...boxObstacle(sign,start+13,5.45,.24,-.15),overhead:true,bottom:4.28-1.39,top:4.28+1.39});
   add('marquee',sign-.021,4.28,-12.85,5.37,2.65,1,'#ffffff',-.15);
   const cartX=cx+16, cartS=start+14, cartYaw=-.48;
   const cartFloor=surfaceHeightAt(cartX,cartS);
   add('boatContact',cartX,cartFloor+.009,start-cartS,1.46,1,.88,'#ffffff',cartYaw);
   add('foodCart',cartX,cartFloor,start-cartS,1,1,1,'#ffffff',cartYaw);
   // The lantern, handles and canopy overhang the narrower chassis.
-  obstacles.push({...boxObstacle(cartX,cartS,2.05,1.20,cartYaw),kind:'fixture'});
+  obstacles.push({...boxObstacle(cartX,cartS,2.05,1.20,cartYaw),kind:'fixture',top:cartFloor+2.37});
+  obstacles.push({...boxObstacle(cartX,cartS,2.80,1.60,cartYaw),overhead:true,bottom:cartFloor+1.78,top:cartFloor+2.37});
 
   parkCinemaCars(index,rideSeed,cx,add,obstacles);
 }
