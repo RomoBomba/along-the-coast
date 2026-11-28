@@ -55,3 +55,16 @@ test('the bakery respects occupied plots and roadside signs leave the parking ap
     }
   }
 });
+
+test('beach crossing steers clear of sidewalk planters and parked cars',()=>{
+  const {block,placed,reservations,obstacles}=fixtures(1);
+  const start=CHUNK,entry=start+45;
+  const planters=[[roadCenter(entry)+9.7,0,-45,1.92,.35,5,'#cdbba5']];
+  const x=roadCenter(entry)+6.6;
+  reservations.push({left:x-1.4,right:x+1.4,front:entry-10,back:entry-1});
+  const s=block.crossing(entry,planters);
+  assert.ok(s>entry+4 && s<=entry+9);
+  assert.equal(placed.filter(p=>p[0]==='signal').length,2);
+  for(const lateral of [-3,-1.6,0,1.6,3])for(let at=s-5;at<s+5;at+=.5)
+    assert.ok(!bikeHits(roadCenter(at)+lateral,at,0,obstacles));
+});

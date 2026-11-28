@@ -134,11 +134,20 @@ export function bikeHits(x, distance, yaw, obstacles, profile) {
   return false;
 }
 
-// Actual travel limits how much the chassis can turn. Steering against a
-// bumper at a standstill must not store a turn for the first free frame.
-export function steeringAfterTravel(yaw,target,travel,dt,response) {
-  const limit=.64*travel;
-  const change=(target-yaw)*(-Math.expm1(-response*dt));
+// At walking pace the same handlebar angle traces an arc in either gear.
+// As speed builds, ease back into the road-following steering used at cruise.
+export function steeringAfterTravel(yaw,roadYaw,steer,signedTravel,speed,dt,response) {
+  if (signedTravel===0) return yaw;
+  const relative=yaw+roadYaw;
+  const arc=-steer*signedTravel*.38;
+  const slowChange=arc<0 ? Math.max(arc,Math.min(0,-1.22-relative))
+    : Math.min(arc,Math.max(0,1.22-relative));
+  const t=Math.max(0,Math.min(1,(speed-3)/4));
+  const assist=t*t*(3-2*t);
+  const turnLimit=.224+.25/(1+speed*.20);
+  const roadChange=(-steer*turnLimit-relative)*(-Math.expm1(-response*dt));
+  const change=slowChange+(roadChange-slowChange)*assist;
+  const limit=.64*Math.abs(signedTravel);
   return yaw+Math.max(-limit,Math.min(limit,change));
 }
 

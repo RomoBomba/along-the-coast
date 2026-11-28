@@ -8,7 +8,7 @@ import asphaltURL from './assets/asphalt.jpg';
 import { makePromenadeArt } from './promenade-art.js';
 import { hasSportsCourt, hasBuildingSite, radioPosterMaterial, streetBlock, streetViewRange } from './city-street.js';
 import { cityGeometry, cityMaterial } from './city-backdrop.js';
-import { promenadeChunk } from './promenade.js';
+import { furnishBeach, promenadeChunk, watercraftAppears } from './promenade.js';
 import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
@@ -387,6 +387,9 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   Object.assign(variants,landmarkMeshes(variants.slab,clock));
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
   Object.assign(meshParts,otherModels);
+  // Attach the soft water contact to the craft so the berth clears completely when vacant.
+  const contactTransform=new T.Matrix4().makeScale(.80,1,1.96).setPosition(0,.040,0);
+  meshParts.watercraft=[...otherModels.watercraft,[...variants.boatContact,contactTransform,false]];
   const gardenKeys=new Set(['acacia','cypress','floweringShrub']);
   const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef','courtFloor']);
   const beach = beachMaterial(travel);
@@ -427,19 +430,6 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const road = new T.Mesh(roadShape,asphalt);
     road.receiveShadow = true;
     group.add(road);
-    const paintHeight = (x, s) => surface(x, s) + .008;
-    const noUV = () => [0, 0];
-    const edges = new T.Mesh(strips([[-3.55,-3.47],[3.47,3.55]],start,CHUNK,3.5,paintHeight,noUV),whitePaint);
-    edges.receiveShadow = true;
-    group.add(edges);
-    const stripes = [];
-    for (let offset = 0; offset < CHUNK; offset += 12) {
-      stripes.push(strips([[-.052,.052]],start + offset + 2,4,4,paintHeight,noUV).translate(0,0,-offset-2));
-    }
-    const dashed = new T.Mesh(gather(stripes), yellowPaint);
-    dashed.receiveShadow = true;
-    group.add(dashed);
-
     const batches = {};
     const buildings = [];
     const streetFronts = [];
@@ -582,6 +572,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     promenade.garden(streetFronts,add);
     if(phase===1)block.bakery();
     block.details(area);
+    if(city)block.kitchenGarden(streetFronts);
 
     const leftPalms = city ? 10 : transition || greenery ? 8 : 4;
     for (let i=0; i<leftPalms; i++) {
@@ -599,7 +590,30 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       }
     }
 
-    promenade.beach(palms);
+    const entrance=promenade.beach(palms);
+    furnishBeach(index,entrance,promenade.stops[0]?.bench,palms,buildings,obstacles,add);
+    const crossing=entrance ? block.crossing(entrance.s,batches.planter??[]) : null;
+    const paintHeight=(x,s)=>surface(x,s)+.008;
+    const noUV=()=>[0,0];
+    const edges=strips([[-3.55,-3.47],[3.47,3.55]],start,CHUNK,3.5,paintHeight,noUV);
+    let whiteGeometry=edges;
+    if(crossing!==null){
+      const bars=Array.from({length:8},(_,i)=>[-3.18+i*.85,-2.77+i*.85]);
+      const zebra=strips(bars,crossing-1.45,2.90,1.5,paintHeight,noUV).translate(0,0,start-crossing+1.45);
+      whiteGeometry=gather([edges,zebra]);
+    }
+    const edgePaint=new T.Mesh(whiteGeometry,whitePaint);
+    edgePaint.receiveShadow=true;
+    group.add(edgePaint);
+    const stripes=[];
+    for(let offset=2;offset<CHUNK;offset+=12){
+      const near=start+offset;
+      if(crossing!==null && near<crossing+1.7 && near+4>crossing-1.7)continue;
+      stripes.push(strips([[-.052,.052]],near,4,3.5,paintHeight,noUV).translate(0,0,-offset));
+    }
+    const dashed=new T.Mesh(gather(stripes),yellowPaint);
+    dashed.receiveShadow=true;
+    group.add(dashed);
 
     const plants = ['#e5dfb0','#dfdbb1','#ced6b1','#f0dfa9','#d0dabc'];
     const anchorCount = city ? 14 : 23;
@@ -648,13 +662,14 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     for (let i = 0; i < 2 && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
       const s = start + 13 + i * 42;
       const x = city ? -4.60 : 4.64;
+      if(crossing!==null && Math.abs(s-crossing)<4.2)continue;
       const post = roadsidePost(roadCenter(s)+x,s);
       obstacles.push(post);
       add('concrete',post.x,groundHeight(x,s)+.38,start-s,2*post.halfWidth,.76,2*post.halfDepth,'#b5a491');
       add('glass',roadCenter(s)+x,groundHeight(x,s)+.69,start-s+.073,.097,.097,.028,'#ffc284');
     }
 
-    const carBatches = [];
+    const carBatches = [], watercraftParts=[];
     const dummy = new T.Object3D();
     function emitBatch(key,instances,[geometry,material,shadows,localMatrix,tinted=true]) {
       const batch = new T.InstancedMesh(geometry, material, instances.length);
@@ -674,7 +689,14 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
       batch.computeBoundingSphere();
       group.add(batch);
-      if (key in streetViewRange) promenade.meshes.push({mesh:batch,s:start+CHUNK/2,range:streetViewRange[key]});
+      if (key in streetViewRange) {
+        const item={mesh:batch,s:start+CHUNK/2,range:streetViewRange[key]};
+        if(key==='watercraft'){
+          item.s=start-instances[0][2];
+          watercraftParts.push(item);
+        }
+        promenade.meshes.push(item);
+      }
       if (key.startsWith('yacht')) promenade.meshes.push({mesh:batch,s:start+CHUNK/2,range:360+CHUNK/2});
       if (gardenKeys.has(key)) promenade.meshes.push({mesh:batch,s:start-instances[0][2],range:185});
       if (key==='parkedSedan' || key==='parkedWagon' || key==='carShadow') carBatches.push(batch);
@@ -685,12 +707,25 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     }
 
     scene.add(group);
-    chunks.set(index,{group,obstacles,rideables,carBatches,decor:promenade.meshes,stops:promenade.stops});
+    chunks.set(index,{group,obstacles,rideables,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
+  const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
+  const signalLamps=['lamp_green','lamp_amber','lamp_red'].map((name,i)=>{
+    const lamp=lamps[name];
+    lamp.emissive.set(['#46f398','#ffbd37','#ff3929'][i]);
+    lamp.color.multiplyScalar(.35);
+    return lamp;
+  });
+  let activeLamp=-1;
   let lastChunk = Infinity, previousSeed;
   return {
     update(distance,rideSeed) {
+      const t=clock.value%32, phase=t<21?0:t<24?1:2;
+      if(phase!==activeLamp){
+        signalLamps.forEach((lamp,i)=>{lamp.emissiveIntensity=i===phase?1.8:.008;});
+        activeLamp=phase;
+      }
       const current = Math.floor(distance / CHUNK);
       if (current !== lastChunk || rideSeed !== previousSeed) {
         for (const [index, {group}] of chunks) {
@@ -704,6 +739,11 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
           chunks.delete(index);
         }
         for (let i = current - 2; i <= current + 6; i++) if (!chunks.has(i)) fillChunk(i,rideSeed);
+        for(const [index,{watercraftParts}] of chunks){
+          if(!watercraftParts.length)continue;
+          const range=watercraftAppears(index,rideSeed)?streetViewRange.watercraft:0;
+          for(const part of watercraftParts)part.range=range;
+        }
         lastChunk = current;
         previousSeed=rideSeed;
       }

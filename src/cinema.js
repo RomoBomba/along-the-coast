@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { CHUNK, roadCenter } from './coastline.js';
+import { surfaceHeightAt } from './road-surface.js';
+import { boxObstacle } from './collision.js';
 import { parkCinemaCars } from './parking.js';
 
 function filmMaterial(clock) {
@@ -96,12 +98,12 @@ export function addCinema(index,add,solidBox,reservations,obstacles,rideSeed) {
   solidBox('concrete',sign,2,-13.28,.34,4,.34,'#526a65');
   add('concrete',sign,4.28,-13,5.45,2.78,.24,'#3f665f',-.15);
   add('marquee',sign-.021,4.28,-12.85,5.37,2.65,1,'#ffffff',-.15);
-  const kiosk=cx+16;
-  solidBox('concrete',kiosk,1.19,-14,3.3,2.3,3.1,'#c3795d');
-  add('panes',kiosk,1.50,-12.43,2.63,.98,.08,'#435f64');
-  add('panes',kiosk-1.67,1.5,-14,.07,.98,2.29,'#456267');
-  add('concrete',kiosk,2.51,-14,4.16,.31,3.88,'#f1c18a');
-  add('concrete',kiosk,.96,-12.37,3.26,.13,.35,'#e0bc94');
+  const cartX=cx+16, cartS=start+14, cartYaw=-.48;
+  const cartFloor=surfaceHeightAt(cartX,cartS);
+  add('boatContact',cartX,cartFloor+.009,start-cartS,1.46,1,.88,'#ffffff',cartYaw);
+  add('foodCart',cartX,cartFloor,start-cartS,1,1,1,'#ffffff',cartYaw);
+  // The lantern, handles and canopy overhang the narrower chassis.
+  obstacles.push({...boxObstacle(cartX,cartS,2.05,1.20,cartYaw),kind:'fixture'});
 
   parkCinemaCars(index,rideSeed,cx,add,obstacles);
 }

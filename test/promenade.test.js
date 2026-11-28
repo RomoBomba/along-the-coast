@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4 } from 'three';
-import { CHUNK, landmarkAt, roadCenter } from '../src/coastline.js';
+import { CHUNK, landmarkAt, roadCenter, shoreOffset, WATER_LEVEL } from '../src/coastline.js';
 import { bikeHits, boxObstacle } from '../src/collision.js';
 import { cityGeometry } from '../src/city-backdrop.js';
 import { gardenSite, gardenGeometry, gardenPlants } from '../src/garden-path.js';
-import { beachEntrance, boardwalkGeometry, courtyardSite } from '../src/promenade.js';
+import { beachEntrance, boardwalkGeometry, courtyardSite, furnishBeach, watercraftAppears } from '../src/promenade.js';
+import { beachBench } from '../src/shore-walk.js';
 import { makeSurfaceProbe, rideableSurface } from '../src/rideable-props.js';
 import { surfaceHeightAt } from '../src/road-surface.js';
 
@@ -104,4 +105,43 @@ test('the skyline stays inland across the lagoon, outside the dunes and within i
     g.dispose();
   }
   for(const index of [4,5,6,7,8,16,17])assert.equal(cityGeometry(index),null);
+});
+
+test('loungers occupy open beach away from benches, including across chunk boundaries',()=>{
+  const chairs=[],benches=[],counts=new Set(),locations=new Set();
+  for(let index=-120;index<=120;index++){
+    const start=index*CHUNK,path=beachEntrance(index,[]),bench=path && beachBench(path,[]);
+    const reserve=path?[{left:path.x+path.dx-1,right:path.x+1,front:path.s-1,back:path.s+path.ds+1}]:[];
+    const parts=[],obstacles=[];
+    furnishBeach(index,path,bench,[],reserve,obstacles,(...p)=>parts.push(p));
+    if(bench)benches.push(bench);
+    const group=parts.filter(p=>p[0]==='lounger');
+    counts.add(group.length);
+    if(group.length)locations.add(Boolean(path));
+    for(const [,x,,z] of group){
+      const s=start-z,fromShore=x-roadCenter(s)-shoreOffset(s);
+      assert.ok(fromShore>3 && fromShore<5 && bikeHits(x,s,0,obstacles));
+      chairs.push(s);
+    }
+    if(!path)continue;
+    assert.ok(parts.some(p=>p[0]==='picnicTable'));
+    for(let t=0;t<=1;t+=.1)
+      assert.ok(!bikeHits(path.x+t*path.dx,path.s+t*path.ds,Math.atan2(-path.dx,path.ds),obstacles));
+  }
+  assert.deepEqual(counts,new Set([0,1,2]));
+  assert.deepEqual(locations,new Set([true,false]));
+  for(const s of chairs)assert.ok(benches.every(b=>Math.abs(b.s-s)>=28));
+});
+
+test('the occasional watercraft has a stable berth to the seated rider’s left',()=>{
+  const index=1,start=index*CHUNK,path=beachEntrance(index,[]),bench=beachBench(path,[]);
+  const parts=[];
+  furnishBeach(index,path,bench,[],[],[],(...p)=>parts.push(p));
+  const craft=parts.filter(p=>p[0]==='watercraft');
+  assert.equal(craft.length,1);
+  const [,x,y,z]=craft[0],s=start-z;
+  assert.ok(bench.s-s>=28 && x<roadCenter(s)+shoreOffset(s)-4 && y<WATER_LEVEL);
+  const visits=Array.from({length:100},(_,seed)=>watercraftAppears(index,seed));
+  assert.ok(visits.includes(true) && visits.includes(false));
+  for(let seed=99;seed>=0;seed--)assert.equal(watercraftAppears(index,seed),visits[seed]);
 });

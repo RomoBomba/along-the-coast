@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { bikes, makeBike, makeContactShadow } from './bike.js';
-import { loadSceneryModels } from './scenery-models.js';
+import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeWater, sunset, fogColor } from './world.js';
 import { roadCenter, shoreOffset, districtAt, bridgeLift, cinemaStation, stationDistance } from './coastline.js';
@@ -278,13 +278,14 @@ function run(sceneryModels) {
     };
   }
 
+  const streetReady=prepareStreetGraphics(renderer,scene,camera,sceneryModels);
   async function chooseRide() {
     const version=++request, rider=wantedRider, spec=wantedBike;
     go.disabled=true;
     message.textContent='';
     picker.setAttribute('aria-busy','true');
     try {
-      const [ready,rig]=await Promise.all([seat.prepare(rider),bike.prepare(spec)]);
+      const [ready,rig]=await Promise.all([seat.prepare(rider),bike.prepare(spec),streetReady]);
       if(version!==request)return;
       if (mounted && mounted.spec!==spec) dissolveBike();
       const yaw=bike.fork.rotation.y;
@@ -549,9 +550,7 @@ function run(sceneryModels) {
     const roadYaw=roadHeading(distance);
     reversing=brake && speed<.025 && (reversing || obstructed || brakeHeldAtRest>=.25);
     reverseSpeed=reversing ? damp(reverseSpeed,1.60,5.1,dt) : 0;
-    const turnLimit=.224+.25/(1+speed*.20);
     const yaw=bike.root.rotation.y;
-    const targetYaw=reversing && yawInput===0 ? yaw : -roadYaw-steer*(reversing ? -.56 : turnLimit);
 
     const signedSpeed=reversing ? -reverseSpeed : speed;
     const film=cinemaStation(distance);
@@ -563,7 +562,9 @@ function run(sceneryModels) {
     const facing=-yaw-roadYaw;
     const edgeCorrection=edge*3.9*Math.min(1,Math.abs(signedSpeed)/3);
     const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
-    lateralVelocity=signedSpeed===0 ? 0 : damp(lateralVelocity,lateralGoal,sand ? 4.5 : 8.7,dt);
+    // At parking speed the tyres track the chassis, including a gear change.
+    const grip=(sand ? 4.5 : 8.7)+12*(1-clamp(Math.abs(signedSpeed)/5,0,1));
+    lateralVelocity=signedSpeed===0 ? 0 : damp(lateralVelocity,lateralGoal,grip,dt);
     const advance=signedSpeed*Math.cos(facing)*dt;
     const movement=moveBike(distance,lateral,advance,lateralVelocity*dt,yaw,blocked);
     const traveled=movement.distance-distance;
@@ -571,7 +572,8 @@ function run(sceneryModels) {
     distance=movement.distance;
     lateral=movement.lateral;
     const travel=Math.hypot(traveled,sideTravel);
-    const nextYaw=steeringAfterTravel(yaw,targetYaw,travel,dt,reversing ? 4.4 : sand ? 4.8 : 8.1);
+    const wheelTravel=Math.sign(signedSpeed)*travel;
+    const nextYaw=steeringAfterTravel(yaw,roadYaw,steer,wheelTravel,Math.abs(signedSpeed),dt,sand ? 4.8 : 8.1);
     if (nextYaw!==yaw && !blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     if (movement.hitSide) {
       lateralVelocity*=.36;
@@ -585,7 +587,6 @@ function run(sceneryModels) {
       contactTime=.25;
     } else if (Math.abs(traveled)>.00001) obstructed=false;
 
-    const wheelTravel=Math.sign(traveled)*travel;
     wheelTravelTotal-=wheelTravel;
     driveTime+=dt;
     setText(district,districtAt(distance));

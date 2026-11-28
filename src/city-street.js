@@ -7,6 +7,8 @@ const wrap=(index,period)=>((index%period)+period)%period;
 export const hasSportsCourt=index=>wrap(index,24)===2;
 export const hasBuildingSite=index=>wrap(index,36)===11;
 export const streetViewRange={
+  herbBox:85, onionBox:85, foodCart:155, signal:190,
+  lounger:125, picnicTable:130, watercraft:165,
   courtFloor:230, courtFoundation:230, basketHoop:220, gameBall:95, rail:155,
   bakery:160, banana:180, strelitzia:110, utilityCover:90,
   parkingSign:160, noEntry:160, speedSign:160, advertTower:300, radioPoster:300, buildingSite:290,
@@ -100,6 +102,37 @@ export function streetBlock(index,add,reservations,obstacles) {
         model('strelitzia',x-.8,surfaceHeightAt(x-.8,s-2.1),s-2.1,-.92,.93);
         return;
       }
+    },
+    kitchenGarden(fronts) {
+      if(fronts.length<2)return;
+      const [a,b]=fronts, near=a.s+a.depth/2+2.4, far=b.s-b.depth/2-2.4;
+      if(far<near)return;
+      for(const s of [(near+far)/2,near,far])for(const lateral of [14.15,12.5]){
+        const x=roadCenter(s)+lateral;
+        if(reservations.some(r=>r.left<x+.65 && r.right>x-.65 && r.front<s+1.1 && r.back>s-1.1))continue;
+        reserve(x,s,1.3,2.2);
+        for(const [key,ds,yaw] of [['herbBox',-.46,1.49],['onionBox',.46,1.68]]){
+          model(key,x,surfaceHeightAt(x,s+ds),s+ds,yaw);
+          solid(x,s+ds,.56,.36,yaw);
+        }
+        return;
+      }
+    },
+    crossing(entry,planters) {
+      // Find the nearest clear opening from the boardwalk to the hotel sidewalk.
+      for(const offset of [0,3.5,-3.5,6,-6,9,-9]){
+        const s=entry+offset,x=roadCenter(s);
+        if(s-start<4 || s-start>CHUNK-4)continue;
+        if(planters.some(([, ,z, , ,length])=>Math.abs(start-z-s)<length/2+1.55))continue;
+        if(reservations.some(r=>r.left<x+10 && r.right>x+4 && r.front<s+1.65 && r.back>s-1.65))continue;
+        for(const side of [-1,1]){
+          const pole=s-side*2.65,px=roadCenter(pole)+side*4.7;
+          model('signal',px,surfaceHeightAt(px,pole),pole,side===1?0:Math.PI);
+          solid(px,pole,.15,.15,0);
+        }
+        return s;
+      }
+      return null;
     },
     details(area) {
       const phase=districtIndex(index);

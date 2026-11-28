@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { CHUNK, districtIndex, landmarkAt, roadCenter, shoreOffset } from './coastline.js';
+import { CHUNK, WATER_LEVEL, districtIndex, landmarkAt, randomFor, roadCenter, shoreOffset } from './coastline.js';
 import { surfaceHeightAt } from './road-surface.js';
 import { boxObstacle } from './collision.js';
 import { rideableSurface } from './rideable-props.js';
@@ -87,6 +87,59 @@ export function boardwalkGeometry(path,start) {
   return g;
 }
 
+export function watercraftAppears(index,rideSeed) {
+  return randomFor(Math.imul(index,0x9e3779b1)^Math.imul(rideSeed,0x85ebca6b))()<.35;
+}
+
+export function furnishBeach(index,path,bench,palms,reservations,obstacles,add) {
+  const coast=landmarkAt(index)?.kind;
+  if(coast==='lagoon' || coast==='cape')return;
+  const start=index*CHUNK;
+  const rnd=randomFor(Math.imul(index,0x85ebca6b)^0x2c9277b5);
+  function furniture(key,station,inland,width,depth,yaw) {
+    for(const shift of [0,3,-3,6,-6]){
+      const s=station+shift;
+      if(s<start+2 || s>start+CHUNK-2)continue;
+      if(key==='lounger' && bench && Math.abs(s-bench.s)<28)continue;
+      const x=roadCenter(s)+shoreOffset(s)+inland;
+      const c=Math.cos(yaw),n=Math.sin(yaw);
+      const halfX=(Math.abs(c)*width+Math.abs(n)*depth)/2;
+      const halfS=(Math.abs(n)*width+Math.abs(c)*depth)/2;
+      if(palms.some(([px,ps])=>Math.hypot(px-x,ps-s)<Math.hypot(halfX,halfS)+.55))continue;
+      const bounds={left:x-halfX-.33,right:x+halfX+.33,front:s-halfS-.33,back:s+halfS+.33};
+      if(reservations.some(r=>bounds.left<r.right && bounds.right>r.left && bounds.front<r.back && bounds.back>r.front))continue;
+      const ground=(dx,dz)=>surfaceHeightAt(x+dx*c+dz*n,s+dx*n-dz*c);
+      const left=ground(-width/2,0),right=ground(width/2,0);
+      const head=ground(0,-depth/2),foot=ground(0,depth/2);
+      const y=(left+right+head+foot)/4, pitch=Math.atan2(head-foot,depth), roll=Math.atan2(right-left,width);
+      add('boatContact',x,y+.012,start-s,width*.69,1,depth*.69,'#ffffff',yaw,pitch,roll);
+      add(key,x,y-.008,start-s,1,1,1,'#ffffff',yaw,pitch,roll);
+      reservations.push(bounds);
+      obstacles.push({...boxObstacle(x,s,width,depth,yaw),kind:'fixture'});
+      return;
+    }
+  }
+  if(path){
+    const end=path.s+path.ds, side=end-start>CHUNK/2?-1:1;
+    furniture('picnicTable',end+side*11.7,8.9,1.80,1.43,.22*side);
+  }
+  if(bench){
+    // Facing the sea (-X), the seated rider's left is +Z, or decreasing road distance.
+    const s=bench.s-30;
+    if(s>=start+2){
+      const x=roadCenter(s)+shoreOffset(s)-7;
+      add('watercraft',x,WATER_LEVEL-.035,start-s,1,1,1,'#ffffff',-.48);
+    }
+  }
+
+  const clusterChance=path ? .58 : .26;
+  if(rnd()>clusterChance)return;
+  // On other beaches the central band also protects benches in adjacent chunks.
+  const station=bench ? start+(bench.s-start<CHUNK/2?65:19) : start+33+rnd()*18;
+  furniture('lounger',station,3.85,.66,1.85,-1.43+rnd()*.18);
+  if(rnd()<.65)furniture('lounger',station+2.3,4.2,.66,1.85,-1.76+rnd()*.19);
+}
+
 export function promenadeChunk(index,art,group,reservations,obstacles,rideables) {
   const start=index*CHUNK,meshes=[],stops=[];
   function place(kind,x,y,s,yaw) {
@@ -157,6 +210,7 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
       mesh.receiveShadow=true;group.add(mesh);
       meshes.push({mesh,s,range:150});
       rideables.push(rideableSurface(geometry,new T.Matrix4()));
+      return path;
     },
   };
 }

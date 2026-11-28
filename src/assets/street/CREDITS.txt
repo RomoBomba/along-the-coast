@@ -15,3 +15,11 @@ https://tevy.dev/models/no-entry-sign
 https://tevy.dev/models/parking-sign
 https://tevy.dev/models/pedestrian-guardrail-straight
 https://tevy.dev/models/speed-limit-sign
+
+https://tevy.dev/models/foam-box-herb-planter
+https://tevy.dev/models/foam-box-spring-onion-planter
+https://tevy.dev/models/street-food-stall-cart
+https://tevy.dev/models/traffic-light
+https://tevy.dev/models/picnic-table
+https://tevy.dev/models/personal-watercraft
+https://tevy.dev/models/sun-lounger

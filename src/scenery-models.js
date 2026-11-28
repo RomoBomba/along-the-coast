@@ -29,6 +29,39 @@ import speedSignURL from './assets/street/speed-limit-sign.glb';
 import advertTowerURL from './assets/street/billboard-tower.glb';
 import buildingSiteURL from './assets/street/concrete-frame-build.glb';
 
+import herbBoxURL from './assets/street/foam-box-herb-planter.glb';
+import onionBoxURL from './assets/street/foam-box-spring-onion-planter.glb';
+import foodCartURL from './assets/street/street-food-stall-cart.glb';
+import signalURL from './assets/street/traffic-light.glb';
+import picnicTableURL from './assets/street/picnic-table.glb';
+import watercraftURL from './assets/street/personal-watercraft.glb';
+import loungerURL from './assets/street/sun-lounger.glb';
+
+const streetAndBeach={
+  herbBox:herbBoxURL, onionBox:onionBoxURL, foodCart:foodCartURL, signal:signalURL,
+  picnicTable:picnicTableURL, watercraft:watercraftURL, lounger:loungerURL,
+};
+
+export async function prepareStreetGraphics(renderer,scene,camera,models) {
+  // Upload the small atlases and compile the instanced variants while the rider loads.
+  const samples=new T.Group(), materials=new Set(), textures=new Set();
+  for(const key of Object.keys(streetAndBeach))for(const [geometry,material] of models[key]){
+    if(materials.has(material))continue;
+    materials.add(material);
+    if(material.map)textures.add(material.map);
+    if(material.emissiveMap)textures.add(material.emissiveMap);
+    const sample=new T.InstancedMesh(geometry,material,1);
+    sample.receiveShadow=true;
+    samples.add(sample);
+  }
+  try {
+    for(const texture of textures)renderer.initTexture(texture);
+    await renderer.compileAsync(samples,camera,scene);
+  } finally {
+    for(const mesh of samples.children)mesh.dispose();
+  }
+}
+
 export async function loadSceneryModels() {
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   async function parts(url, normalizeCar = true) {
@@ -58,6 +91,7 @@ export async function loadSceneryModels() {
     return meshes;
   }
   const objects={
+    ...streetAndBeach,
     lagoonRowboat:rowboatURL, lifeguard:lifeguardURL, boards:boardsURL, pump:pumpURL, gasKiosk:kioskURL,
     acacia:acaciaURL, cypress:cypressURL, floweringShrub:shrubURL,
     courtFloor:courtFloorURL, basketHoop:basketHoopURL, gameBall:gameBallURL, rail:railURL,
