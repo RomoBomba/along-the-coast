@@ -1,5 +1,6 @@
-import surf from './assets/music/surf-line.mp3';
-import night from './assets/music/night-promenade.mp3';
+import ghostDriver from './assets/music/John_Parr_-_Ghost_Driver_80082906.mp3';
+import soleSurvivor from './assets/music/TREAT_-_Sole_Survivor_68997010.mp3';
+import dangerCalling from './assets/music/Icon_-_Danger_Calling_1985_74087859.mp3';
 
 const byId = id => document.getElementById(id);
 const timestamp = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2,'0');
@@ -12,8 +13,9 @@ export function initRadio(openRadio) {
   const volume = byId('volume'), dial = byId('dial-base'), volOut = byId('vol-out');
   const input = byId('audio-files'), dropNotice = byId('drop-notice');
   const playlist = [
-    {name:'Линия прибоя', url:surf},
-    {name:'Ночной променад', url:night},
+    {name:'John Parr — Ghost Driver', url:ghostDriver},
+    {name:'Treat — Sole Survivor', url:soleSurvivor},
+    {name:'Icon — Danger Calling', url:dangerCalling},
   ];
   let selected = 0;
   let fileURL;
