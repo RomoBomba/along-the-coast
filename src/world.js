@@ -52,7 +52,7 @@ export function makeSky() {
     side: T.BackSide,
     depthWrite: false,
     toneMapped: false,
-    uniforms: { dome:{value:maps[0]}, arcade:{value:false}, sun:{value:sunset} },
+    uniforms: { dome:{value:maps[0]} },
     vertexShader: `
       varying vec3 ray;
       void main() {
@@ -63,26 +63,9 @@ export function makeSky() {
     fragmentShader: `
       varying vec3 ray;
       uniform sampler2D dome;
-      uniform bool arcade;
-      uniform vec3 sun;
       ${skyUvGLSL}
       void main() {
-        vec3 r = normalize(ray);
-        vec3 skyColor=texture2D(dome,skyUv(r)).rgb;
-        if(arcade){
-          // Draw the arcade disc at screen resolution, independent of panorama size.
-          float d=length(r-sun);
-          float aa=max(fwidth(d),.00015);
-          float disc=1.-smoothstep(.066-aa,.066+aa,d);
-          float h=(r.y-sun.y)/.066;
-          float phase=fract((h+1.)*4.+.18);
-          float edge=max(fwidth(h)*4.,.018);
-          float cut=smoothstep(.02,.02+edge,phase)*(1.-smoothstep(.29-edge,.29,phase));
-          float ink=1.-cut*(1.-smoothstep(-.19,.34,h));
-          vec3 band=mix(vec3(1.,.32,.43),vec3(1.,.94,.62),smoothstep(-1.,.92,h));
-          skyColor=mix(skyColor,band,disc*ink);
-        }
-        gl_FragColor=vec4(skyColor,1.);
+        gl_FragColor=vec4(texture2D(dome,skyUv(normalize(ray))).rgb,1.);
       }
     `,
   });

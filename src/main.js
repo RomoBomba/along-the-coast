@@ -112,7 +112,7 @@ function run(sceneryModels) {
       water:{deep:'#397e85', shallows:'#75a499', farWater:'#ab9790', beachGlow:'#987b6b', foam:'#f6dbc1', gold:'#ffcc73', mist:'#eeb181'},
     },
     arcade: {
-      index:1, sunY:.085, sky:'#b2a4e5', ground:'#735a80', key:'#ffabaf', fill:'#a4a6ff',
+      index:1, sunY:.032, sky:'#b2a4e5', ground:'#735a80', key:'#ffabaf', fill:'#a4a6ff',
       hemiPower:.85, keyPower:1.42, fillPower:.51, fog:'#bd829f', density:.0058, exposure:.91, environment:.18,
       water:{deep:'#283d64', shallows:'#6d7292', farWater:'#82759e', beachGlow:'#675174', foam:'#d9c8da', gold:'#ff8b93', mist:'#b378a4'},
     },
@@ -121,7 +121,6 @@ function run(sceneryModels) {
   function selectLook(id) {
     const preset = looks[id];
     sky.material.uniforms.dome.value = sky.userData.maps[preset.index];
-    sky.material.uniforms.arcade.value=id==='arcade';
     sunset.set(-.46947,preset.sunY,-.88295).normalize();
     sunVector.copy(sunset).multiplyScalar(95);
     hemisphere.color.set(preset.sky);
