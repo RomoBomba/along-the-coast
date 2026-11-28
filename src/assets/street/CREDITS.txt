@@ -1,0 +1,17 @@
+Автор моделей — tevy. Лицензия CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+Для автономной игры использованы облегчённые версии. Карты цвета встроены в GLB, материалы упрощены, на щит добавлен оригинальный плакат радио «Прибой».
+
+https://tevy.dev/models/anti-slip-manhole-cover
+https://tevy.dev/models/bakers-awning-stall
+https://tevy.dev/models/banana-plant
+https://tevy.dev/models/basketball-court
+https://tevy.dev/models/basketball-hoop
+https://tevy.dev/models/basketball
+https://tevy.dev/models/billboard-tower
+https://tevy.dev/models/bird-of-paradise-plant
+https://tevy.dev/models/concrete-frame-build
+https://tevy.dev/models/no-entry-sign
+https://tevy.dev/models/parking-sign
+https://tevy.dev/models/pedestrian-guardrail-straight
+https://tevy.dev/models/speed-limit-sign

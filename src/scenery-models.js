@@ -14,6 +14,20 @@ import boardsURL from './assets/stops/boards.glb';
 import pumpURL from './assets/stops/pump.glb';
 import kioskURL from './assets/stops/kiosk.glb';
 
+import courtFloorURL from './assets/street/basketball-court.glb';
+import basketHoopURL from './assets/street/basketball-hoop.glb';
+import gameBallURL from './assets/street/basketball.glb';
+import railURL from './assets/street/pedestrian-guardrail-straight.glb';
+import bakeryURL from './assets/street/bakers-awning-stall.glb';
+import bananaURL from './assets/street/banana-plant.glb';
+import strelitziaURL from './assets/street/bird-of-paradise-plant.glb';
+import utilityCoverURL from './assets/street/anti-slip-manhole-cover.glb';
+import parkingSignURL from './assets/street/parking-sign.glb';
+import noEntryURL from './assets/street/no-entry-sign.glb';
+import speedSignURL from './assets/street/speed-limit-sign.glb';
+import advertTowerURL from './assets/street/billboard-tower.glb';
+import buildingSiteURL from './assets/street/concrete-frame-build.glb';
+
 export async function loadSceneryModels() {
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   async function parts(url, normalizeCar = true) {
@@ -40,10 +54,17 @@ export async function loadSceneryModels() {
     });
     return meshes;
   }
-  const [parkedSedan,parkedWagon,lagoonRowboat,promenade,lifeguard,boards,pump,gasKiosk,acacia,cypress,floweringShrub]=await Promise.all([
-    parts(sedanURL),parts(wagonURL),parts(rowboatURL,false),loader.loadAsync(promenadeURL),
-    parts(lifeguardURL,false),parts(boardsURL,false),parts(pumpURL,false),parts(kioskURL,false),
-    parts(acaciaURL,false),parts(cypressURL,false),parts(shrubURL,false),
+  const objects={
+    lagoonRowboat:rowboatURL, lifeguard:lifeguardURL, boards:boardsURL, pump:pumpURL, gasKiosk:kioskURL,
+    acacia:acaciaURL, cypress:cypressURL, floweringShrub:shrubURL,
+    courtFloor:courtFloorURL, basketHoop:basketHoopURL, gameBall:gameBallURL, rail:railURL,
+    bakery:bakeryURL, banana:bananaURL, strelitzia:strelitziaURL, utilityCover:utilityCoverURL,
+    parkingSign:parkingSignURL, noEntry:noEntryURL, speedSign:speedSignURL,
+    advertTower:advertTowerURL, buildingSite:buildingSiteURL,
+  };
+  const [props,parkedSedan,parkedWagon,promenade]=await Promise.all([
+    Promise.all(Object.entries(objects).map(async ([key,url])=>[key,await parts(url,false)])),
+    parts(sedanURL),parts(wagonURL),loader.loadAsync(promenadeURL),
   ]);
-  return {parkedSedan,parkedWagon,lagoonRowboat,lifeguard,boards,pump,gasKiosk,acacia,cypress,floweringShrub,promenadeModels:promenade.scene};
+  return {...Object.fromEntries(props),parkedSedan,parkedWagon,promenadeModels:promenade.scene};
 }

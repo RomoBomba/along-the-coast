@@ -6,6 +6,7 @@ import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
 import asphaltURL from './assets/asphalt.jpg';
 import { makePromenadeArt } from './promenade-art.js';
+import { hasSportsCourt, hasBuildingSite, radioPosterMaterial, streetBlock, streetViewRange } from './city-street.js';
 import { cityGeometry, cityMaterial } from './city-backdrop.js';
 import { promenadeChunk } from './promenade.js';
 import { addHotelParking } from './parking.js';
@@ -354,6 +355,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   const surfaceProbe=makeSurfaceProbe();
   const variants = {
     concrete: [new T.BoxGeometry(), roadside, true],
+    courtFoundation:[new T.BoxGeometry(),roadside,false],
+    radioPoster:[new T.PlaneGeometry(),radioPosterMaterial(),false],
     planter: [planterGeometry(),roadside,true],
     planterSoil: [new T.BoxGeometry(),roadside,false],
     glass: [new T.BoxGeometry(), glass, false],
@@ -369,7 +372,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
   Object.assign(meshParts,otherModels);
   const gardenKeys=new Set(['acacia','cypress','floweringShrub']);
-  const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef']);
+  const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef','courtFloor']);
   const beach = beachMaterial(travel);
   const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), vertexColors: true, roughness: .96 });
   const whitePaint = new T.MeshStandardMaterial({ color: '#d4c5ab', roughness: .98 });
@@ -516,8 +519,11 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       }
     }
 
+    const block=streetBlock(index,add,buildings,obstacles);
     if (city || transition) {
-      hotel(17 + rnd()*3.8,start+21+rnd()*4.4,10+rnd()*4,15+rnd()*6,city ? 5+Math.floor(rnd()*4) : 3, true);
+      if(hasSportsCourt(index))block.court();
+      else if(hasBuildingSite(index))block.construction();
+      else hotel(17 + rnd()*3.8,start+21+rnd()*4.4,10+rnd()*4,15+rnd()*6,city ? 5+Math.floor(rnd()*4) : 3, true);
       if (city) {
         hotel(22+rnd()*4.5,start+54+rnd()*7,11+rnd()*6,17+rnd()*6,5+Math.floor(rnd()*5),false);
         hotel(43+rnd()*8,start+48+rnd()*12,13+rnd()*5,19+rnd()*8,6+Math.floor(rnd()*6),true);
@@ -532,6 +538,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       const planters = transition ? 2 : 5;
       for (let i = 0; i < planters; i++) {
         const s = walkStart + 8.3 + i * 15.1;
+        if(hasSportsCourt(index) && Math.abs(s-(start+22))<5)continue;
         const lateral = 9.7;
         const x = roadCenter(s) + lateral;
         const z = start - s;
@@ -557,6 +564,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     addHotelParking(index,streetFronts,add,buildings,obstacles);
     promenade.courtyard(streetFronts);
     promenade.garden(streetFronts,add);
+    if(phase===1)block.bakery();
+    block.details(area);
 
     const leftPalms = city ? 10 : transition || greenery ? 8 : 4;
     for (let i=0; i<leftPalms; i++) {
@@ -645,10 +654,11 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         if (tinted) batch.setColorAt(i,color(hue));
         if (rideable) rideables.push(rideableSurface(geometry,dummy.matrix));
       }
-      batch.castShadow = shadows && !gardenKeys.has(key);
+      batch.castShadow = shadows && !gardenKeys.has(key) && (!(key in streetViewRange) || key==='bakery' || key==='basketHoop');
       batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
       batch.computeBoundingSphere();
       group.add(batch);
+      if (key in streetViewRange) promenade.meshes.push({mesh:batch,s:start+CHUNK/2,range:streetViewRange[key]});
       if (gardenKeys.has(key)) promenade.meshes.push({mesh:batch,s:start-instances[0][2],range:185});
       if (key==='parkedSedan' || key==='parkedWagon' || key==='carShadow') carBatches.push(batch);
     }
