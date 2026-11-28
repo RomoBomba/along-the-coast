@@ -5,11 +5,11 @@ import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
-import { ROAD, roadCenter, roadHeading, shoreOffset, districtAt, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
+import { ROAD, roadCenter, roadHeading, shoreOffset, districtAt, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { makeBenchView } from './bench-view.js';
-import { makeShoreWalk } from './shore-walk.js';
+import { makeShoreWalk, withinArea } from './shore-walk.js';
 import { makeSurf } from './surf.js';
 import { initRadio } from './radio.js';
 import { surfaceAt, surfaceHeightAt } from './road-surface.js';
@@ -404,7 +404,7 @@ function run(sceneryModels) {
     if(walk.mode==='bike'){
       if(jump.airborne)return;
       const park={x:roadCenter(distance)+lateral,s:distance,yaw:bike.root.rotation.y};
-      if(!walk.dismount(park,world.beachStop(park.x,distance),Math.max(speed,reverseSpeed)))return;
+      if(!walk.dismount(park,world.walkStop(park.x,distance),Math.max(speed,reverseSpeed)))return;
       lateralVelocity=speed=reverseSpeed=steer=brakeHeldAtRest=0;
       cruise=reversing=obstructed=false;
       seat.onFoot(walker);
@@ -422,16 +422,17 @@ function run(sceneryModels) {
     let label='',note='';
     if(state==='ride'){
       if(walk.mode==='bike'){
-        const site=world.beachStop(x,distance);
-        if(site && Math.hypot(x-site.entry.x,distance-site.entry.s)<=13){
+        const site=world.walkStop(x,distance);
+        if(site){
           if(Math.max(speed,reverseSpeed)<=1.5)label='Сойти с байка';
-          else note='Спуск к морю · S — притормозить';
+          else note=site.parking?'Магазин «Бриз» · S — припарковаться':'Спуск к морю · S — притормозить';
         }
       }else{
         const action=walk.action();
         label={stand:'Встать',sit:'Сесть на скамью',mount:'На байк'}[action]??'';
         if(walk.mode==='bench')note='Обзор — потяни мышью или нажми стрелки';
-        if(walk.mode==='foot')note=Math.hypot(walk.x-walk.park.x,walk.s-distance)>36
+        if(walk.mode==='foot' && walk.site.parking)note='W / S — шаг · A / D — поворот · E у байка — сесть';
+        else if(walk.mode==='foot')note=Math.hypot(walk.x-walk.park.x,walk.s-distance)>36
           ? 'Байк у спуска · R — вернуться' : 'W / S — шаг · A / D — поворот';
       }
     }
@@ -585,7 +586,9 @@ function run(sceneryModels) {
     const station=stationDistance(distance);
     const forecourtAccess=clamp(Math.min(station+8,92-station)/14,0,1);
     // Measured from the road centre. The cinema and station keep their wider lots.
-    const rightEdge=22.25+Math.max(20*lotAccess,5*forecourtAccess);
+    const market=marketDistance(distance);
+    const marketAccess=clamp(Math.min(market,84-market)/14,0,1);
+    const rightEdge=22.25+Math.max(20*lotAccess,5*forecourtAccess,13*marketAccess);
     const facing=-yaw-roadYaw;
     const edgeCorrection=Math.max(0,lateral-rightEdge)*3.9*Math.min(1,Math.abs(signedSpeed)/3);
     const lateralGoal=signedSpeed*Math.sin(facing)*(sand ? .92 : 1)-edgeCorrection;
@@ -630,7 +633,7 @@ function run(sceneryModels) {
 
     wheelTravelTotal-=wheelTravel;
     driveTime+=dt;
-    setText(district,districtAt(distance));
+    setText(district,districtAt(distance,lateral));
     const shownSpeed=reversing ? Math.abs(wheelTravel)/dt : speed;
     const kmh=Math.round(shownSpeed*3.6);
     if(speedLabel.textContent!==String(kmh)) {
@@ -697,7 +700,7 @@ function run(sceneryModels) {
     const center = roadCenter(distance);
     const x = center+lateral;
     travel.value = distance;
-    world.update(distance,rideSeed);
+    world.update(distance,rideSeed,walk.mode==='bike'?x:walk.x,walk.mode==='bike'?distance:walk.s);
     updateShoreHUD(x);
     const ground=world.rideHeightAt(x,distance);
     const y=setBikeHeight(x,ground,dt);
@@ -732,6 +735,8 @@ function run(sceneryModels) {
       walker.rotation.y=walk.yaw;
       seat.step(walk,floor,world.rideHeightAt);
       // Frame the horizon from behind and the rider when orbiting in front.
+      const inside=walk.site.interior && withinArea(walk.x,walk.s,walk.site.interior);
+      walker.visible=!inside;
       const yaw=sitting?benchView.yaw:walk.yaw;
       const nx=Math.sin(yaw),nz=Math.cos(yaw);
       const rear=sitting?(1+Math.cos(yaw-.96))*.5:0;
@@ -742,6 +747,10 @@ function run(sceneryModels) {
       const cz=walker.position.z+nz*back-nx*shoulder;
       camera.position.set(cx,Math.max(floor+(sitting?1.10+2.65*Math.sin(benchView.pitch):1.80),world.rideHeightAt(cx,distance-cz)+.45),cz);
       camAim.set(walk.x-nx*ahead+nz*shoulder,floor+1.05,walker.position.z-nz*ahead-nx*shoulder);
+      if(inside){
+        camera.position.set(walk.x,floor+1.61,walker.position.z);
+        camAim.set(walk.x-nx,floor+1.53,walker.position.z-nz);
+      }
     } else if (camera.userData.cockpit) {
       camera.position.copy(seat.cockpitEye);
       bike.lean.localToWorld(camera.position);

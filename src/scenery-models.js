@@ -37,6 +37,23 @@ import picnicTableURL from './assets/street/picnic-table.glb';
 import watercraftURL from './assets/street/personal-watercraft.glb';
 import loungerURL from './assets/street/sun-lounger.glb';
 
+import marketHall from './assets/market/railway-station.glb';
+import marketCart from './assets/market/wire-shopping-trolley.glb';
+import marketNested from './assets/market/nested-shopping-trolley-row.glb';
+import marketTill from './assets/market/checkout-counter.glb';
+import marketFridge from './assets/market/glass-door-fridge-row.glb';
+import marketShelf from './assets/market/grocery-shelf-run.glb';
+import marketDairy from './assets/market/multideck-dairy-chiller.glb';
+import marketBaskets from './assets/market/stacked-shopping-baskets.glb';
+import marketBench from './assets/market/leather-banquette-bench.glb';
+import marketTable from './assets/market/marble-bistro-table.glb';
+import marketGalleryBench from './assets/market/gallery-bench.glb';
+
+import marketCoffeeCounter from './assets/market/coffee-bar-counter.glb';
+import marketEspresso from './assets/market/espresso-machine.glb';
+import marketSideboard from './assets/market/restaurant-server-station.glb';
+import marketChair from './assets/market/bentwood-cafe-chair.glb';
+
 const streetAndBeach={
   herbBox:herbBoxURL, onionBox:onionBoxURL, foodCart:foodCartURL, signal:signalURL,
   picnicTable:picnicTableURL, watercraft:watercraftURL, lounger:loungerURL,
@@ -91,6 +108,8 @@ export async function loadSceneryModels() {
     return meshes;
   }
   const objects={
+    marketHall, marketCart, marketNested, marketTill, marketFridge, marketShelf, marketDairy, marketBaskets, marketBench, marketTable,
+    marketCoffeeCounter, marketEspresso, marketSideboard, marketChair, marketGalleryBench,
     ...streetAndBeach,
     lagoonRowboat:rowboatURL, lifeguard:lifeguardURL, boards:boardsURL, pump:pumpURL, gasKiosk:kioskURL,
     acacia:acaciaURL, cypress:cypressURL, floweringShrub:shrubURL,

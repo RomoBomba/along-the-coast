@@ -1,4 +1,4 @@
-import { CHUNK, ROAD, districtIndex, groundHeight, roadCenter, roadHeight, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
+import { CHUNK, ROAD, districtIndex, groundHeight, roadCenter, roadHeight, marketLot, marketDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
   columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,8.7,10,10.9,12,13.3,14,16,
@@ -17,7 +17,7 @@ const WALKWAY_TRANSITION = 15*SAND_STRIP.maxStep;
 
 export function walkwaySpan(index) {
   const start = index*CHUNK;
-  if (landmarkAt(index)?.kind==='lagoon') return null;
+  if (marketDistance(start)===0 || landmarkAt(index)?.kind==='lagoon') return null;
   switch (districtIndex(index)) {
     case 3: return {start,length:WALKWAY_TRANSITION};
     case 10: return {start:start+CHUNK-WALKWAY_TRANSITION,length:WALKWAY_TRANSITION};
@@ -63,6 +63,7 @@ export function surfaceHeightAt(x,distance) {
 
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
+  if (marketLot(lateral,marketDistance(distance))>=0) return 'Асфальт';
   const t=lagoonStation(distance);
   if (Math.abs(t)<CHUNK && lagoonBank(lateral,t)<0) return 'Мелководье';
   if (cinemaLot(lateral,cinemaStation(distance))>=0 || stationLot(lateral,stationDistance(distance))>=0) return 'Гравий';

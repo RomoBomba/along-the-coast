@@ -1,0 +1,19 @@
+Магазин «Бриз». Модели Tevy, CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+Облегчённая геометрия и карты цвета. Здание вокзала переоборудовано под магазин с открытым входом и торговым залом. Старые двери и вокзальная мебель удалены, оконная столярка и остекление выполнены для игры.
+
+https://tevy.dev/models/checkout-counter
+https://tevy.dev/models/gallery-bench
+https://tevy.dev/models/glass-door-fridge-row
+https://tevy.dev/models/grocery-shelf-run
+https://tevy.dev/models/leather-banquette-bench
+https://tevy.dev/models/marble-bistro-table
+https://tevy.dev/models/multideck-dairy-chiller
+https://tevy.dev/models/nested-shopping-trolley-row
+https://tevy.dev/models/railway-station
+https://tevy.dev/models/stacked-shopping-baskets
+https://tevy.dev/models/wire-shopping-trolley
+https://tevy.dev/models/coffee-bar-counter
+https://tevy.dev/models/espresso-machine
+https://tevy.dev/models/restaurant-server-station
+https://tevy.dev/models/bentwood-cafe-chair

@@ -5,6 +5,14 @@ const range = (a,b) => Math.hypot(a.x-b.x,a.s-b.s);
 const nearSeat = 1.65;
 const nearBike = 2.1;
 
+export function withinArea(x,s,area) {
+  return x>=area.left && x<=area.right && s>=area.front && s<=area.back;
+}
+
+export function canDismount(park,site) {
+  return !!site && (site.parking ? withinArea(park.x,park.s,site.parking) : range(park,site.entry)<=13);
+}
+
 export function beachBench(path,palms) {
   for (const side of [1,-1]) {
     const x=path.x+.87*path.dx+side*1.85*path.nx;
@@ -18,18 +26,20 @@ export function makeShoreWalk(blocked) {
   const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,velocity:0,turnRate:0,gait:makeFootsteps()};
   function free(x,s) {
     const p=walk.park;
-    if (Math.hypot(x-p.x,s-p.s)>38 || blocked(x,s)) return false;
+    if (Math.hypot(x-p.x,s-p.s)>(walk.site.parking ? 55 : 38) || blocked(x,s)) return false;
     const dx=x-p.x,ds=s-p.s,c=Math.cos(p.yaw),n=Math.sin(p.yaw);
     return Math.abs(dx*c+ds*n)>.57 || Math.abs(ds*c-dx*n)>1.75;
   }
   function dismount(park,site,speed) {
-    if(walk.mode!=='bike' || Math.abs(speed)>1.5 || !site || range(park,site.entry)>13)return false;
+    if(walk.mode!=='bike' || Math.abs(speed)>1.5 || !canDismount(park,site))return false;
     walk.park={...park}; walk.site=site;
-    for(const side of [-1,1])for(const along of [0,-.85,.85]) {
-      const c=Math.cos(park.yaw),n=Math.sin(park.yaw);
+    const c=Math.cos(park.yaw),n=Math.sin(park.yaw);
+    const towardsDoor=site.door && (site.door.x-park.x)*c+(site.door.s-park.s)*n>0;
+    for(const side of (towardsDoor ? [1,-1] : [-1,1]))for(const along of [0,-.85,.85]) {
       const x=park.x+side*1.05*c-along*n,s=park.s+side*1.05*n+along*c;
       if(!free(x,s)) continue;
-      Object.assign(walk,{x,s,yaw:Math.atan2(x-site.bench.x,site.bench.s-s),mode:'foot',velocity:0,turnRate:0});
+      const target=site.door??site.bench;
+      Object.assign(walk,{x,s,yaw:Math.atan2(x-target.x,target.s-s),mode:'foot',velocity:0,turnRate:0});
       walk.gait.reset(walk);
       return true;
     }
@@ -54,7 +64,7 @@ export function makeShoreWalk(blocked) {
   function action() {
     if(walk.mode==='bench') return 'stand';
     if(walk.mode!=='foot') return null;
-    if(range(walk,walk.site.bench)<=nearSeat) return 'sit';
+    if(walk.site.bench && range(walk,walk.site.bench)<=nearSeat) return 'sit';
     return range(walk,walk.park)<=nearBike?'mount':null;
   }
   function interact() {

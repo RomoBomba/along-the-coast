@@ -37,9 +37,17 @@ export const LAGOON_CENTER = 10 * CHUNK;
 export const LAGOON_SHELF_END = 27;
 export const CINEMA_PERIOD = 36 * CHUNK;
 export const CINEMA_START = 5 * CHUNK;
+export const MARKET_START = 3 * CHUNK;
 export const STATION_START = 17 * CHUNK;
 export const lagoonStation = s => wrap(s, LAGOON_PERIOD) - LAGOON_CENTER;
 export const cinemaStation = s => wrap(s, CINEMA_PERIOD) - CINEMA_START;
+
+export const marketDistance = s => wrap(s,CINEMA_PERIOD)-MARKET_START;
+export function marketLot(x,t) {
+  const parking=Math.min(x-12,40-x,t-18,69-t);
+  const driveway=Math.min(x-3.65,17-x,5.4-Math.abs(t-18-.65*x));
+  return Math.max(parking,driveway);
+}
 
 export const stationDistance = s => wrap(s, CINEMA_PERIOD) - STATION_START;
 
@@ -87,8 +95,10 @@ export function landmarkAt(index) {
   return null;
 }
 
-export function districtAt(distance) {
+export function districtAt(distance,lateral=0) {
   const index=Math.floor(distance/CHUNK), area=landmarkAt(index);
+  const market=marketDistance(distance);
+  if(lateral>=8 && market>10 && market<74)return 'Магазин «Бриз»';
   if(area) return districtNames[area.kind];
   const phase = districtIndex(index);
   if (phase <= 2 || phase >= 11) return 'Городской пляж';
@@ -151,6 +161,11 @@ export function groundHeight(lateral, s) {
     terrain = shallows+(terrain-shallows)*smooth((bank-2)/bankWidth);
   }
   if (lateral>2) {
+    const market=marketDistance(s);
+    if(market>0 && market<CHUNK){
+      const level=smooth((lateral-3.82)/3)*smooth((48-lateral)/5)*smooth((market-1)/9)*smooth((82-market)/8);
+      terrain+=(.045-terrain)*level;
+    }
     const film=cinemaStation(s), gas=stationDistance(s);
     const local=film>=0 && film<CHUNK?film:gas;
     if(local>0 && local<CHUNK) {
