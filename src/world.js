@@ -6,6 +6,7 @@ import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
 import asphaltURL from './assets/asphalt.jpg';
 import { makePromenadeArt } from './promenade-art.js';
+import { cityGeometry, cityMaterial } from './city-backdrop.js';
 import { promenadeChunk } from './promenade.js';
 import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
@@ -341,6 +342,7 @@ function stoneGeometry(phase) {
 export function makeWorld(scene, travel, clock, sceneryModels) {
   const chunks = new Map();
   const {promenadeModels,...otherModels}=sceneryModels;
+  const skylineMaterial=cityMaterial();
   const promenadeArt=makePromenadeArt(promenadeModels);
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
   const glass = new T.MeshStandardMaterial({ roughness: .42, metalness: .09, emissive: color('#5d3231'), emissiveIntensity: .31 });
@@ -366,6 +368,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   Object.assign(variants,landmarkMeshes(variants.slab,clock));
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
   Object.assign(meshParts,otherModels);
+  const gardenKeys=new Set(['acacia','cypress','floweringShrub']);
   const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef']);
   const beach = beachMaterial(travel);
   const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), vertexColors: true, roughness: .96 });
@@ -382,6 +385,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const transition = !lagoon && (phase === 3 || phase === 10);
     const greenery = phase === 4 || phase === 5 || phase === 9;
     const group = new T.Group();
+    const skyline=cityGeometry(index);
+    if(skyline)group.add(new T.Mesh(skyline,skylineMaterial));
     const ground = new T.Mesh(strips(
       [SAND_STRIP.columns],start,CHUNK,SAND_STRIP.maxStep,groundHeight,
       (x,s)=>[(roadCenter(s)+x)/3.4,s/3.4],
@@ -551,6 +556,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
 
     addHotelParking(index,streetFronts,add,buildings,obstacles);
     promenade.courtyard(streetFronts);
+    promenade.garden(streetFronts,add);
 
     const leftPalms = city ? 10 : transition || greenery ? 8 : 4;
     for (let i=0; i<leftPalms; i++) {
@@ -639,10 +645,11 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         if (tinted) batch.setColorAt(i,color(hue));
         if (rideable) rideables.push(rideableSurface(geometry,dummy.matrix));
       }
-      batch.castShadow = shadows;
+      batch.castShadow = shadows && !gardenKeys.has(key);
       batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
       batch.computeBoundingSphere();
       group.add(batch);
+      if (gardenKeys.has(key)) promenade.meshes.push({mesh:batch,s:start-instances[0][2],range:185});
       if (key==='parkedSedan' || key==='parkedWagon' || key==='carShadow') carBatches.push(batch);
     }
 
@@ -660,7 +667,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       const current = Math.floor(distance / CHUNK);
       if (current !== lastChunk || rideSeed !== previousSeed) {
         for (const [index, {group}] of chunks) {
-          const refreshParking=rideSeed!==previousSeed && landmarkAt(index)?.kind==='station';
+          const refreshParking=rideSeed!==previousSeed && ['station','cinema'].includes(landmarkAt(index)?.kind);
           if (index >= current - 2 && index <= current + 6 && !refreshParking) continue;
           for (const mesh of group.children) {
             if (mesh.isInstancedMesh) mesh.dispose();

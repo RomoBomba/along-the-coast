@@ -162,3 +162,36 @@ test('station parking is repeatable on return and varies by stop and ride',()=>{
   const signature=cars=>cars.map(car=>[car[0],car[3],car[7],car[8]]);
   assert.notDeepEqual(signature(lineup(17,815)),signature(lineup(53,815)));
 });
+
+test('the drive-in redraws five occupied bays per ride and keeps its aisle clear',()=>{
+  const occupied=new Set(),paint=new Set(),patterns=new Set();
+  for(const index of [-31,5,41]){
+    const start=index*CHUNK;
+    for(let seed=0;seed<24;seed++){
+      const {obstacles,parts}=fixtures(index,seed);
+      const cars=parts.filter(([key])=>key==='parkedSedan'||key==='parkedWagon');
+      assert.equal(cars.length,5);
+      assert.equal(new Set(cars.map(car=>car[0])).size,2);
+      assert.deepEqual(fixtures(index,seed).parts,parts);
+      const slots=[];
+      for(const [,x,,z,,,,color,yaw] of cars) {
+        paint.add(color);
+        const slot=[Math.round((x-roadCenter(start+42))*2)/2,z].join(',');
+        occupied.add(slot);slots.push(slot);
+        for(const other of cars)if(other[1]!==x || other[3]!==z)
+          assert.ok(Math.hypot(x-other[1],z-other[3])>6);
+        // The nose points toward the screen at z=-73.
+        const angle=Math.atan2(x-roadCenter(start+42)-22,73+z);
+        assert.ok(Math.abs(yaw-angle)<.38);
+      }
+      patterns.add(slots.sort().join('/'));
+      for(let ds=0;ds<82;ds++){
+        const lat=ds<=48?.8+ds*.235:12.08-(ds-48)*.24;
+        assert.ok(!bikeHits(roadCenter(start+ds)+lat,start+ds,0,obstacles));
+      }
+    }
+  }
+  assert.equal(occupied.size,8);
+  assert.equal(paint.size,6);
+  assert.ok(patterns.size>10);
+});

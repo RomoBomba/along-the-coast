@@ -9,6 +9,7 @@ const meshopt = await readFile(path('../src/assets/bikes/meshoptimizer-LICENSE.t
 const motorcycles = await readFile(path('../src/assets/bikes/CREDITS.txt'), 'utf8');
 const cars = await readFile(path('../src/assets/cars/CREDITS.txt'), 'utf8');
 const promenade = await readFile(path('../src/assets/promenade-CREDITS.txt'), 'utf8');
+const gardens = await readFile(path('../src/assets/gardens/CREDITS.txt'), 'utf8');
 const stops = await readFile(path('../src/assets/stops/CREDITS.txt'), 'utf8');
 const rocketbox = await readFile(path('../src/assets/rocketbox-LICENSE.txt'), 'utf8');
 const result = await build({
@@ -37,6 +38,7 @@ Cars:
 ${cars}
 ${promenade}
 ${stops}
+${gardens}
 Meshoptimizer decoder:
 ${meshopt}
 */`)

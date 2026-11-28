@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { CHUNK, roadCenter } from './coastline.js';
-import { parkCar } from './parking.js';
+import { parkCinemaCars } from './parking.js';
 
 function filmMaterial(clock) {
   return new T.ShaderMaterial({
@@ -81,15 +81,7 @@ export function cinemaMeshes(clock) {
     carShadow:[new T.PlaneGeometry().rotateX(-Math.PI/2),shadeMaterial,false]};
 }
 
-const parking = [
-  ['parkedSedan',16,37,-.12,'#62bab4'],
-  ['parkedWagon',22,39,.21,'#456653'],
-  ['parkedSedan',35,52,.27,'#ba6762'],
-  ['parkedWagon',18,59,-.17,'#59828d'],
-  ['parkedSedan',27,56,.07,'#e1b477'],
-];
-
-export function addCinema(index,add,solidBox,reservations,obstacles) {
+export function addCinema(index,add,solidBox,reservations,obstacles,rideSeed) {
   const start=index*CHUNK, cx=roadCenter(start+42);
   reservations.push({left:cx+1,right:cx+50,front:start-3,back:start+CHUNK+3});
   const x=cx+22,z=-73,yaw=-.18;
@@ -111,7 +103,5 @@ export function addCinema(index,add,solidBox,reservations,obstacles) {
   add('concrete',kiosk,2.51,-14,4.16,.31,3.88,'#f1c18a');
   add('concrete',kiosk,.96,-12.37,3.26,.13,.35,'#e0bc94');
 
-  for (const [model,dx,ds,angle,paint] of parking) {
-    parkCar(add,obstacles,start,model,cx+dx,start+ds,angle,paint);
-  }
+  parkCinemaCars(index,rideSeed,cx,add,obstacles);
 }

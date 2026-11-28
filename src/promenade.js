@@ -3,6 +3,7 @@ import { CHUNK, districtIndex, landmarkAt, roadCenter, shoreOffset } from './coa
 import { surfaceHeightAt } from './road-surface.js';
 import { boxObstacle } from './collision.js';
 import { rideableSurface } from './rideable-props.js';
+import { gardenGeometry, gardenPlants, gardenSite } from './garden-path.js';
 import { atlasUV } from './promenade-art.js';
 
 const groundPlane=new T.PlaneGeometry().rotateX(-Math.PI/2);
@@ -121,6 +122,21 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
       place(kind,x,y,s,-Math.PI/2);
       const deck=new T.Matrix4().makeScale(kind==='cafe'?6.78:6.76,1,2*half).setPosition(x,y,start-s);
       rideables.push(rideableSurface(groundPlane,deck));
+    },
+    garden(fronts,add) {
+      const site=gardenSite(index,fronts,reservations);
+      if(!site)return;
+      reservations.push(site.bounds);
+      const geometry=gardenGeometry(site,start);
+      const path=new T.Mesh(geometry,art.material);
+      path.receiveShadow=true;
+      group.add(path);
+      meshes.push({mesh:path,s:site.s,range:200});
+      rideables.push(rideableSurface(geometry,new T.Matrix4()));
+      for(const {key,x,s,scale,radius,yaw} of gardenPlants(index,site)){
+        add(key,x,surfaceHeightAt(x,s)+.035,start-s,scale,scale,scale,'#ffffff',yaw);
+        if(radius)obstacles.push({x,distance:s,radius});
+      }
     },
     beach(palms) {
       const path=beachEntrance(index,palms);

@@ -5,7 +5,7 @@ import { randomFor } from './coastline.js';
 const ink='#284b49', cream='#f3dfbb', coral='#c57758';
 const tiles={plain:[4,4,12,12], towel:[322,20,160,80],
   cafe:[8,109,280,78], menu:[303,110,146,176], boards:[8,305,496,192],
-  terrace:[520,8,240,240],garden:[772,8,240,240]};
+  terrace:[520,8,240,240],garden:[772,8,240,240],path:[520,260,240,240],mulch:[772,260,240,240]};
 
 function atlas() {
   const canvas=document.createElement('canvas');
@@ -64,6 +64,18 @@ function atlas() {
     ...[-1.25,0,1.25].map(x=>[x,.60,.36,.29,.5])]);
   paving('garden',5.66,6.76,[[0,-1.66,1.48,.68,.55],[-1.79,-1.62,.48,.43,.60],
     [1.88,-.98,.52,.48,.65]]);
+  paving('path',4,6.8,[]);
+  const [mx,my,mw,mh]=tiles.mulch;
+  fill(mx-2,my-2,mw+4,mh+4,'#a39178');
+  for(let i=0;i<5700;i++){
+    const tone=Math.floor(100+rnd()*84);
+    fill(mx+rnd()*mw,my+rnd()*mh,.6+rnd()*2,.8+rnd()*1.8,
+      'rgb('+tone+','+Math.floor(tone*.88)+','+Math.floor(tone*.72)+')');
+  }
+  ctx.save();ctx.translate(mx+mw*.5,my+mh*.5);ctx.scale(mw*.42,mh*.39);
+  const contact=ctx.createRadialGradient(0,0,0,0,0,1);
+  contact.addColorStop(0,'rgba(40,39,26,.52)');contact.addColorStop(.7,'rgba(54,48,33,.28)');
+  contact.addColorStop(1,'rgba(54,48,33,0)');ctx.fillStyle=contact;ctx.fillRect(-1,-1,2,2);ctx.restore();
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   return map;

@@ -64,7 +64,7 @@ export function addLandmark(index,area,add,solidBox,reservations,obstacles,rideS
   if (area.kind==='station') return addStation(index,add,reservations,obstacles,rideSeed);
   if (area.kind==='rescue') return addRescueBeach(index,add,reservations,obstacles);
   if (area.kind==='lagoon') return addLagoon(index,add,reservations,obstacles);
-  if (area.kind==='cinema') return addCinema(index,add,solidBox,reservations,obstacles);
+  if (area.kind==='cinema') return addCinema(index,add,solidBox,reservations,obstacles,rideSeed);
   const start=index*CHUNK;
   const rnd=randomFor(17421+index*7591);
   const shore=s=>roadCenter(s)+shoreOffset(s);

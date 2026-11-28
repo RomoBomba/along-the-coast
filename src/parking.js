@@ -19,8 +19,26 @@ export function parkCar(add,obstacles,start,model,x,s,yaw,color) {
   obstacles.push(parkedCarObstacle(x,s,width,length,yaw,model));
 }
 
+function parkingRandom(index,rideSeed) {
+  return randomFor(Math.imul(rideSeed,0x85ebca6b) ^ Math.imul(index,0x9e3779b1));
+}
+
+export function parkCinemaCars(index,rideSeed,cx,add,obstacles) {
+  const rnd=parkingRandom(index,rideSeed);
+  const spaces=[[17,35],[23.5,36],[30,34],[37,36],[18,54],[24.5,56],[31.5,54],[38,55]];
+  const models=['parkedSedan','parkedWagon','parkedSedan','parkedWagon',
+    rnd()<.5?'parkedSedan':'parkedWagon'];
+  const paints=[...paint], start=index*CHUNK;
+  for(const model of models) {
+    const [dx,ds]=spaces.splice(Math.floor(rnd()*spaces.length),1)[0];
+    const yaw=Math.atan2(dx-22,73-ds)*.63+(rnd()-.5)*.08;
+    const color=paints.splice(Math.floor(rnd()*paints.length),1)[0];
+    parkCar(add,obstacles,start,model,cx+dx,start+ds,yaw,color);
+  }
+}
+
 export function parkStationCars(index,rideSeed,x,centers,add,obstacles) {
-  const rnd=randomFor(Math.imul(rideSeed,0x85ebca6b) ^ Math.imul(index,0x9e3779b1));
+  const rnd=parkingRandom(index,rideSeed);
   const vacant=Math.floor(rnd()*centers.length);
   const models=['parkedSedan','parkedWagon',rnd()<.5?'parkedSedan':'parkedWagon'];
   const paints=[...paint];
