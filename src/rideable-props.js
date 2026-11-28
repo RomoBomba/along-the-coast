@@ -29,12 +29,14 @@ export function planterGeometry() {
   return geometry;
 }
 
-export function rideableSurface(geometry,matrix) {
+export function rideableSurface(geometry,matrix,ceiling=Infinity) {
   if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const bounds=geometry.boundingBox.clone().applyMatrix4(matrix);
+  bounds.max.y=Math.min(bounds.max.y,ceiling);
   return {
     geometry,
     matrix:matrix.clone(),
-    bounds:geometry.boundingBox.clone().applyMatrix4(matrix),
+    bounds,
   };
 }
 

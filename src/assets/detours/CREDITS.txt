@@ -1,0 +1,32 @@
+Tevy, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+Lighthouse v2 — https://tevy.dev/models/lighthouse
+Wheel Loader v1 — https://tevy.dev/models/wheel-loader
+Blasted Road Cutting v1 — https://tevy.dev/models/road-cutting
+Static LOD2 models with consolidated meshes and embedded reduced textures.
+Great Hall Fireplace — https://tevy.dev/models/great-hall-fireplace
+Armchair — https://tevy.dev/models/armchair
+Round Steel Street Table — https://tevy.dev/models/round-steel-street-table
+Lying Book Stack — https://tevy.dev/models/lying-book-stack
+Blue Enamel Coffee Pot — https://tevy.dev/models/blue-enamel-coffee-pot
+Blue Enamel Mug — https://tevy.dev/models/blue-enamel-mug
+Persian Wool Rug — https://tevy.dev/models/persian-wool-rug
+Granite Pond Edge Stone 2 — https://tevy.dev/models/granite-pond-edge-stone-2
+Granite Pond Edge Stone 3 — https://tevy.dev/models/granite-pond-edge-stone-3
+Caged Tomato Plant — https://tevy.dev/models/caged-tomato-plant
+Campfire Ring — https://tevy.dev/models/campfire-ring
+Camping Tent — https://tevy.dev/models/camping-tent
+Galvanized Bucket With Trout — https://tevy.dev/models/galvanized-bucket-with-trout
+Rolled Sleeping Bag — https://tevy.dev/models/rolled-sleeping-bag
+Camp Hatchet — https://tevy.dev/models/camp-hatchet
+Pump Water Filter — https://tevy.dev/models/pump-water-filter
+Doorways and windows adapted for the playable keeper’s house. Static props use reduced meshes and textures.
+chopping block — https://tevy.dev/models/chopping-block
+dead thornbush — https://tevy.dev/models/dead-thornbush
+dry corn row — https://tevy.dev/models/dry-corn-row
+frontier notice board — https://tevy.dev/models/frontier-notice-board
+nightstand — https://tevy.dev/models/nightstand
+brass candelabra — https://tevy.dev/models/brass-candelabra
+library oak bookcase — https://tevy.dev/models/library-oak-bookcase
+dining table — https://tevy.dev/models/dining-table
+dining chair — https://tevy.dev/models/dining-chair
+hanging moss drape — https://tevy.dev/models/hanging-moss-drape

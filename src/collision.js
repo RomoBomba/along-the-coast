@@ -138,25 +138,20 @@ export function landingHeight(x,s,yaw,profile,obstacles,fromY,floor) {
   return floor;
 }
 
-// At walking pace the same handlebar angle traces an arc in either gear.
-// As speed builds, ease back into the road-following steering used at cruise.
-export function steeringAfterTravel(yaw,roadYaw,steer,signedTravel,speed,dt,response,freeSteering=false) {
-  if (signedTravel===0) return yaw;
-  const arc=-steer*signedTravel*.40;
-  // In a yard the bars control curvature in either gear, independently of the highway.
-  if (freeSteering) return yaw+Math.max(-1.75*dt,Math.min(1.75*dt,arc));
-  // After a U-turn, assist the rider along the road in the direction they chose.
+// One steering rack on every surface. Curvature falls with speed, while reverse
+// uses the same wheel angle and traces the arc in the opposite direction.
+export function steeringAfterTravel(yaw,roadYaw,steer,signedTravel,speed,dt,laneAssist=1) {
+  if(signedTravel===0)return yaw;
+  const curvature=Math.min(.40,1/(1.4+.80*speed+.030*speed*speed));
+  const turn=-steer*signedTravel*curvature;
   const heading=yaw+roadYaw;
   const relative=heading-Math.round(heading/Math.PI)*Math.PI;
-  const slowChange=arc<0 ? Math.max(arc,Math.min(0,-1.26-relative))
-    : Math.min(arc,Math.max(0,1.26-relative));
-  const t=Math.max(0,Math.min(1,(speed-3)/4));
-  const assist=t*t*(3-2*t);
-  const turnLimit=.255+.281/(1+speed*.20);
-  const roadChange=(-steer*turnLimit-relative)*(-Math.expm1(-response*dt));
-  const change=slowChange+(roadChange-slowChange)*assist;
-  const limit=.64*Math.abs(signedTravel);
-  return yaw+Math.max(-limit,Math.min(limit,change));
+  const released=Math.max(0,1-Math.abs(steer)/.16);
+  const rolling=Math.max(0,Math.min(1,(speed-3)/5));
+  const align=-relative*(-Math.expm1(-6*dt));
+  const limit=Math.min(.58*dt,.40*Math.abs(signedTravel));
+  const correction=signedTravel>0 ? Math.max(-limit,Math.min(limit,align))*released*rolling*laneAssist : 0;
+  return yaw+turn+correction;
 }
 
 export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {

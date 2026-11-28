@@ -1,4 +1,5 @@
-import { CHUNK, ROAD, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, marketDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
+import { detourMargin } from './detour-layout.js';
+import { CHUNK, ROAD, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, marketDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
   columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,8.7,10,10.9,12,13.3,14,16,
@@ -17,7 +18,8 @@ const WALKWAY_TRANSITION = 15*SAND_STRIP.maxStep;
 
 export function walkwaySpan(index) {
   const start = index*CHUNK;
-  if (marketDistance(start)===0 || farmDistance(start)===0 ||
+  const route=detourForChunk(index);
+  if ((route && route.kind!=='lighthouse') || marketDistance(start)===0 || farmDistance(start)===0 ||
       ['cinema','station','lagoon'].includes(landmarkAt(index)?.kind)) return null;
   switch (districtIndex(index)) {
     case 3: return {start,length:WALKWAY_TRANSITION};
@@ -64,6 +66,10 @@ export function surfaceHeightAt(x,distance) {
 
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
+  const section=detourAt(distance);
+  if(section && detourMargin(section,lateral)>=0){
+    return section.route.kind==='highway'?'Асфальт':section.route.kind==='quarry'?'Песок':'Гравий';
+  }
   if (marketLot(lateral,marketDistance(distance))>=0) return 'Асфальт';
   const farm=farmDistance(distance);
   if(farm>32 && farm<44 && lateral<28 && Math.abs(farm-37.8)<3+.1*Math.max(0,lateral-10) && lateral>ROAD)return 'Гравий';

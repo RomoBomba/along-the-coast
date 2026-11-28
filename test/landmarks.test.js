@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHUNK, districtAt, landmarkAt } from '../src/coastline.js';
+import { CHUNK, districtAt, landmarkAt, detourForChunk } from '../src/coastline.js';
 import { addLandmark } from '../src/landmarks.js';
 
-test('each stretch has a continuous marina and a single lighthouse on the cape', () => {
+test('each stretch keeps a continuous marina and rocky cape; the lighthouse belongs to its own road', () => {
   for (const lap of [-3000, -4, -3, -2, -1, 0, 1, 2, 3, 4]) {
     const marina = [];
     const cape = [];
-    let beacons = 0;
+
     for (let phase = 0; phase < 12; phase++) {
       const index = lap * 12 + phase;
       const area = landmarkAt(index);
@@ -30,17 +30,14 @@ test('each stretch has a continuous marina and a single lighthouse on the cape',
         assert.equal(boxes.length, 1);
       } else if (area.kind==='cape') {
         cape.push(phase);
-        assert.equal(district, 'Мыс Маячный');
+        assert.equal(district, detourForChunk(index)?.kind==='lighthouse'?'Мыс Маячный':'Скалистый мыс');
         assert.ok(parts.includes('reef'));
-        const lamps = parts.filter(key => key === 'beacon').length;
-        assert.equal(obstacles.length, lamps);
-        beacons += lamps;
+        assert.ok(!parts.includes('beacon'));
       }
     }
     for (const area of [marina, cape]) {
       assert.ok(area.length >= 2);
       assert.equal(area.at(-1) - area[0] + 1, area.length);
     }
-    assert.equal(beacons, 1);
   }
 });

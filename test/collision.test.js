@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bikeHits, boxObstacle, moveBike, roadsidePost, parkedCarObstacle, steeringAfterTravel } from '../src/collision.js';
+
+test('road and yard have the same steering under input, with a wider turning radius at speed',()=>{
+  const dt=1/60;
+  for(const speed of [1.5,8,16,25,36]){
+    const rate=assist=>steeringAfterTravel(.2,.04,.8,speed*dt,speed,dt,assist);
+    assert.equal(rate(0),rate(1));
+    assert.ok(rate(.5)<.2 && rate(.5)>.2-dt);
+  }
+  const curvature=speed=>-steeringAfterTravel(0,0,1,speed*dt,speed,dt,0)/(speed*dt);
+  assert.ok(curvature(2)>curvature(12) && curvature(12)>curvature(30));
+});
 import { roadCenter, shallowWaterLimit } from '../src/coastline.js';
 
 const facingForward = 0;
@@ -171,10 +182,10 @@ test('a wheel can pass the bumper corner while a direct bumper or mirror hit rem
 test('holding opposite steering at a stop cannot snap the chassis on the first reverse frame', () => {
   for (const dt of [1/144,1/60,1/30,.045]) {
     let yaw=-.40;
-    for(let frame=0;frame<120;frame++) yaw=steeringAfterTravel(yaw,0,1,0,0,dt,4.8);
+    for(let frame=0;frame<120;frame++) yaw=steeringAfterTravel(yaw,0,1,0,0,dt,1);
     assert.equal(yaw,-.40);
     const firstTravel=.04*dt;
-    const next=steeringAfterTravel(yaw,0,1,-firstTravel,.04,dt,4.8);
+    const next=steeringAfterTravel(yaw,0,1,-firstTravel,.04,dt,1);
     assert.ok(next>yaw && next-yaw<=.64*firstTravel+1e-12);
   }
 });
@@ -184,11 +195,11 @@ test('a rider already angled toward a post can tighten the turn to either side a
   for (const steer of [-1,1]) {
     const approach=-roadYaw-steer*.45;
     let yaw=approach;
-    for(let i=0;i<120;i++) yaw=steeringAfterTravel(yaw,roadYaw,0,-1.6*dt,1.6,dt,4.8);
+    for(let i=0;i<120;i++) yaw=steeringAfterTravel(yaw,roadYaw,0,-1.6*dt,1.6,dt,1);
     assert.equal(yaw,approach);
-    for(let i=0;i<60;i++) yaw=steeringAfterTravel(yaw,roadYaw,steer,1.6*dt,1.6,dt,4.8);
+    for(let i=0;i<60;i++) yaw=steeringAfterTravel(yaw,roadYaw,steer,1.6*dt,1.6,dt,1);
     assert.ok((approach-yaw)*steer>.55);
-    for(let i=0;i<60;i++) yaw=steeringAfterTravel(yaw,roadYaw,steer,-1.6*dt,1.6,dt,4.8);
+    for(let i=0;i<60;i++) yaw=steeringAfterTravel(yaw,roadYaw,steer,-1.6*dt,1.6,dt,1);
     assert.ok(Math.abs(yaw-approach)<1e-9);
   }
 });
@@ -196,6 +207,6 @@ test('a rider already angled toward a post can tighten the turn to either side a
 test('releasing the bars at cruising speed aligns the bike with a bend', () => {
   const roadYaw=-.03,dt=1/60;
   let yaw=.80;
-  for(let i=0;i<120;i++) yaw=steeringAfterTravel(yaw,roadYaw,0,20*dt,20,dt,8.1);
-  assert.ok(Math.abs(yaw+roadYaw)<1e-6);
+  for(let i=0;i<120;i++) yaw=steeringAfterTravel(yaw,roadYaw,0,20*dt,20,dt,1);
+  assert.ok(Math.abs(yaw+roadYaw)<.003);
 });

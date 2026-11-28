@@ -54,6 +54,36 @@ import marketEspresso from './assets/market/espresso-machine.glb';
 import marketSideboard from './assets/market/restaurant-server-station.glb';
 import marketChair from './assets/market/bentwood-cafe-chair.glb';
 
+import keeperFireplace from './assets/detours/great-hall-fireplace.glb';
+import yardBlock from './assets/detours/chopping-block.glb';
+import yardThorn from './assets/detours/dead-thornbush.glb';
+import yardCorn from './assets/detours/dry-corn-row.glb';
+import yardBoard from './assets/detours/frontier-notice-board.glb';
+import keeperStand from './assets/detours/nightstand.glb';
+import keeperCandles from './assets/detours/brass-candelabra.glb';
+import keeperBookcase from './assets/detours/library-oak-bookcase.glb';
+import towerTable from './assets/detours/dining-table.glb';
+import towerChair from './assets/detours/dining-chair.glb';
+import towerMoss from './assets/detours/hanging-moss-drape.glb';
+import keeperChair from './assets/detours/armchair.glb';
+import keeperTable from './assets/detours/round-steel-street-table.glb';
+import keeperBooks from './assets/detours/lying-book-stack.glb';
+import keeperPot from './assets/detours/blue-enamel-coffee-pot.glb';
+import keeperMug from './assets/detours/blue-enamel-mug.glb';
+import keeperRug from './assets/detours/persian-wool-rug.glb';
+import shoreStoneA from './assets/detours/granite-pond-edge-stone-2.glb';
+import shoreStoneB from './assets/detours/granite-pond-edge-stone-3.glb';
+import shoreTomato from './assets/detours/caged-tomato-plant.glb';
+import campRing from './assets/detours/campfire-ring.glb';
+import campTent from './assets/detours/camping-tent.glb';
+import campTrout from './assets/detours/galvanized-bucket-with-trout.glb';
+import campBag from './assets/detours/rolled-sleeping-bag.glb';
+import campHatchet from './assets/detours/camp-hatchet.glb';
+import campFilter from './assets/detours/pump-water-filter.glb';
+import routeTower from './assets/detours/lighthouse.glb';
+import routeLoader from './assets/detours/wheel-loader.glb';
+import routeCutting from './assets/detours/road-cutting.glb';
+
 import farmCorn from './assets/farm/corn-row.glb';
 import farmPotatoes from './assets/farm/potato-plant.glb';
 import farmSunflowers from './assets/farm/sunflower-patch.glb';
@@ -125,6 +155,11 @@ export async function loadSceneryModels() {
     return meshes;
   }
   const objects={
+    routeTower,routeLoader,routeCutting,
+    keeperFireplace, keeperChair, keeperTable, keeperBooks, keeperPot, keeperMug, keeperRug,
+    keeperStand, keeperCandles, keeperBookcase, towerTable, towerChair, towerMoss,
+    yardBlock, yardThorn, yardCorn, yardBoard,
+    shoreStoneA, shoreStoneB, shoreTomato, campRing, campTent, campTrout, campBag, campHatchet, campFilter,
     marketHall, marketCart, marketNested, marketTill, marketFridge, marketShelf, marketDairy, marketBaskets, marketBench, marketTable,
     marketCoffeeCounter, marketEspresso, marketSideboard, marketChair, marketGalleryBench,
     farmCorn, farmPotatoes, farmSunflowers, farmTractor, farmBarn, farmWell,

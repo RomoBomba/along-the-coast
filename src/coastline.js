@@ -1,3 +1,4 @@
+import { detourNames, detourSection, planDetours, shapeDetour } from './detour-layout.js';
 export const CHUNK = 84;
 export const ROAD = 3.8;
 export const WATER_LEVEL = -.23;
@@ -18,7 +19,11 @@ export const roadCenter = (s) => waveOffset(ROAD_WAVES, s);
 export const roadHeading = (s) => Math.atan2(roadCenter(s+.5)-roadCenter(s-.5),1);
 export const shoreOffset = (s) => SHORE_CENTER + waveOffset(SHORE_WAVES, s);
 // Both riders and walkers can reach ankle-deep water along the open beach.
-export const shallowWaterLimit = (s) => shoreOffset(s) + .85;
+export function shallowWaterLimit(s) {
+  const shore=shoreOffset(s)+.85, section=detourAt(s);
+  if(section?.route.kind!=='lighthouse')return shore;
+  return shore-(shore+39)*smooth((.17-Math.abs(section.u-.5))/.09);
+}
 export const roadGLSL = (s) => ROAD_WAVES.map(([height, frequency]) => `${height}*sin(${s}*${frequency})`).join('+');
 export const shoreGLSL = (s) => [SHORE_CENTER, ...SHORE_WAVES.map(([height, frequency]) => `${height.toFixed(2)}*sin(${s}*${frequency})`)].join('+');
 
@@ -26,6 +31,9 @@ const smooth = (t) => {
   const n = Math.max(0, Math.min(t, 1));
   return n * n * (3 - 2 * n);
 };
+
+export const hasSportsCourt=index=>((index%24)+24)%24===2;
+export const hasBuildingSite=index=>((index%36)+36)%36===11;
 
 const cycle = (position) => ((position % 12) + 12) % 12;
 export const districtIndex = (chunk) => cycle(chunk);
@@ -46,12 +54,14 @@ export const lagoonStation = s => wrap(s, LAGOON_PERIOD) - LAGOON_CENTER;
 const bands=[[4,5,6],[12,13,14,15,16,17],[19,20,21,22,23,24],[27,28,29,30]];
 let routeSeed;
 const sectorCache=new Map();
+let lastSectionS=NaN, lastSection;
 
 // The title scene can use the original coastal itinerary before a ride seed is chosen.
 export function selectRoute(seed){
   if(seed===routeSeed)return;
   routeSeed=seed;
   sectorCache.clear();
+  lastSectionS=NaN;
 }
 
 function sectorPlan(lap){
@@ -74,9 +84,26 @@ function sectorPlan(lap){
       plan[kinds[wrap(rotation+i*direction,4)]]=slot*CHUNK;
     }
   }
+  const detourRandom=randomFor(Math.imul(lap,0x045d9f3b)^Math.imul(routeSeed??0,0x27d4eb2d)^0xb31a6d09);
+  plan.detours=planDetours(lap,CHUNK,plan,detourRandom,coastalLandmarkAt,
+    i=>hasSportsCourt(i) || hasBuildingSite(i) || Math.abs(lagoonStation((i+.5)*CHUNK))<1.6*CHUNK);
   if(sectorCache.size>=4)sectorCache.delete(sectorCache.keys().next().value);
   sectorCache.set(lap,plan);
   return plan;
+}
+
+export function detourForChunk(index){
+  const lap=Math.floor(index/36);
+  return sectorPlan(lap).detours[index-36*lap];
+}
+
+export function detourAt(s){
+  if(s!==lastSectionS){
+    const route=detourForChunk(Math.floor(s/CHUNK));
+    lastSection=route?detourSection(route,s):null;
+    lastSectionS=s;
+  }
+  return lastSection;
 }
 
 function stopDistance(s,kind){
@@ -148,6 +175,9 @@ export function districtAt(distance,lateral=0) {
   if(lateral>=8 && market>10 && market<74)return 'Магазин «Бриз»';
   const farm=farmDistance(distance);
   if(lateral>0 && farm>6 && farm<77)return 'Прибрежная ферма';
+  const detour=detourAt(distance);
+  if(detour && (detour.route.kind==='lighthouse' ? lateral< -4 : lateral>4))return detourNames[detour.route.kind];
+  if(area?.kind==='cape' && detour?.route.kind!=='lighthouse')return 'Скалистый мыс';
   if(area) return districtNames[area.kind];
   const phase = districtIndex(index);
   if (phase <= 2 || phase >= 11) return 'Городской пляж';
@@ -234,7 +264,8 @@ export function groundHeight(lateral, s) {
       *smooth((-5-lateral)/3)*smooth((lateral-shore-1.8)/3.2);
     terrain+=(.055-terrain)*level;
   }
-  return terrain;
+  const section=detourAt(s);
+  return section?shapeDetour(section,lateral,terrain):terrain;
 }
 
 export function roadHeight(lateral,s) {

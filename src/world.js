@@ -12,6 +12,9 @@ import { hasSportsCourt, hasBuildingSite, radioPosterMaterial, streetBlock, stre
 import { cityGeometry, cityMaterial } from './city-backdrop.js';
 import { furnishBeach, promenadeChunk, watercraftAppears } from './promenade.js';
 import { canDismount } from './shore-walk.js';
+import { stopMaterials,stopViewRanges } from './route-stops.js';
+import { addDetourScenery, addRoadCutting, detourSigns, nearDetour } from './detour-scenery.js';
+import { detourHalfWidth, detourSection } from './detour-layout.js';
 import { makeFarmHerd } from './livestock.js';
 import { addFarm, barnApproach, farmViewRange, tintFarmGround } from './farm.js';
 import { addMarket, marketSignMaterial, marketFloorMaterial } from './market.js';
@@ -19,7 +22,7 @@ import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, shallowWaterLimit, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
-  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, marketDistance, farmDistance } from './coastline.js';
+  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, marketDistance, farmDistance, detourForChunk } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
@@ -237,14 +240,22 @@ function beachMaterial(travel) {
     normalScale: new T.Vector2(.44,.44),
     roughness: .91,
   });
-  material.customProgramCacheKey = () => 'coastal-sand';
+  material.customProgramCacheKey = function(){return this.defines?.COAST_TRACK ? 'coastal-track' : 'coastal-sand';};
   material.onBeforeCompile = function(shader) {
     shader.uniforms.coastLotKind={value:this.userData.lotKind??0};
     shader.uniforms.travel = travel;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 coastPosition;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 coastPosition;
+        #ifdef COAST_TRACK
+          attribute vec2 trackOffset;
+          varying vec2 track;
+        #endif`)
       .replace('#include <begin_vertex>', `
         #include <begin_vertex>
+        #ifdef COAST_TRACK
+          track=trackOffset;
+        #endif
         coastPosition = (modelMatrix * vec4(transformed, 1.)).xyz;
       `);
     shader.fragmentShader = shader.fragmentShader
@@ -252,6 +263,9 @@ function beachMaterial(travel) {
         #include <common>
         uniform float travel;
         uniform float coastLotKind;
+        #ifdef COAST_TRACK
+          varying vec2 track;
+        #endif
         varying vec3 coastPosition;
         ${noiseGLSL}
       `)
@@ -282,6 +296,29 @@ function beachMaterial(travel) {
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.184,.16)*(.73+.56*grit+.17*mottling),
             gravel);
         }
+        #ifdef COAST_TRACK
+          float trackWidth=coastLotKind==5.?${detourHalfWidth.highway}:coastLotKind==4.?${detourHalfWidth.quarry.toFixed(1)}:${detourHalfWidth.lighthouse};
+          float shoulder=trackWidth-abs(track.x);
+          if(coastLotKind==4.) shoulder=max(shoulder,2.-abs(track.y));
+          float mask=smoothstep(coastLotKind==5.?-.30:-.75,.24,shoulder+(mottling-.5)*.66);
+          float tire=1.-smoothstep(.12,.45,abs(abs(track.x)-.9));
+          if(coastLotKind==4.)tire=max(tire,1.-smoothstep(.10,.40,abs(abs(track.y)-.8)));
+          vec3 aggregate=diffuseColor.rgb;
+          if(coastLotKind==5.){
+            aggregate=vec3(.092,.086,.084)*(.68+.55*mottling+.35*diffuseColor.r);
+            float aa=max(fwidth(track.x),.025);
+            float stripe=(1.-smoothstep(.03,.03+aa,abs(track.x)))*(1.-smoothstep(3.8,4.05,mod(distanceAlong,10.)));
+            float edge=1.-smoothstep(.035,.035+aa,abs(abs(track.x)-3.13));
+            aggregate=mix(aggregate,vec3(.53,.39,.20),stripe*.7);
+            aggregate=mix(aggregate,vec3(.55,.50,.40),edge*.68);
+          }else{
+            aggregate*=coastLotKind==4.?vec3(1.14,.92,.68):vec3(.78,.79,.77);
+            if(coastLotKind==6.)aggregate=mix(aggregate,vec3(.28,.24,.20)*(.77+.42*mottling),.42);
+            aggregate*=1.-.21*tire;
+          }
+          diffuseColor.rgb=mix(diffuseColor.rgb,aggregate,mask);
+          gravel=mask;
+        #endif
         float market=localLot;
         if(coastLotKind==3. && market>8. && market<72. && lateral>3. && lateral<41.){
           float lot=min(min(lateral-12.,40.-lateral),min(market-18.,69.-market));
@@ -438,20 +475,22 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     slab: [stoneGeometry(4.68),stone,true],
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
-  Object.assign(variants,landmarkMeshes(variants.slab,clock));
+  Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock));
   variants.farmShade=variants.boatContact;
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
   Object.assign(meshParts,otherModels);
+  meshParts.yardBed=otherModels.farmBeds;
   // Attach the soft water contact to the craft so the berth clears completely when vacant.
   const contactTransform=new T.Matrix4().makeScale(.80,1,1.96).setPosition(0,.040,0);
   meshParts.watercraft=[...otherModels.watercraft,[...variants.boatContact,contactTransform,false]];
   const gardenKeys=new Set(['acacia','cypress','floweringShrub']);
-  const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef','courtFloor']);
+  const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef','courtFloor','keeperFloor']);
   const beach = beachMaterial(travel);
   const lotMaterials={};
-  for(const [kind,code] of [['cinema',1],['station',2],['market',3]]){
+  for(const [kind,code] of [['cinema',1],['station',2],['market',3],['quarry',4],['highway',5],['lighthouse',6]]){
     const material=beach.clone();
     material.userData.lotKind=code;
+    if(code>=4)material.defines={...material.defines,COAST_TRACK:1};
     material.onBeforeCompile=beach.onBeforeCompile;
     material.customProgramCacheKey=beach.customProgramCacheKey;
     lotMaterials[kind]=material;
@@ -469,20 +508,33 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const rnd = randomFor((7477 + index * 6221)^Math.imul(rideSeed,0x27d4eb2d));
     const phase = districtIndex(index);
     const area=landmarkAt(index);
+    const route=detourForChunk(index);
+    const inlandRoute=route && route.kind!=='lighthouse';
     const lagoon=area?.kind==='lagoon';
     const city = phase <= 2 || phase === 11;
     const transition = !lagoon && (phase === 3 || phase === 10);
     const hasFarm=farmDistance(start)===0;
     const hasMarket=marketDistance(start)===0;
     const greenery = phase === 4 || phase === 5 || phase === 9;
-    const inlandStop=hasFarm || hasMarket || area?.kind==='station' || area?.kind==='cinema';
+    const inlandStop=inlandRoute || hasFarm || hasMarket || area?.kind==='station' || area?.kind==='cinema';
     const group = new T.Group();
     const skyline=cityGeometry(index);
     if(skyline)group.add(new T.Mesh(skyline,skylineMaterial));
     const ground = new T.Mesh(strips(
       [SAND_STRIP.columns],start,CHUNK,SAND_STRIP.maxStep,groundHeight,
       (x,s)=>[(roadCenter(s)+x)/3.4,s/3.4],
-    ), hasFarm?farmGround:(lotMaterials[hasMarket?'market':area?.kind]??beach));
+    ), hasFarm?farmGround:(lotMaterials[route?.kind??(hasMarket?'market':area?.kind)]??beach));
+    if(route){
+      const position=ground.geometry.getAttribute('position'),offsets=[];
+      let previousS,center,section;
+      for(let i=0;i<position.count;i++){
+        const s=start-position.getZ(i);
+        if(s!==previousS){previousS=s;center=roadCenter(s);section=detourSection(route,s);}
+        const x=position.getX(i)-center;
+        offsets.push(x-section.center,x-section.bypass);
+      }
+      ground.geometry.setAttribute('trackOffset',new T.Float32BufferAttribute(offsets,2));
+    }
     if(hasFarm)tintFarmGround(ground.geometry,roadCenter(start+CHUNK/2));
     ground.receiveShadow = true;
     group.add(ground);
@@ -508,7 +560,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const obstacles = [];
     const rideables = [];
     const promenade=promenadeChunk(index,promenadeArt,group,buildings,obstacles,rideables);
-    const clearOfBuildings = (x, s, padding) => buildings.every(({left,right,front,back}) =>
+    const clearOfBuildings = (x, s, padding) => !nearDetour(route,x,s,padding) && buildings.every(({left,right,front,back}) =>
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
       (batches[key] ??= []).push([x,y,z,sx,sy,sz,hue,yaw,tilt,curl]);
@@ -520,6 +572,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       if (height<=.9) obstacle.kind='low-wall';
       obstacles.push(obstacle);
     };
+    if(route?.kind==='highway')addRoadCutting(index,route,otherModels.routeCutting,group,rideables,promenade.meshes);
+    if(route)addDetourScenery(index,route,add,obstacles,promenade.stops);
     const market=hasMarket ? addMarket(index,add,buildings,obstacles,rideSeed) : null;
     if(market)promenade.stops.push(market);
     let herd;
@@ -689,7 +743,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     }
 
     const entrance=promenade.beach(palms);
-    furnishBeach(index,entrance,promenade.stops[0]?.bench,palms,buildings,obstacles,add);
+    if(route?.kind!=='lighthouse')furnishBeach(index,entrance,promenade.stops[0]?.bench,palms,buildings,obstacles,add);
     const crossing=entrance ? block.crossing(entrance.s,batches.planter??[]) : null;
     const paintHeight=(x,s)=>surface(x,s)+.008;
     const noUV=()=>[0,0];
@@ -757,7 +811,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         for(let j=0;j<5;j++) rock(lateral+(rnd()-.5)*2.55,s+(rnd()-.5)*3.25,.15+rnd()*.49,j%2===0);
       }
     }
-    for (let i = 0; i < 2 && !market && !hasFarm && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
+    for (let i = 0; i < 2 && !route && !market && !hasFarm && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
       const s = start + 13 + i * 42;
       const x = city ? -4.60 : 4.64;
       if(crossing!==null && Math.abs(s-crossing)<4.2)continue;
@@ -771,7 +825,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const dummy = new T.Object3D();
     function emitBatch(key,instances,[geometry,material,shadows,localMatrix,tinted=true]) {
       const batch = new T.InstancedMesh(geometry, material, instances.length);
-      const rideable = rideableKeys.has(key);
+      const towerBase=key==='routeTower' && material.name==='granite_l2';
+      const rideable = rideableKeys.has(key) || towerBase || (key==='routeTower' && material.name==='rock_l2');
       for (let i = 0; i < instances.length; i++) {
         const [x,y,z,sx,sy,sz,hue,yaw,tilt,curl] = instances[i];
         dummy.position.set(x,y,z);
@@ -781,12 +836,20 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         if (localMatrix) dummy.matrix.multiply(localMatrix);
         batch.setMatrixAt(i,dummy.matrix);
         if (tinted) batch.setColorAt(i,color(hue));
-        if (rideable) rideables.push(rideableSurface(geometry,dummy.matrix));
+        if (rideable) rideables.push(rideableSurface(geometry,dummy.matrix,towerBase?y+2.02*sy:Infinity));
       }
       batch.castShadow = shadows && !gardenKeys.has(key) && (!(key in streetViewRange) || key==='bakery' || key==='basketHoop');
       batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
       batch.computeBoundingSphere();
       group.add(batch);
+      if(key==='routeTower' || key==='routeLoader'){
+        batch.castShadow=false;
+        promenade.meshes.push({mesh:batch,s:start-instances[0][2],range:key==='routeTower'?425:195});
+      }
+      if(key in stopViewRanges){
+        batch.castShadow=false;
+        promenade.meshes.push({mesh:batch,x:instances[0][0],s:start-instances[0][2],range:stopViewRanges[key]});
+      }
       if(key in farmViewRange){
         batch.castShadow=key==='farmBarn' || key==='farmTractor';
         promenade.meshes.push({mesh:batch,s:start+CHUNK/2,range:farmViewRange[key]});
@@ -882,7 +945,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
           for(const mesh of interiorBatches)mesh.visible=visible;
         }
         for (const mesh of carBatches) mesh.visible=near;
-        for (const {mesh,s,range} of decor) mesh.visible=Math.abs(distance-s)<range;
+        for (const {mesh,x,s,range} of decor) mesh.visible=x===undefined
+          ? Math.abs(distance-s)<range : (viewerX-x)**2+(viewerS-s)**2<range*range;
       }
     },
     rideHeightAt(x,distance) {

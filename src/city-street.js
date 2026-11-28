@@ -4,8 +4,7 @@ import { boxObstacle } from './collision.js';
 import { surfaceHeightAt } from './road-surface.js';
 
 const wrap=(index,period)=>((index%period)+period)%period;
-export const hasSportsCourt=index=>wrap(index,24)===2;
-export const hasBuildingSite=index=>wrap(index,36)===11;
+export { hasSportsCourt, hasBuildingSite } from './coastline.js';
 export const streetViewRange={
   herbBox:85, onionBox:85, foodCart:155, signal:190,
   lounger:125, picnicTable:130, watercraft:165,

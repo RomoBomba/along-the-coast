@@ -89,17 +89,17 @@ test('farm turns follow the bars through a full U-turn and reverse in the opposi
     for(const steer of [-1,1]){
       let yaw=-1.1;
       for(let i=0;i<360;i++){
-        const next=steeringAfterTravel(yaw,roadYaw,steer,speed*dt,speed,dt,4.8,true);
+        const next=steeringAfterTravel(yaw,roadYaw,steer,speed*dt,speed,dt,0);
         assert.ok((next-yaw)*steer<0);
         yaw=next;
       }
       assert.ok(Math.abs(yaw+1.1)>Math.PI);
-      assert.equal(steeringAfterTravel(yaw,roadYaw,0,speed*dt,speed,dt,4.8,true),yaw);
-      assert.ok((steeringAfterTravel(yaw,roadYaw,steer,-dt,1,dt,4.8,true)-yaw)*steer>0);
+      assert.equal(steeringAfterTravel(yaw,roadYaw,0,speed*dt,speed,dt,0),yaw);
+      assert.ok((steeringAfterTravel(yaw,roadYaw,steer,-dt,1,dt,0)-yaw)*steer>0);
     }
   }
   const heading=Math.PI-roadYaw;
-  const onRoad=steeringAfterTravel(heading+.15,roadYaw,0,.15,9,dt,8);
+  const onRoad=steeringAfterTravel(heading+.15,roadYaw,0,.15,9,dt,1);
   assert.ok(onRoad>heading && onRoad<heading+.15);
 });
 
