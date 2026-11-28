@@ -5,6 +5,7 @@ import sedanURL from './assets/cars/fin-tail-sedan.glb';
 import wagonURL from './assets/cars/classic-station-wagon.glb';
 import promenadeURL from './assets/promenade.glb';
 import rowboatURL from './assets/rowboat.glb';
+import yachtURL from './assets/sailing-yacht.glb';
 
 import acaciaURL from './assets/gardens/acacia-tree.glb';
 import cypressURL from './assets/gardens/italian-cypress.glb';
@@ -31,8 +32,10 @@ import buildingSiteURL from './assets/street/concrete-frame-build.glb';
 export async function loadSceneryModels() {
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   async function parts(url, normalizeCar = true) {
-    const {scene}=await loader.loadAsync(url);
-    scene.updateMatrixWorld(true);
+    return meshParts((await loader.loadAsync(url)).scene, normalizeCar);
+  }
+  function meshParts(scene, normalizeCar, castShadow = true) {
+    scene.updateWorldMatrix(true,true);
     const unit=new T.Matrix4();
     if (normalizeCar) {
       const bounds=new T.Box3().setFromObject(scene);
@@ -49,7 +52,7 @@ export async function loadSceneryModels() {
         material.depthWrite=false;
         material.forceSinglePass=true;
       }
-      meshes.push([mesh.geometry, material, !material.transparent,
+      meshes.push([mesh.geometry, material, castShadow && !material.transparent,
         unit.clone().multiply(mesh.matrixWorld), material.name==='Enamel']);
     });
     return meshes;
@@ -62,9 +65,13 @@ export async function loadSceneryModels() {
     parkingSign:parkingSignURL, noEntry:noEntryURL, speedSign:speedSignURL,
     advertTower:advertTowerURL, buildingSite:buildingSiteURL,
   };
-  const [props,parkedSedan,parkedWagon,promenade]=await Promise.all([
+  const [props,parkedSedan,parkedWagon,promenade,yacht]=await Promise.all([
     Promise.all(Object.entries(objects).map(async ([key,url])=>[key,await parts(url,false)])),
-    parts(sedanURL),parts(wagonURL),loader.loadAsync(promenadeURL),
+    parts(sedanURL),parts(wagonURL),loader.loadAsync(promenadeURL),loader.loadAsync(yachtURL),
   ]);
+  // Both rigs use the same hull and deck. The water shader does not sample shadow maps.
+  for (const key of ['yachtBody','yachtSet','yachtFurled']) {
+    props.push([key,meshParts(yacht.scene.getObjectByName(key),false,false)]);
+  }
   return {...Object.fromEntries(props),parkedSedan,parkedWagon,promenadeModels:promenade.scene};
 }

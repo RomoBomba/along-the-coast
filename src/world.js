@@ -675,6 +675,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       batch.computeBoundingSphere();
       group.add(batch);
       if (key in streetViewRange) promenade.meshes.push({mesh:batch,s:start+CHUNK/2,range:streetViewRange[key]});
+      if (key.startsWith('yacht')) promenade.meshes.push({mesh:batch,s:start+CHUNK/2,range:360+CHUNK/2});
       if (gardenKeys.has(key)) promenade.meshes.push({mesh:batch,s:start-instances[0][2],range:185});
       if (key==='parkedSedan' || key==='parkedWagon' || key==='carShadow') carBatches.push(batch);
     }

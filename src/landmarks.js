@@ -1,43 +1,9 @@
 import * as T from 'three';
-import { CHUNK, roadCenter, shoreOffset, randomFor } from './coastline.js';
+import { CHUNK, WATER_LEVEL, roadCenter, shoreOffset, randomFor } from './coastline.js';
 import { addLagoon } from './lagoon.js';
 import { addCinema, cinemaMeshes } from './cinema.js';
 
 import { addStation, addRescueBeach, coastalStopMeshes } from './coastal-stops.js';
-
-function hullGeometry() {
-  const positions=[], indices=[];
-  // Sections from the transom to the pointed bow; the deck closes the hull.
-  for(const [z,width,sheer] of [[.5,.28,.10],[.32,.45,.05],[0,.5,.04],[-.30,.38,.07],[-.52,.012,.18]]){
-    for(const [x,y] of [[-width,.40+sheer],[-width*.85,-.05],[-width*.28,-.45],[width*.28,-.45],[width*.85,-.05],[width,.40+sheer]])
-      positions.push(x,y,z);
-  }
-  for(let r=0;r<4;r++)for(let j=0;j<6;j++){
-    const a=r*6+j,b=r*6+(j+1)%6;
-    indices.push(a,b,b+6,a,b+6,a+6);
-  }
-  for(let j=1;j<5;j++)indices.push(0,j+1,j,24,24+j,25+j);
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
-  return g;
-}
-
-function sailGeometry(jib) {
-  const positions=[],idx=[];
-  const sign=jib?-1:1,rows=8;
-  for(let i=0;i<=rows;i++){
-    const t=i/rows;
-    const foot=1-t;
-    for(let j=0;j<=4;j++){
-      const v=j/4;
-      positions.push(.11*Math.sin(Math.PI*v)*foot,t+.09*v*foot,sign*v*foot);
-    }
-  }
-  for(let i=0;i<rows;i++)for(let j=0;j<4;j++){const a=i*5+j;idx.push(a,a+1,a+5,a+1,a+6,a+5);}
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setIndex(idx);g.computeVertexNormals();
-  return g;
-}
 
 export function landmarkMeshes(stone,clock={value:0}) {
   const paint=new T.MeshLambertMaterial({side:T.DoubleSide});
@@ -50,8 +16,6 @@ export function landmarkMeshes(stone,clock={value:0}) {
   return {
     ...cinemaMeshes(clock),...coastalStopMeshes(),
     boatContact:[contact,waterShade,false],
-    hull:[hullGeometry(),paint,true],
-    sail:[sailGeometry(false),paint,false],jib:[sailGeometry(true),paint,false],
     round:[new T.CylinderGeometry(.5,.5,1,16),paint,true],
     taper:[new T.CylinderGeometry(.44,.50,1,20),paint,true],
     roof:[new T.ConeGeometry(.5,1,16),paint,true],
@@ -78,23 +42,21 @@ export function addLandmark(index,area,add,solidBox,reservations,obstacles,rideS
       add('round',land-1-n*5.4,.13,z+side*.84,.22,1.65,.22,'#796448');
       add('round',land-1-n*5.4,.97,z+side*.84,.23,.12,.23,'#e9d8ae');
     }
-    const colors=['#487679','#a45d43','#3c5365','#d2ba86'];
-    for(let i=0;i<4;i++){
-      const along=s+[-19,-7,7,22][i];
-      const x=shore(along)-(i%2?11:19)-rnd()*2.1;
-      const boatZ=start-along, size=.85+.32*rnd(),yaw=(rnd()-.5)*.38;
-      const c=Math.cos(yaw),sn=Math.sin(yaw);
-      const part=(key,ox,y,oz,w,h,l,col)=>add(key,x+(ox*c+oz*sn)*size,-.23+y*size,boatZ+(-ox*sn+oz*c)*size,w*size,h*size,l*size,col,yaw);
-      part('hull',0,.29,0,2.5,.99,8.2,colors[((i+index)%4+4)%4]);
-      part('hull',0,.67,0,2.45,.23,8.12,'#ede2c4');
-      part('concrete',0,1.00,.20,1.49,.53,2.15,'#ebd8b8');
-      part('panes',0,1.07,.17,1.51,.20,1.64,'#3f5b62');
-      part('round',0,5.6,-.55,.095,9.9,.095,'#c6bfa3');
-      part('concrete',0,1.86,1.0,.11,.11,3.2,'#9f8260');
-      if(i!==1){
-        part('sail',0,1.9,-.53,2.4,8.05,3.13,i%2?'#edd8af':'#f7ead1');
-        part('jib',0,1.48,-.66,1.5,6.78,2.88,i===2?'#c37957':'#e4d2ac');
+    function yacht(x, boatZ, scale, yaw, rig) {
+      add('boatContact',x,WATER_LEVEL+.005,boatZ,2.65*scale,1,7.65*scale,'#ffffff',yaw);
+      for (const key of ['yachtBody',rig]) {
+        add(key,x,WATER_LEVEL,boatZ,scale,scale,scale,'#ffffff',yaw);
       }
+    }
+    // The two moored hulls lie parallel to the pier. Allow for its piles and half the beam.
+    for (const side of [-1,1]) {
+      const scale=.66+rnd()*.09;
+      yacht(land-13-rnd(),z+side*(1.25+2.1*scale),scale,side*Math.PI/2,'yachtFurled');
+    }
+    for (const side of [-1,1]) {
+      const along=s+side*(19+rnd()*7);
+      const yaw=(side>0?Math.PI:0)+side*(.38+rnd()*.55);
+      yacht(shore(along)-23-rnd()*11,start-along,.68+rnd()*.15,yaw,'yachtSet');
     }
     return;
   }

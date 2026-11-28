@@ -31,6 +31,8 @@ Industrial Sunset 02 by Sergej Majboroda and Jarod Guest: https://polyhaven.com/
 Belfast Sunset by Dimitrios Savva, Greg Zaal and Jarod Guest: https://polyhaven.com/a/belfast_sunset_puresky
 Road texture: Asphalt 01, Charlotte Baglioni and Dario Barresi, Poly Haven (CC0 1.0).
 https://polyhaven.com/a/asphalt_01
+Sailing Yacht by Tevy, CC0: https://tevy.dev/models/sailing-yacht
+Adapted from LOD2 with a single color atlas and separate furled and raised rigs.
 Rowboat by vinish.dev, https://vinish.dev/free-3d-models/boats
 Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 Adapted with stowed oars, a fitted transom, simplified geometry, reduced textures and consolidated materials.
