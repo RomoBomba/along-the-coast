@@ -109,6 +109,33 @@ function seatRider(model,bike) {
   };
 }
 
+// Solve four poses once per character. Walking only interpolates the moving joints.
+function walkingPoses({model,rest}) {
+  const joints=[];
+  for(const side of ['R','L'])for(const name of ['Thigh','Calf','Foot','UpperArm','Forearm','Hand'])
+    joints.push(model.getObjectByName('Bip01_'+side+'_'+name));
+  const poses=[];
+  model.rotation.set(0,Math.PI,0);
+  for(const phase of [0,-1,1,'seated']){
+    const sitting=phase==='seated';
+    for(const [bone,q] of rest)bone.quaternion.copy(q);
+    model.position.set(0,sitting?-.33:0,0);
+    model.updateMatrixWorld(true);
+    for(const [i,sign] of [[0,1],[6,-1]]){
+      const [hip,knee,heel,arm,elbow,hand]=joints.slice(i,i+6);
+      const footOrientation=rotation(heel), swing=sitting?0:sign*phase;
+      const ankle=new T.Vector3(sign*(sitting?.145:.115),sitting?.12:.106+Math.max(0,swing)*.075,
+        sitting?-.39:-swing*.265);
+      bendLimb(hip,knee,heel,ankle,new T.Vector3(sign*.08,0,-1));
+      setWorldRotation(heel,footOrientation);
+      const wrist=new T.Vector3(sign*(sitting?.19:.26),sitting?.62:.89,sitting?-.30:swing*.17-.04);
+      bendLimb(arm,elbow,hand,wrist,new T.Vector3(sign*.50,0,1));
+    }
+    poses.push(joints.map(j=>j.quaternion.clone()));
+  }
+  return {joints,poses};
+}
+
 export function makeRiderSeat(bike) {
   const cache=new Map();
   let active=null;
@@ -139,6 +166,23 @@ export function makeRiderSeat(bike) {
       active.pose(yaw,look);
       bike.lean.add(active.model);
     },
+    onFoot(group) {
+      active.model.removeFromParent();
+      for(const [bone,q] of active.rest)bone.quaternion.copy(q);
+      active.walking??=walkingPoses(active);
+      group.add(active.model);
+      this.step(0,0,false);
+    },
+    step(phase,amount,sitting) {
+      const {joints,poses}=active.walking;
+      const swing=Math.sin(phase)*amount;
+      active.model.position.set(0,sitting?-.33:-.022*Math.abs(swing),0);
+      for(let i=0;i<joints.length;i++){
+        if(sitting)joints[i].quaternion.copy(poses[3][i]);
+        else joints[i].quaternion.slerpQuaternions(poses[0][i],poses[swing<0?1:2][i],Math.abs(swing));
+      }
+    },
+    remount(yaw,look){if(active)this.mount(active,yaw,look);},
     pose(yaw,look) {active?.pose(yaw,look);},
   };
 }

@@ -208,6 +208,7 @@ export function makePromenadeArt(scene) {
   const result={
     material:new T.MeshLambertMaterial({map:atlas(),vertexColors:true}),
     cafe:model(props,makeCafe),court:model(props,makeCourt),
+    beachBench:model(props,({prop,solid})=>{prop('Bench',0,0,0);solid(0,0,1.78,.68);}),
     ring:model(props,makeRing),towel:model(props,makeTowel),
   };
   for(const part of Object.values(props))part.dispose();

@@ -4,6 +4,7 @@ import { surfaceHeightAt } from './road-surface.js';
 import { boxObstacle } from './collision.js';
 import { rideableSurface } from './rideable-props.js';
 import { gardenGeometry, gardenPlants, gardenSite } from './garden-path.js';
+import { beachBench } from './shore-walk.js';
 import { atlasUV } from './promenade-art.js';
 
 const groundPlane=new T.PlaneGeometry().rotateX(-Math.PI/2);
@@ -87,7 +88,7 @@ export function boardwalkGeometry(path,start) {
 }
 
 export function promenadeChunk(index,art,group,reservations,obstacles,rideables) {
-  const start=index*CHUNK,meshes=[];
+  const start=index*CHUNK,meshes=[],stops=[];
   function place(kind,x,y,s,yaw) {
     const {geometry,solids}=art[kind];
     const mesh=new T.Mesh(geometry,art.material);
@@ -107,7 +108,7 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
     }
   }
   return {
-    meshes,
+    meshes,stops,
     balcony(x,railTop,s,depth,floors,nearHotel) {
       const pattern=mod(index+(nearHotel?0:3),5);
       if(pattern!==0 && pattern!==2)return;
@@ -143,6 +144,13 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
       if(!path)return;
       const {x,s,dx,ds,ringX,ringS}=path;
       reservations.push({left:x+dx-1,right:Math.max(x,ringX)+1,front:s-1,back:s+ds+1});
+      const bench=beachBench(path,palms);
+      if(bench){
+        bench.y=surfaceHeightAt(bench.x,bench.s);
+        place('beachBench',bench.x,bench.y,bench.s,-Math.PI/2);
+        reservations.push({left:bench.x-.8,right:bench.x+.8,front:bench.s-1.3,back:bench.s+1.3});
+        stops.push({entry:{x,s},bench});
+      }
       place('ring',ringX,surfaceHeightAt(ringX,ringS),ringS,.74);
       const geometry=boardwalkGeometry(path,start);
       const mesh=new T.Mesh(geometry,art.material);

@@ -197,12 +197,17 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
 .motor-row{display:none}.motor-row input{accent-color:#e58047}.motor-row label{font-size:13px}.motor-row input[type=range]{width:42%}#app[data-mode=pause] .motor-row{display:flex}
 @media(max-height:740px){.cover-title,.menu .cover-title{padding-block:4px}.camera-picker,.look-picker,.garage-row,.motor-row{margin-bottom:6px}.cover-title #title{max-width:235px}.portrait img{height:clamp(52px,9vh,70px)}.go{margin-top:10px}}
 @media(max-width:480px){.garage-row,.motor-row{grid-column:1/-1}}
+#shore-hud{position:absolute;z-index:2;left:50%;bottom:var(--rim);transform:translateX(-50%);display:grid;justify-items:center;gap:5px;color:#f4ebd2;max-width:55vw;text-align:center}
+#shore-hud[hidden],#shore-hud [hidden]{display:none}
+#shore-action,#shore-note{background:#1d3631ed;border:1px solid #aeab87;border-radius:4px;color:inherit;padding:7px 12px;font:600 13px/1.25 system-ui,sans-serif}
+#shore-action kbd{display:inline-block;color:#ffc887;border:1px solid #b39d77;border-radius:2px;padding:1px 4px;margin-right:5px}
+#shore-note{font-size:12px;font-weight:500;border-color:transparent}
 </style></head>
 <body><main id="app" data-mode="intro">
 <div class="stage" id="game" aria-hidden="true"></div>
 <aside class="menu" id="menu">
   <header class="mast"><span aria-hidden="true" class="sunmark"></span><button type="button" class="text-btn" id="help" aria-expanded="false" aria-controls="keys"><span class="keyboard" aria-hidden="true"></span>Управление</button></header>
-  <section class="sheet keys" id="keys" aria-labelledby="keys-title" hidden><header><h2 id="keys-title">Управление</h2><button type="button" class="close" aria-label="Закрыть управление">×</button></header><dl><div><dt>Газ и тормоз</dt><dd><kbd>W / S</kbd></dd></div><div><dt>Повороты</dt><dd><kbd>A / D</kbd></dd></div><div><dt>Круиз-контроль</dt><dd><kbd>C</kbd></dd></div><div><dt>Музыка</dt><dd><kbd>M</kbd></dd></div><div><dt>Сменить камеру</dt><dd><kbd>V</kbd></dd></div><div><dt>Вернуться на дорогу</dt><dd><kbd>R</kbd></dd></div><div><dt>Пауза</dt><dd><kbd>Esc</kbd></dd></div></dl></section>
+  <section class="sheet keys" id="keys" aria-labelledby="keys-title" hidden><header><h2 id="keys-title">Управление</h2><button type="button" class="close" aria-label="Закрыть управление">×</button></header><dl><div><dt>Газ и тормоз</dt><dd><kbd>W / S</kbd></dd></div><div><dt>Повороты</dt><dd><kbd>A / D</kbd></dd></div><div><dt>Круиз-контроль</dt><dd><kbd>C</kbd></dd></div><div><dt>Музыка</dt><dd><kbd>M</kbd></dd></div><div><dt>Сменить камеру</dt><dd><kbd>V</kbd></dd></div><div><dt>Сойти у спуска к морю, сесть, встать</dt><dd><kbd>E</kbd></dd></div><div><dt>Шаг и поворот пешком</dt><dd><kbd>W S / A D</kbd></dd></div><div><dt>Вернуться на дорогу</dt><dd><kbd>R</kbd></dd></div><div><dt>Пауза</dt><dd><kbd>Esc</kbd></dd></div></dl></section>
   <div class="cover-title"><h1 id="title" aria-label="Вдоль берега"><svg class="race-logo" viewBox="0 0 360 188" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
 <defs>
   <g id="first-line" fill-rule="evenodd">
@@ -293,6 +298,7 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
 <path d="M20 2v6H4m5-5L4 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span>На главный экран</span></button>
 </aside>
 <div class="corner"><button type="button" class="utility" id="music-control" title="Музыка (M)" aria-controls="music" aria-expanded="false"><span class="mini-dial" aria-hidden="true"></span>Музыка<span class="pilot" aria-hidden="true"></span></button><button type="button" class="utility icon" aria-label="Пауза" title="Пауза (Esc)" id="pause" hidden><b class="pause-bars" aria-hidden="true"></b></button></div>
+<div id="shore-hud" hidden><span id="shore-note" hidden></span><button type="button" id="shore-action" hidden><kbd>E</kbd> <span id="shore-label"></span></button></div>
 <div id="ride-status" role="status" hidden></div>
 <div class="credit micro" id="credit"><span class="pin" aria-hidden="true"></span>Городской пляж</div>
 <div class="road-place" id="road-place" hidden><span class="pin" aria-hidden="true"></span><span id="district">Городской пляж</span></div>

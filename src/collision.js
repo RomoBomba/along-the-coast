@@ -83,11 +83,17 @@ function carHitsBike(x,s,bikeCos,bikeSin,car,profile) {
 function diskHitsBox(x,distance,radiusSquared,obstacle) {
   const dx = x-obstacle.x;
   const ds = distance-obstacle.distance;
-  const across = dx*obstacle.cos+ds*obstacle.sin;
-  const along = ds*obstacle.cos-dx*obstacle.sin;
+  const across = dx*(obstacle.cos??1)+ds*(obstacle.sin??0);
+  const along = ds*(obstacle.cos??1)-dx*(obstacle.sin??0);
   const gapX = Math.max(0,Math.abs(across)-obstacle.halfWidth);
   const gapS = Math.max(0,Math.abs(along)-obstacle.halfDepth);
   return gapX*gapX + gapS*gapS < radiusSquared;
+}
+
+export function walkerHits(x,s,obstacles,radius=.24) {
+  return obstacles.some(o=>o.radius!==undefined
+    ? Math.hypot(x-o.x,s-o.distance)<radius+o.radius
+    : diskHitsBox(x,s,radius*radius,o));
 }
 
 export function bikeHits(x, distance, yaw, obstacles, profile) {
@@ -99,7 +105,7 @@ export function bikeHits(x, distance, yaw, obstacles, profile) {
       const range=obstacle.halfWidth+obstacle.halfDepth+1.7;
       if(Math.abs(dx)>range || Math.abs(ds)>range)continue;
       const cos=forward*obstacle.cos-side*obstacle.sin,sin=-side*obstacle.cos-forward*obstacle.sin;
-      if(boxHitsParts(dx*obstacle.cos+ds*obstacle.sin,ds*obstacle.cos-dx*obstacle.sin,
+      if(boxHitsParts(dx*(obstacle.cos??1)+ds*(obstacle.sin??0),ds*(obstacle.cos??1)-dx*(obstacle.sin??0),
         cos,sin,obstacle.halfWidth,obstacle.halfDepth,profile?.bodyParts??lowerBikeParts))return true;
       continue;
     }

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bikeHits, boxObstacle, roadsidePost } from './collision.js';
+import { walkerHits, bikeHits, boxObstacle, roadsidePost } from './collision.js';
 
 import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
@@ -45,7 +45,7 @@ export function makeSky() {
     side: T.BackSide,
     depthWrite: false,
     toneMapped: false,
-    uniforms: { dome: { value:maps[0] } },
+    uniforms: { dome:{value:maps[0]}, arcade:{value:false}, sun:{value:sunset} },
     vertexShader: `
       varying vec3 ray;
       void main() {
@@ -56,10 +56,26 @@ export function makeSky() {
     fragmentShader: `
       varying vec3 ray;
       uniform sampler2D dome;
+      uniform bool arcade;
+      uniform vec3 sun;
       void main() {
         vec3 r = normalize(ray);
         vec2 uv = vec2(atan(r.x,-r.z)/6.28318530718+.5, (asin(clamp(r.y,-1.,1.))+.08)/1.65079632679);
-        gl_FragColor = vec4(texture2D(dome,uv).rgb,1.);
+        vec3 skyColor=texture2D(dome,uv).rgb;
+        if(arcade){
+          // Draw the arcade disc at screen resolution, independent of panorama size.
+          float d=length(r-sun);
+          float aa=max(fwidth(d),.00015);
+          float disc=1.-smoothstep(.066-aa,.066+aa,d);
+          float h=(r.y-sun.y)/.066;
+          float phase=fract((h+1.)*4.+.18);
+          float edge=max(fwidth(h)*4.,.018);
+          float cut=smoothstep(.02,.02+edge,phase)*(1.-smoothstep(.29-edge,.29,phase));
+          float ink=1.-cut*(1.-smoothstep(-.19,.34,h));
+          vec3 band=mix(vec3(1.,.32,.43),vec3(1.,.94,.62),smoothstep(-1.,.92,h));
+          skyColor=mix(skyColor,band,disc*ink);
+        }
+        gl_FragColor=vec4(skyColor,1.);
       }
     `,
   });
@@ -668,7 +684,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     }
 
     scene.add(group);
-    chunks.set(index,{group,obstacles,rideables,carBatches,decor:promenade.meshes});
+    chunks.set(index,{group,obstacles,rideables,carBatches,decor:promenade.meshes,stops:promenade.stops});
   }
 
   let lastChunk = Infinity, previousSeed;
@@ -706,6 +722,21 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         if (props?.length) height=surfaceProbe(x,index*CHUNK-distance,height,props);
       }
       return height;
+    },
+    beachStop(x,s) {
+      const index=Math.floor(s/CHUNK);
+      for(let i=index-1;i<=index+1;i++)for(const site of chunks.get(i)?.stops??[])
+        if(Math.hypot(x-site.entry.x,s-site.entry.s)<32)return site;
+      return null;
+    },
+    blocksWalk(x,s) {
+      if(x-roadCenter(s)<shoreOffset(s)+.85)return true;
+      const index=Math.floor(s/CHUNK);
+      for(let i=index-1;i<=index+1;i++){
+        const part=chunks.get(i);
+        if(part && walkerHits(x,s,part.obstacles))return true;
+      }
+      return false;
     },
     blocksBike(x,distance,yaw,profile) {
       const t=lagoonStation(distance);

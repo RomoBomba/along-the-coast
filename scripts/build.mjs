@@ -26,6 +26,9 @@ const result = await build({
 const bundle = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = template
   .replace('/* LICENSE */', () => `/*\nThree.js\n${license}\nSand textures: Aerial Beach 01 by Rob Tuytel, Poly Haven (CC0 1.0).
+Sunset panoramas (cropped and graded), Poly Haven, CC0.
+Industrial Sunset 02 by Sergej Majboroda and Jarod Guest: https://polyhaven.com/a/industrial_sunset_02_puresky
+Belfast Sunset by Dimitrios Savva, Greg Zaal and Jarod Guest: https://polyhaven.com/a/belfast_sunset_puresky
 Road texture: Asphalt 01, Charlotte Baglioni and Dario Barresi, Poly Haven (CC0 1.0).
 https://polyhaven.com/a/asphalt_01
 Rowboat by vinish.dev, https://vinish.dev/free-3d-models/boats

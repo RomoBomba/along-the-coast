@@ -90,10 +90,12 @@ export function initRadio(openRadio) {
     syncPosition();
   });
 
+  let proximity=1;
   function syncVolume() {
-    audio.volume = Number(volume.value);
-    dial.style.setProperty('--angle',(audio.volume*270-135)+'deg');
-    volOut.textContent = Math.round(audio.volume*100)+'%';
+    const level=Number(volume.value);
+    audio.volume = level*proximity;
+    dial.style.setProperty('--angle',(level*270-135)+'deg');
+    volOut.textContent = Math.round(level*100)+'%';
     volume.setAttribute('aria-valuetext',volOut.textContent);
   }
   let drag;
@@ -103,7 +105,7 @@ export function initRadio(openRadio) {
     event.preventDefault();
     volume.focus();
     volume.setPointerCapture(event.pointerId);
-    drag = {x:event.clientX,y:event.clientY,initial:audio.volume,id:event.pointerId};
+    drag = {x:event.clientX,y:event.clientY,initial:Number(volume.value),id:event.pointerId};
   });
   volume.addEventListener('pointermove',event => {
     if (event.pointerId !== drag?.id) return;
@@ -137,4 +139,12 @@ export function initRadio(openRadio) {
   syncVolume();
   syncPosition();
   select(0,false);
+  return {
+    distance(metres){
+      const gain=1/(1+(metres/7)**2);
+      if(gain===proximity || (gain!==1 && Math.abs(gain-proximity)<.002))return;
+      proximity=gain;
+      audio.volume=Number(volume.value)*gain;
+    },
+  };
 }
