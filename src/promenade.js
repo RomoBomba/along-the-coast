@@ -202,7 +202,7 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
         bench.y=surfaceHeightAt(bench.x,bench.s);
         place('beachBench',bench.x,bench.y,bench.s,-Math.PI/2);
         reservations.push({left:bench.x-.8,right:bench.x+.8,front:bench.s-1.3,back:bench.s+1.3});
-        stops.push({entry:{x,s},bench});
+        stops.push({entry:{x,s},seat:{...bench,yaw:Math.PI/2}});
       }
       place('ring',ringX,surfaceHeightAt(ringX,ringS),ringS,.74);
       const geometry=boardwalkGeometry(path,start);

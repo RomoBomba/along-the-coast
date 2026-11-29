@@ -8,7 +8,7 @@ import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from
 import { CHUNK, ROAD, roadCenter, roadHeading, shoreOffset, detourAt, districtAt, farmDistance, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
-import { makeBenchView } from './bench-view.js';
+import { makeSeatView, makeHeadView } from './look-controls.js';
 import { makeShoreWalk, withinArea } from './shore-walk.js';
 import { makeSurf } from './surf.js';
 import { initRadio } from './radio.js';
@@ -76,7 +76,7 @@ function run(sceneryModels) {
   const jump=new DuneJump();
   const walk=makeShoreWalk((x,s)=>world.blocksWalk(x,s) || traffic.blocksFoot(x,s));
   const surf=makeSurf();
-  const shoreHUD=byId('shore-hud'),shoreButton=byId('shore-action'),shoreNote=byId('shore-note');
+  const shoreButton=byId('shore-action');
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
   const blocked = (x,s,yaw,profile=bike.profile) => world.blocksBike(x,s,yaw,profile,bike.root.position.y) || traffic.carAtBike(x,s,yaw,profile);
   let look = 0;
@@ -163,7 +163,11 @@ function run(sceneryModels) {
   const statusLabel = byId('ride-status');
 
   let state = 'intro';
-  const benchView=makeBenchView(renderer.domElement,()=>state==='ride' && walk.mode==='bench' && music.hidden);
+  const seatView=makeSeatView(renderer.domElement,()=>state==='ride' && walk.mode==='seated' && music.hidden);
+  let firstPersonOnFoot=false;
+  const canLookOnFoot=()=>state==='ride' && walk.mode==='foot' && music.hidden && helpSheet.hidden && !document.hidden;
+  const headView=makeHeadView(renderer.domElement,canLookOnFoot);
+  const headKeys=new Set(['KeyI','KeyJ','KeyK','KeyL']);
   const cameraInputs = [...document.querySelectorAll('input[name="ride-camera"]')];
   const rideViews = cameraInputs.map(input => input.value);
   let rideCamera = 'rear';
@@ -387,10 +391,11 @@ function run(sceneryModels) {
     engine.setRiding(riding && onBike);
     surf.setActive(riding && !onBike && !document.hidden);
     hud.hidden=!riding || !onBike;
-    const viewing=riding && walk.mode==='bench';
-    renderer.domElement.classList.toggle('bench-view',viewing);
-    if(!viewing)benchView.release();
-    shoreHUD.hidden=!riding;
+    const viewing=riding && walk.mode==='seated';
+    renderer.domElement.classList.toggle('look-view',riding && !onBike);
+    if(!viewing)seatView.release();
+    if(!riding || walk.mode!=='foot')headView.reset();
+    if(!riding)shoreButton.hidden=true;
     if(onBike)radio.distance(0);
     if(!onBike)statusLabel.hidden=true;
     resize();
@@ -407,11 +412,15 @@ function run(sceneryModels) {
       if(!walk.dismount(park,world.walkStop(park.x,distance),Math.max(speed,reverseSpeed)))return;
       lateralVelocity=speed=reverseSpeed=steer=brakeHeldAtRest=0;
       cruise=reversing=obstructed=false;
+      firstPersonOnFoot=false;
       seat.onFoot(walker);
     } else {
       const action=walk.interact();
       if(action==='mount')seat.remount(bike.fork.rotation.y,look);
-      if(action==='sit')benchView.reset();
+      if(action==='sit'){
+        const seat=walk.site.seat;
+        seatView.reset(seat.room?seat.yaw+Math.PI+.4:undefined);
+      }
     }
     pressed.clear();
     syncShoreMode();
@@ -419,26 +428,19 @@ function run(sceneryModels) {
   }
   shoreButton.addEventListener('click',shoreAction);
   function updateShoreHUD(x){
-    let label='',note='';
+    let label='';
     if(state==='ride'){
       if(walk.mode==='bike'){
-        const site=world.walkStop(x,distance);
-        if(site){
-          if(Math.max(speed,reverseSpeed)<=1.5)label='Сойти с байка';
-          else note=site.parking?districtAt(distance,lateral)+' · S — припарковаться':'Спуск к морю · S — притормозить';
-        }
+        if(Math.max(speed,reverseSpeed)<=1.5 && !jump.airborne && world.walkStop(x,distance))label='Сойти с байка';
       }else{
         const action=walk.action();
-        label={stand:'Встать',sit:'Сесть на скамью',mount:'На байк'}[action]??'';
-        if(walk.mode==='bench')note='Обзор — потяни мышью или нажми стрелки';
-        if(walk.mode==='foot' && walk.site.parking)note='W / S — шаг · A / D — поворот · E у байка — сесть';
-        else if(walk.mode==='foot')note=Math.hypot(walk.x-walk.park.x,walk.s-distance)>36
-          ? 'Байк у спуска · R — вернуться' : 'W / S — шаг · A / D — поворот';
+        if(action==='sit')label=walk.site.seat.room?'Сесть в кресло':'Сесть на скамью';
+        else if(action==='stand')label='Встать';
+        else if(action==='mount')label='На байк';
       }
     }
-    shoreHUD.hidden=!label && !note;
-    shoreButton.hidden=!label;shoreNote.hidden=!note;
-    setText(byId('shore-label'),label);setText(shoreNote,note);
+    shoreButton.hidden=!label;
+    setText(shoreButton,label);
   }
   function returnToRoad(profile=bike.profile) {
     if(walk.mode!=='bike')remount();
@@ -520,13 +522,14 @@ function run(sceneryModels) {
     if (state !== 'ride' || event.target instanceof HTMLInputElement) return;
 
     if(event.code==='KeyE' && !event.repeat && music.hidden){shoreAction();event.preventDefault();return;}
-    if (event.code === 'KeyV' && walk.mode==='bike' && !event.repeat && music.hidden) {
-      selectRideCamera(rideViews[(rideViews.indexOf(rideCamera)+1)%rideViews.length]);
+    if (event.code === 'KeyV' && walk.mode!=='seated' && !event.repeat && music.hidden) {
+      if(walk.mode==='bike')selectRideCamera(rideViews[(rideViews.indexOf(rideCamera)+1)%rideViews.length]);
+      else if(!walk.site.interior || !withinArea(walk.x,walk.s,walk.site.interior))firstPersonOnFoot=!firstPersonOnFoot;
       event.preventDefault();
       return;
     }
-    if (walk.mode==='bench' && !music.hidden && drivingKeys.has(event.code))return;
-    if (drivingKeys.has(event.code)) {
+    if (walk.mode==='seated' && !music.hidden && drivingKeys.has(event.code))return;
+    if (drivingKeys.has(event.code) || (headKeys.has(event.code) && canLookOnFoot())) {
       pressed.add(event.code);
       event.preventDefault();
     }
@@ -698,8 +701,11 @@ function run(sceneryModels) {
     if(state==='ride' && walk.mode!=='bike'){
       const forward=Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown'));
       const turn=Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
-      if(walk.mode==='bench')benchView.update(dt,-turn,forward);
-      else walk.move(forward,turn,dt);
+      if(walk.mode==='seated')seatView.update(dt,-turn,forward);
+      else {
+        headView.update(dt,Number(pressed.has('KeyJ'))-Number(pressed.has('KeyL')),Number(pressed.has('KeyI'))-Number(pressed.has('KeyK')));
+        walk.move(forward,turn,dt);
+      }
       radio.distance(Math.hypot(walk.x-walk.park.x,walk.s-distance));
       surf.update(walk.x-roadCenter(walk.s)-shoreOffset(walk.s));
     }else if(state==='ride') {
@@ -737,27 +743,38 @@ function run(sceneryModels) {
       camera.position.set(x+1.94,y+2.05,-3.42);
       camAim.set(x,y+.85,-.08);
     } else if(walk.mode!=='bike'){
-      const sitting=walk.mode==='bench';
-      const floor=sitting?walk.site.bench.y:world.rideHeightAt(walk.x,walk.s);
+      const sitting=walk.mode==='seated';
+      const seatPlace=walk.site.seat;
+      const floor=sitting?seatPlace.y:world.rideHeightAt(walk.x,walk.s);
       walker.position.set(walk.x,floor,distance-walk.s);
       walker.rotation.y=walk.yaw;
-      seat.step(walk,floor,world.rideHeightAt);
-      // Frame the horizon from behind and the rider when orbiting in front.
+      seat.step(walk,floor,world.rideHeightAt,headView);
       const inside=walk.site.interior && withinArea(walk.x,walk.s,walk.site.interior);
-      walker.visible=!inside;
-      const yaw=sitting?benchView.yaw:walk.yaw;
+      const eyeView=!sitting && (firstPersonOnFoot || inside);
+      walker.visible=!eyeView;
+      const yaw=sitting?seatView.yaw:walk.yaw+(eyeView?headView.yaw:0);
       const nx=Math.sin(yaw),nz=Math.cos(yaw);
-      const rear=sitting?(1+Math.cos(yaw-.96))*.5:0;
-      const back=sitting?2.65*Math.cos(benchView.pitch):3.4;
-      const shoulder=sitting?.16+.41*rear:.32;
-      const ahead=sitting?.72*rear:2;
-      const cx=walk.x+nx*back+nz*shoulder;
-      const cz=walker.position.z+nz*back-nx*shoulder;
-      camera.position.set(cx,Math.max(floor+(sitting?1.10+2.65*Math.sin(benchView.pitch):1.80),world.rideHeightAt(cx,distance-cz)+.45),cz);
-      camAim.set(walk.x-nx*ahead+nz*shoulder,floor+1.05,walker.position.z-nz*ahead-nx*shoulder);
-      if(inside){
+      if(eyeView){
         camera.position.set(walk.x,floor+1.61,walker.position.z);
-        camAim.set(walk.x-nx,floor+1.53,walker.position.z-nz);
+        camAim.set(walk.x-nx,camera.position.y+Math.tan(headView.pitch-Math.atan(.08)),walker.position.z-nz);
+      }else if(sitting && seatPlace.room){
+        // Keep the entire orbit inside the cottage, clear of the wall furniture and ceiling.
+        const room=seatPlace.room,back=2.25*Math.cos(seatView.pitch);
+        const cx=clamp(walk.x+nx*back,room.left+.22,room.right-.63);
+        const cs=clamp(walk.s-nz*back,room.front+.22,room.back-.58);
+        const eye=clamp(1.17+2.25*Math.sin(seatView.pitch),.97,1.85);
+        camera.position.set(cx,floor+eye,distance-cs);
+        camAim.set(walk.x,floor+.76,walker.position.z);
+      }else{
+        const rear=sitting?(1+Math.cos(yaw-.96))*.5:0;
+        const back=sitting?2.65*Math.cos(seatView.pitch):3.4;
+        const shoulder=sitting?.16+.41*rear:.32;
+        const ahead=sitting?.72*rear:2;
+        const cx=walk.x+nx*back+nz*shoulder;
+        const cz=walker.position.z+nz*back-nx*shoulder;
+        const eye=sitting?1.10+2.65*Math.sin(seatView.pitch):1.80;
+        camera.position.set(cx,Math.max(floor+eye,world.rideHeightAt(cx,distance-cz)+.45),cz);
+        camAim.set(walk.x-nx*ahead+nz*shoulder,floor+1.05,walker.position.z-nz*ahead-nx*shoulder);
       }
     } else if (camera.userData.cockpit) {
       camera.position.copy(seat.cockpitEye);

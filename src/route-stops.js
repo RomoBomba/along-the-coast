@@ -3,7 +3,7 @@ import { boxObstacle } from './collision.js';
 import { surfaceHeightAt } from './road-surface.js';
 
 export const stopViewRanges={
-  keeperChair:24,keeperFireplace:28,keeperTable:24,keeperBooks:17,keeperPot:17,keeperMug:17,keeperRug:24,
+  keeperChair:24,keeperFireplace:28,keeperTable:24,keeperBooks:17,keeperPot:17,keeperMug:17,keeperRug:24,keeperLining:40,
   keeperStand:23,keeperCandles:18,keeperBookcase:26,towerTable:24,towerChair:24,towerMoss:22,
   yardBoard:96,yardBed:66,yardCorn:66,yardThorn:72,yardBlock:42,
   shoreStoneA:65,shoreStoneB:65,shoreTomato:50,campTent:130,campRing:70,campBag:40,campTrout:40,
@@ -55,7 +55,14 @@ export function stopMaterials(clock){
       ctx.moveTo(0,yy);ctx.bezierCurveTo(84,yy+4,141,yy-3,256,yy);ctx.stroke();}
   }
   const floor=new T.CanvasTexture(wood);floor.colorSpace=T.SRGBColorSpace;
-  return {keeperFloor:[new T.BoxGeometry(),new T.MeshLambertMaterial({map:floor}),false],
+  const timber=new T.MeshLambertMaterial({map:floor});
+  const lining=new T.BoxGeometry(),{uv,normal}=lining.attributes;
+  // Run the planks along the jambs. Their narrow front edges show one board.
+  for(let i=0;i<uv.count;i++){
+    const across=normal.getX(i)===0?.246:.054;
+    uv.setXY(i,uv.getY(i),.009+uv.getX(i)*across);
+  }
+  return {keeperFloor:[new T.BoxGeometry(),timber,false],keeperLining:[lining,timber,false],
     campFlame:flame,keeperFlame:flame};
 }
 
@@ -116,7 +123,17 @@ export function addKeeperHouse(start,x,s,base,add,obstacles,stops){
   }
   add('keeperFloor',X(.96),floor-.026,Z(.14),8.48*scale,.052,5.98*scale,'#ffffff');
   const rise=(1.98-1.45)*scale,run=1.45*scale;
-  add('keeperFloor',X(-4.01),floor-rise/2-.023,Z(0),Math.hypot(run,rise),.046,1.64*scale,'#ffffff',0,0,Math.atan2(rise,run));
+  add('keeperFloor',X(-4.01),floor-rise/2-.023,Z(0),Math.hypot(run,rise),.046,1.90*scale,'#ffffff',0,0,Math.atan2(rise,run));
+  // The round masonry and the flat cottage wall meet at different depths.
+  // Carry both jambs and the soffit all the way through the two cut shells.
+  const passageX=X(-3.08),depth=1.40*scale,halfOpening=.82,lining=.17;
+  const sill=1.41,head=4.43;
+  for(const side of [-1,1]){
+    const z=side*(halfOpening+lining/2);
+    add('keeperLining',passageX,base+(head+sill)*scale/2,Z(z),depth,(head-sill)*scale,lining*scale,'#c3b4a2');
+    obstacles.push(boxObstacle(passageX,S(z),depth,lining*scale));
+  }
+  add('keeperLining',passageX,base+(head+.11)*scale,Z(0),depth,2*(halfOpening+lining)*scale,.22*scale,'#c3b4a2',0,Math.PI/2);
   // Line the exposed cut edges and fit a knob to each open leaf.
   for(const [cx,z,bottom,top] of [[1.26,3.16,1.95,4.20],[-5.985,3.28,1.45,4.03]]){
     for(const side of [-1,1])add('concrete',X(cx+side*.747),base+(bottom+top)*scale/2,Z(z),
@@ -131,8 +148,10 @@ export function addKeeperHouse(start,x,s,base,add,obstacles,stops){
   prop('keeperFireplace',.5,-2.15,floor,.48,.39,.52);
   obstacles.push(boxObstacle(X(.5),S(-2.15),1.87,1.01));
   flames(add,'keeperFlame',X(.5),floor+.13,Z(-2.15)+.28,.54,.48);
-  prop('keeperChair',3.12,.58,floor+.008,1,1,1,-2.23);
-  obstacles.push(boxObstacle(X(3.12),S(.58),.72,.84,-2.23));
+  const chairX=X(3.12),chairS=S(.58),chairYaw=-2.23,chairBase=floor+.008;
+  const chairDepth=.86;
+  add('keeperChair',chairX,chairBase,start-chairS,1,1,chairDepth,'#ffffff',chairYaw);
+  obstacles.push(boxObstacle(chairX,chairS,.72,.84*chairDepth,chairYaw));
   const tx=X(2.75),tz=Z(-.86),top=floor+.007+.60;
   prop('keeperTable',2.75,-.86,floor+.007);
   obstacles.push({x:tx,distance:S(-.86),radius:.36});
@@ -161,6 +180,8 @@ export function addKeeperHouse(start,x,s,base,add,obstacles,stops){
 
   addKeeperYard(start,x,s,add,obstacles);
   stops.push({kind:'lighthouse',door:{x:X(1.26),s:S(3.14)},
+    seat:{x:chairX,s:chairS,y:chairBase,yaw:chairYaw+Math.PI,
+      room:{left:X(-3.29),right:X(5.21),front:S(3.14),back:S(-2.86)}},
     parking:{left:x-7.8,right:x+17,front:s-15,back:s+15},
     interior:{left:X(-9.22),right:X(5.22),front:S(3.65),back:S(-3.05)}});
 }

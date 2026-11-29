@@ -89,7 +89,12 @@ test('both lighthouse doors and the internal passage admit a walker while the wa
   const s=r.start+r.length*.5, x=parts.find(([k])=>k==='routeTower')[1];
   const blocked=(u,v)=>walkerHits(x+.8*u,s-.8*v,walls);
   for(const u of [-5.99,1.26])for(let v=1.6;v<5;v+=.12)assert.equal(blocked(u,v),false);
-  for(let u=-5.99;u<-1;u+=.12)assert.equal(blocked(u,0),false);
+  for(let u=-5.0;u<-1;u+=.12){
+    for(const v of [-.42,0,.42])assert.equal(blocked(u,v),false);
+  }
+  for(const u of [-3.64,-3.29,-2.53]){
+    for(const v of [-.85,.85])assert.ok(blocked(u,v),'solid jamb along the full passage');
+  }
   // A walker can cross the furnished tower, turn into the house and exit on the porch.
   const path=[[-5.99,4.85],[-5.99,1.7],[-5.57,.27],[-3.45,.02],[-1.3,0],[1.26,1.25],[1.26,4.85]];
   for(let i=1;i<path.length;i++){

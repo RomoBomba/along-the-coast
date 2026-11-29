@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeShoreWalk, beachBench } from '../src/shore-walk.js';
 import { walkerHits, boxObstacle, roadsidePost } from '../src/collision.js';
 
-const park={x:0,s:30,yaw:0},site={entry:{x:-2,s:30},bench:{x:-10,s:30}};
+const park={x:0,s:30,yaw:0},site={entry:{x:-2,s:30},seat:{x:-10,s:30,yaw:Math.PI/2}};
 test('stop, walk to the bench, stand and return to the parked bike',()=>{
   const walk=makeShoreWalk(()=>false);
   assert.equal(walk.dismount(park,site,6),false);
@@ -27,6 +27,21 @@ test('safe side to dismount and foot collision at a thin post or rotated bench',
   assert.ok(beachBench(p,[[-13,1.85]]).s<0);
 });
 
+test('an indoor chair is reachable only inside its room and returns the walker to the approach',()=>{
+  const walk=makeShoreWalk(()=>false);
+  const chair={x:1,s:30,y:.4,yaw:.91,room:{left:0,right:4,front:28,back:34}};
+  const stop={entry:park,door:{x:0,s:31},seat:chair};
+  assert.ok(walk.dismount(park,stop,0));
+  Object.assign(walk,{x:-.2,s:30});
+  assert.notEqual(walk.action(),'sit');
+  const approach={x:1.7,s:30.4,yaw:1.8};
+  Object.assign(walk,approach);
+  assert.equal(walk.interact(),'sit');
+  walk.move(1,1,.5);
+  assert.deepEqual([walk.x,walk.s,walk.yaw],[chair.x,chair.s,chair.yaw]);
+  assert.equal(walk.interact(),'stand');
+  assert.deepEqual([walk.x,walk.s,walk.yaw],[approach.x,approach.s,approach.yaw]);
+});
 
 test('turning in place alternates planted feet without translating the player',()=>{
   const walk=makeShoreWalk(()=>false);

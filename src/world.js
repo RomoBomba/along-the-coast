@@ -743,7 +743,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     }
 
     const entrance=promenade.beach(palms);
-    if(route?.kind!=='lighthouse')furnishBeach(index,entrance,promenade.stops[0]?.bench,palms,buildings,obstacles,add);
+    if(route?.kind!=='lighthouse')furnishBeach(index,entrance,promenade.stops[0]?.seat,palms,buildings,obstacles,add);
     const crossing=entrance ? block.crossing(entrance.s,batches.planter??[]) : null;
     const paintHeight=(x,s)=>surface(x,s)+.008;
     const noUV=()=>[0,0];

@@ -117,12 +117,13 @@ function walkingRig({model,rest}) {
   model.updateMatrixWorld(true);
   const bone=name=>model.getObjectByName('Bip01_'+name);
   const legs=[],arms=[];
-  const spine=bone('Spine1'),neck=bone('Neck');
+  const spine=bone('Spine1');
   function jointFrame(joint){
     const inv=rotation(joint).invert();
     return {joint,base:joint.quaternion.clone(),x:axisX.clone().applyQuaternion(inv),y:axisY.clone().applyQuaternion(inv)};
   }
-  const chest=jointFrame(spine),head=jointFrame(neck);
+  // Both clavicles descend from Neck on these rigs. Only Head isolates the gaze.
+  const chest=jointFrame(spine),head=jointFrame(bone('Head'));
   for(const [side,sign] of [['R',1],['L',-1]]){
     const limb=name=>bone(side+'_'+name);
     const thigh=limb('Thigh'),calf=limb('Calf'),foot=limb('Foot');
@@ -146,6 +147,27 @@ function walkingRig({model,rest}) {
     bendLimb(arm.joint,elbow.joint,hand,new T.Vector3(sign*.19,.62,-.30),new T.Vector3(sign*.50,0,1));
   }
   const seated=joints.map(j=>j.quaternion.clone());
+  // The fitted cushion is 46 cm high with a 38 cm reach from centre to lip.
+  const chairHipY=-.293,chairHipZ=-.21;
+  model.position.set(0,chairHipY,chairHipZ);
+  model.updateMatrixWorld(true);
+  for(const {thigh,calf,foot,footQ,sign} of legs){
+    // The rug under the left boot is a centimetre higher than under the right.
+    const ankle=new T.Vector3(sign*.16,sign>0?.111:.121,-.61+sign*.013);
+    bendLimb(thigh,calf,foot,ankle,new T.Vector3(sign*.06,0,-1));
+    setWorldRotation(foot,footQ);
+  }
+  setWorldRotation(spine,new T.Quaternion().setFromAxisAngle(axisX,.11).multiply(rotation(spine)));
+  for(const [side,sign] of [['R',1],['L',-1]]){
+    const limb=name=>bone(side+'_'+name),hand=limb('Hand');
+    const fingers=point(limb('Finger2')).sub(point(hand)).normalize();
+    const across=point(limb('Finger1')).sub(point(limb('Finger4'))).normalize();
+    const restPalm=basis(fingers,across).invert().multiply(rotation(hand));
+    bendLimb(limb('UpperArm'),limb('Forearm'),hand,new T.Vector3(sign*.325,.650,-.13),new T.Vector3(sign*.32,-.7,.6));
+    const alongRest=new T.Vector3(-sign*.09,-.11,-1).normalize();
+    setWorldRotation(hand,basis(alongRest,new T.Vector3(-sign,0,0)).multiply(restPalm));
+  }
+  const reclined=joints.map(j=>j.quaternion.clone());
   // Only the two moving legs need IK each frame. Work in metres, without
   // updating whole bone subtrees during the solve or allocating per frame.
   const forward=new T.Vector3(),pole=new T.Vector3(),kneeDir=new T.Vector3(),shinDir=new T.Vector3();
@@ -173,14 +195,15 @@ function walkingRig({model,rest}) {
   let lastPose=null;
   return {
     reset(){lastPose=null;},
-    apply(walk,floor,ground){
-      const sitting=walk.mode==='bench';
+    apply(walk,floor,ground,gaze){
+      const sitting=walk.mode==='seated';
+      const inChair=sitting && walk.site.seat.room;
       if(lastPose!==walk.mode){
-        const pose=sitting?seated:stand;
+        const pose=inChair?reclined:sitting?seated:stand;
         joints.forEach((j,i)=>j.quaternion.copy(pose[i]));
         lastPose=walk.mode;
       }
-      if(sitting){model.position.set(0,-.33,0);return;}
+      if(sitting){model.position.set(0,inChair?chairHipY:-.33,inChair?chairHipZ:0);return;}
       const c=Math.cos(walk.yaw),n=Math.sin(walk.yaw);
       const weight=walk.gait.weight, sideShift=weight*.030;
       // A little knee flex at cruising pace leaves reach for the planted boot
@@ -210,7 +233,7 @@ function walkingRig({model,rest}) {
         rotate(arms[i].elbow,.07*Math.max(0,swing*leg.sign));
       }
       rotate(chest,-.036*Math.abs(walk.velocity),-.21*swing+.047*walk.turnRate);
-      rotate(head,.012*Math.abs(walk.velocity),.08*walk.turnRate+.09*swing);
+      rotate(head,gaze.pitch+.012*Math.abs(walk.velocity),gaze.yaw+.08*walk.turnRate+.09*swing);
     },
   };
 }
@@ -294,7 +317,7 @@ export function makeRiderSeat(bike) {
       active.walking.reset();
       group.add(active.model);
     },
-    step(walk,floor,ground){active.walking.apply(walk,floor,ground);},
+    step(walk,floor,ground,gaze){active.walking.apply(walk,floor,ground,gaze);},
     remount(yaw,look){if(active)this.mount(active,yaw,look);},
     pose(yaw,look) {active?.pose(yaw,look);},
   };

@@ -43,7 +43,7 @@ export function makeShoreWalk(blocked) {
       let clear=true;
       for(let i=1;i<steps && clear;i++)clear=!blocked(park.x+(x-park.x)*i/steps,park.s+(s-park.s)*i/steps);
       if(!clear)continue;
-      const target=site.door??site.bench;
+      const target=site.door??site.seat;
       Object.assign(walk,{x,s,yaw:Math.atan2(x-target.x,target.s-s),mode:'foot',velocity:0,turnRate:0});
       walk.gait.reset(walk);
       return true;
@@ -67,16 +67,18 @@ export function makeShoreWalk(blocked) {
     walk.gait.update(walk,(walk.x-x)/dt,(walk.s-s)/dt,dt);
   }
   function action() {
-    if(walk.mode==='bench') return 'stand';
+    if(walk.mode==='seated') return 'stand';
     if(walk.mode!=='foot') return null;
-    if(walk.site.bench && range(walk,walk.site.bench)<=nearSeat) return 'sit';
+    const seat=walk.site.seat;
+    if(seat && range(walk,seat)<=nearSeat && (!seat.room || withinArea(walk.x,walk.s,seat.room)))return 'sit';
     return range(walk,walk.park)<=nearBike?'mount':null;
   }
   function interact() {
     const next=action();
     if(next==='sit'){
       walk.beforeSeat={x:walk.x,s:walk.s,yaw:walk.yaw};
-      Object.assign(walk,walk.site.bench,{yaw:Math.PI/2,mode:'bench',velocity:0,turnRate:0});
+      const {x,s,yaw}=walk.site.seat;
+      Object.assign(walk,{x,s,yaw,mode:'seated',velocity:0,turnRate:0});
     } else if(next==='stand'){
       Object.assign(walk,walk.beforeSeat,{mode:'foot'});
       walk.gait.reset(walk);
