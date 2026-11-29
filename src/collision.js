@@ -140,18 +140,9 @@ export function landingHeight(x,s,yaw,profile,obstacles,fromY,floor) {
 
 // One steering rack on every surface. Curvature falls with speed, while reverse
 // uses the same wheel angle and traces the arc in the opposite direction.
-export function steeringAfterTravel(yaw,roadYaw,steer,signedTravel,speed,dt,laneAssist=1) {
-  if(signedTravel===0)return yaw;
+export function steeringAfterTravel(yaw,steer,signedTravel,speed) {
   const curvature=Math.min(.40,1/(1.4+.80*speed+.030*speed*speed));
-  const turn=-steer*signedTravel*curvature;
-  const heading=yaw+roadYaw;
-  const relative=heading-Math.round(heading/Math.PI)*Math.PI;
-  const released=Math.max(0,1-Math.abs(steer)/.16);
-  const rolling=Math.max(0,Math.min(1,(speed-3)/5));
-  const align=-relative*(-Math.expm1(-6*dt));
-  const limit=Math.min(.58*dt,.40*Math.abs(signedTravel));
-  const correction=signedTravel>0 ? Math.max(-limit,Math.min(limit,align))*released*rolling*laneAssist : 0;
-  return yaw+turn+correction;
+  return yaw-steer*signedTravel*curvature;
 }
 
 export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {

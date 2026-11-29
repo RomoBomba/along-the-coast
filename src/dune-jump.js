@@ -1,10 +1,10 @@
 import { groundHeight, roadCenter } from './coastline.js';
 
-const gravity = 16;
+const gravity = 9.81;
 const minTakeoffSpeed = 62 / 3.6;
 const minLedgeSpeed = 14 / 3.6;
 
-function takeoffSpeed(x, s, yaw, speed, support) {
+function takeoffSpeed(x, s, yaw, speed, support, incoming) {
   const sand = groundHeight(x-roadCenter(s),s);
   if (sand < .38 || Math.abs(support-sand) > .25) return 0;
 
@@ -16,10 +16,11 @@ function takeoffSpeed(x, s, yaw, speed, support) {
   const up = (sand-back)/span, down = (front-sand)/span;
   if (up < .035 || down > .04 || up-down < .048) return 0;
 
-  const lift = Math.min(3.1,(speed-minTakeoffSpeed)*.42+(up-down)*10);
-  // The rearward sample gives the uphill takeoff tangent. The falling face
-  // ahead selects the crest, but shouldn't subtract momentum on approach.
-  return Math.min(5.4,speed*up+lift);
+  const approach=Math.max(incoming,speed*up);
+  // Combine the uphill motion and limited suspension energy at the crest.
+  // A broad crest releases less of that energy than a sharp one.
+  const rebound=Math.min(2.8,(speed-minTakeoffSpeed)*.44,speed*(up-down)*2.3);
+  return Math.min(5,Math.hypot(approach,rebound));
 }
 
 export class DuneJump {
@@ -27,6 +28,7 @@ export class DuneJump {
   velocity = 0;
   clearance = 0;
   cooldown = 0;
+  impactSpeed = 0;
   lastSupport = null;
   groundVelocity = 0;
 
@@ -35,7 +37,7 @@ export class DuneJump {
   reset() {
     this.height=this.lastSupport=null;
     this.groundVelocity=0;
-    this.velocity=this.clearance=this.cooldown=0;
+    this.velocity=this.clearance=this.cooldown=this.impactSpeed=0;
   }
 
   update(dt, support, x, s, yaw, speed, canLaunch) {
@@ -65,18 +67,26 @@ export class DuneJump {
         this.velocity=Math.max(-8,Math.min(5.4,incoming));
       } else {
         if (!canLaunch || speed<minTakeoffSpeed || this.cooldown>0) return support;
-        this.velocity=takeoffSpeed(x,s,yaw,speed,support);
-        if (this.velocity<=0) return support;
+        const launch=takeoffSpeed(x,s,yaw,speed,support,incoming);
+        // Keep both wheels supported while the face is still rising faster
+        // than the flight arc. A clipped launch here would immediately re-land.
+        if (launch<=0 || launch<=descent+gravity*dt) return support;
+        this.velocity=launch;
         this.height=support;
       }
     }
     this.height+=this.velocity*dt-.5*gravity*dt*dt;
     this.velocity-=gravity*dt;
     this.clearance=Math.max(0,this.height-support);
-    if (this.clearance>0) return this.height;
-    this.reset();
+    const supportVelocity=(support-this.lastSupport)/dt;
     this.lastSupport=support;
-    this.cooldown=.55;
+    if (this.clearance>0) return this.height;
+    const impact=Math.max(0,supportVelocity-this.velocity);
+    this.reset();
+    this.impactSpeed=impact;
+    this.lastSupport=support;
+    // Allow the suspension to settle before the next lip of a short double.
+    this.cooldown=.20;
     return support;
   }
 }

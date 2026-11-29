@@ -84,23 +84,20 @@ test('dismount beside a paddock stays on the same side of its fence',()=>{
 });
 
 test('farm turns follow the bars through a full U-turn and reverse in the opposite direction',()=>{
-  const dt=1/60,roadYaw=.16;
+  const dt=1/60;
   for(const speed of [2,5,9]){
     for(const steer of [-1,1]){
       let yaw=-1.1;
       for(let i=0;i<360;i++){
-        const next=steeringAfterTravel(yaw,roadYaw,steer,speed*dt,speed,dt,0);
+        const next=steeringAfterTravel(yaw,steer,speed*dt,speed);
         assert.ok((next-yaw)*steer<0);
         yaw=next;
       }
       assert.ok(Math.abs(yaw+1.1)>Math.PI);
-      assert.equal(steeringAfterTravel(yaw,roadYaw,0,speed*dt,speed,dt,0),yaw);
-      assert.ok((steeringAfterTravel(yaw,roadYaw,steer,-dt,1,dt,0)-yaw)*steer>0);
+      assert.equal(steeringAfterTravel(yaw,0,speed*dt,speed),yaw);
+      assert.ok((steeringAfterTravel(yaw,steer,-dt,1)-yaw)*steer>0);
     }
   }
-  const heading=Math.PI-roadYaw;
-  const onRoad=steeringAfterTravel(heading+.15,roadYaw,0,.15,9,dt,1);
-  assert.ok(onRoad>heading && onRoad<heading+.15);
 });
 
 test('the barn deck and both sloping shoulders meet the yard and support the rider up to the sill',()=>{

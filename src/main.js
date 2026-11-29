@@ -5,7 +5,7 @@ import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
-import { CHUNK, ROAD, roadCenter, roadHeading, highwayAssist, shoreOffset, detourAt, districtAt, farmDistance, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
+import { CHUNK, ROAD, roadCenter, roadHeading, shoreOffset, detourAt, districtAt, farmDistance, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { makeSeatView, makeHeadView } from './look-controls.js';
@@ -205,6 +205,7 @@ function run(sceneryModels) {
   let steer = 0;
   let camHeight = 2.50;
   let camBehind = 5.55;
+  let pitchRate = 0;
   let landingAge = 1, landingSpeed = 0;
   let driveTime = 0;
   let quality = Math.min(1.5,window.devicePixelRatio || 1);
@@ -446,6 +447,7 @@ function run(sceneryModels) {
   function returnToRoad(profile=bike.profile) {
     if(walk.mode!=='bike')remount();
     jump.reset();
+    pitchRate=0;
     landingAge=1;
     landingSpeed=0;
     lateral=.80;
@@ -568,7 +570,6 @@ function run(sceneryModels) {
 
     if (jump.airborne) {
       if (brake) cruise=false;
-      speed=Math.max(0,speed-.30*dt);
     } else if (brake) {
       cruise=false;
       speed=Math.max(0,speed-dt*(sand ? 7 : 8.4+Math.max(0,speed-30)*.18));
@@ -606,8 +607,10 @@ function run(sceneryModels) {
     const advance=signedSpeed*Math.cos(yaw)*dt;
     const centerShift=roadCenter(distance+advance)-roadCenter(distance);
     const lateralGoal=-signedSpeed*Math.sin(yaw)-edgeCorrection;
-    const grip=jump.airborne?3.5:10+8*(1-clamp(Math.abs(signedSpeed)/5,0,1));
-    lateralVelocity=signedSpeed===0?0:damp(lateralVelocity,lateralGoal,grip,dt);
+    if (!jump.airborne) {
+      const grip=10+8*(1-clamp(Math.abs(signedSpeed)/5,0,1));
+      lateralVelocity=signedSpeed===0?0:damp(lateralVelocity,lateralGoal,grip,dt);
+    }
     const shift=lateralVelocity*dt-centerShift;
     const movement=moveBike(distance,lateral,advance,shift,yaw,blocked);
     const traveled=movement.distance-distance;
@@ -616,8 +619,7 @@ function run(sceneryModels) {
     lateral=movement.lateral;
     const travel=Math.hypot(traveled,sideTravel);
     const wheelTravel=Math.sign(signedSpeed)*travel;
-    const laneAssist=highwayAssist(lateral,facing);
-    const nextYaw=steeringAfterTravel(yaw,roadYaw,jump.airborne?steer*.45:steer,wheelTravel,Math.abs(signedSpeed),dt,laneAssist);
+    const nextYaw=jump.airborne ? yaw : steeringAfterTravel(yaw,steer,wheelTravel,Math.abs(signedSpeed));
     if (nextYaw!==yaw && !blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     // moveBike resolves along and across the road. At a driveway those axes
     // can trade places relative to the bike's actual direction of travel.
@@ -673,9 +675,17 @@ function run(sceneryModels) {
     const side=-Math.sin(yaw), forward=Math.cos(yaw);
     const front=world.rideHeightAt(x+side*bike.front,distance+forward*bike.front);
     const rear=world.rideHeightAt(x+side*bike.rear,distance+forward*bike.rear);
-    const pitch=jump.airborne ? clamp(Math.atan2(jump.velocity,Math.max(10,speed)),-.16,.20)
-      : Math.atan2(front-rear,bike.front-bike.rear);
-    bike.root.rotation.x=damp(bike.root.rotation.x,pitch,jump.airborne ? 4 : 18,dt);
+    const oldPitch=bike.root.rotation.x;
+    if (jump.airborne) {
+      // Carry the angular motion of the frame over the lip, independently of
+      // the downward velocity of its centre of mass.
+      bike.root.rotation.x+=pitchRate*dt;
+      pitchRate=damp(pitchRate,0,1.8,dt);
+    } else if (dt>0) {
+      const slopePitch=Math.atan2(front-rear,bike.front-bike.rear);
+      bike.root.rotation.x=damp(oldPitch,slopePitch,18,dt);
+      pitchRate=clamp((bike.root.rotation.x-oldPitch)/dt,-.42,.28);
+    }
     const slope=Math.sin(bike.root.rotation.x);
     const pitchClearance=bike.wheelRadius*(1-Math.cos(bike.root.rotation.x));
     const rollClearance=.11*(1-Math.cos(bike.lean.rotation.z));
@@ -687,11 +697,11 @@ function run(sceneryModels) {
     if (state!=='ride') return support;
     const surface=surfaceAt(lateral,distance);
     const canLaunch=!reversing && !obstructed && contactTime===0 && (surface==='Песок' || surface==='Гравий');
-    const descending=jump.airborne ? -jump.velocity : 0;
+    const wasAirborne=jump.airborne;
     const height=jump.update(dt,support,x,distance,yaw,speed,canLaunch);
-    if (descending>0 && !jump.airborne) {
+    if (wasAirborne && !jump.airborne) {
       landingAge=0;
-      landingSpeed=Math.min(3.6,descending);
+      landingSpeed=Math.min(3.6,jump.impactSpeed);
     }
     landingAge=Math.min(1,landingAge+dt);
     return height;

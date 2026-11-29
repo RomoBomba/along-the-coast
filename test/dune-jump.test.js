@@ -23,7 +23,7 @@ test('a fast bike clears the dune crest once and settles back on the sand',()=>{
   for(const dt of [1/144,1/60,1/30,.045]){
     const ride=crossRidge(21,550,610,94,dt);
     assert.equal(ride.launches,1);
-    assert.ok(ride.peak>.20 && ride.peak<.9);
+    assert.ok(ride.peak>.20 && ride.peak<1.2);
     assert.ok(ride.landed);
   }
 });
@@ -67,7 +67,7 @@ test('a shallow beach crest carries uphill velocity into one short arc', () => {
     for (const dt of [1/30,1/60,1/120]) {
       const jump=new DuneJump(),speed=85/3.6,x=roadCenter(325)-16;
       let takeoff, peak=0, seconds=0, launches=0;
-      for (let s=325;s<357;s+=speed*dt) {
+      for (let s=325;s<365;s+=speed*dt) {
         const support=surfaceHeightAt(x,s)+.017, inAir=jump.airborne;
         const y=jump.update(dt,support,x,s,0,speed,true);
         if (jump.airborne && !inAir) {takeoff=support; launches++;}
@@ -79,4 +79,30 @@ test('a shallow beach crest carries uphill velocity into one short arc', () => {
       assert.equal(jump.airborne,false);
     }
   } finally {selectRoute(undefined);}
+});
+
+test('airborne height follows gravity independently of the frame interval', () => {
+  for (const dt of [1/30,1/60,1/120]) {
+    const jump=new DuneJump();
+    jump.height=3;
+    jump.velocity=2;
+    jump.lastSupport=0;
+    for (let i=0;i<Math.round(.5/dt);i++) jump.update(dt,0,0,0,0,20,false);
+    assert.ok(Math.abs(jump.height-(3+2*.5-9.81*.5*.5/2))<1e-8);
+    assert.ok(Math.abs(jump.velocity-(2-9.81*.5))<1e-8);
+  }
+});
+
+test('touchdown measures closing speed relative to the slope', () => {
+  const dt=1/60;
+  for (const gradeVelocity of [-2,0,2]) {
+    const jump=new DuneJump();
+    jump.height=2.001;
+    jump.velocity=-4;
+    jump.lastSupport=2;
+    const support=2+gradeVelocity*dt;
+    assert.equal(jump.update(dt,support,0,0,0,20,false),support);
+    assert.equal(jump.airborne,false);
+    assert.ok(Math.abs(jump.impactSpeed-(4+9.81*dt+gradeVelocity))<1e-8);
+  }
 });
