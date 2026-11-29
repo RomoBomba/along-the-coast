@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bikeHits, boxObstacle, moveBike, roadsidePost, parkedCarObstacle, steeringAfterTravel } from '../src/collision.js';
+import { bikeHits, boxObstacle, edgeSpeedLimit, moveBike, roadsidePost, parkedCarObstacle, steeringAfterTravel } from '../src/collision.js';
 
 import { roadCenter, shallowWaterLimit } from '../src/coastline.js';
 
@@ -17,31 +17,52 @@ test('the turning radius grows with speed and scales with steering input',()=>{
 const facingForward = 0;
 const blockAt = (...obstacles) => (x,distance,yaw) => bikeHits(x,distance,yaw,obstacles);
 
-test('the bike reaches the wading line, follows its bends in either gear and can steer back inland', () => {
-  const open = () => false;
-  for (const direction of [-1,1]) {
-    const start = 12;
-    let ride = moveBike(start,-14,0,-20,0,open);
-    assert.equal(ride.lateral,shallowWaterLimit(start));
-    for (let i=0; i<300; i++) {
-      ride = moveBike(ride.distance,ride.lateral,direction*.42,-.18,0,open);
-      assert.ok(Math.abs(ride.distance-(start+direction*(i+1)*.42))<1e-8);
-      assert.equal(ride.lateral,shallowWaterLimit(ride.distance));
-      assert.ok(!ride.hitFront && !ride.hitSide);
+test('a diagonal approach to either map edge stops along its heading and can reverse out', () => {
+  const open=()=>false;
+  for(const [start,side] of [[-14,-1],[137,1]]){
+    for(const along of [-1,1]){
+      const s=12, ds=along*16, dx=side*19;
+      const stop=moveBike(s,start,ds,dx,0,open);
+      assert.ok(stop.hitEdge && !stop.hitFront && !stop.hitSide);
+      assert.ok(Math.abs((stop.distance-s)/ds-(stop.lateral-start)/dx)<.00001);
+      const hold=moveBike(stop.distance,stop.lateral,ds,dx,0,open);
+      assert.ok(Math.hypot(hold.distance-stop.distance,hold.lateral-stop.lateral)<.0001);
+      const leave=moveBike(hold.distance,hold.lateral,-ds*.1,-dx*.1,0,open);
+      assert.ok(!leave.hitEdge && Math.abs(leave.lateral-hold.lateral+dx*.1)<.0001);
     }
-    const leave = moveBike(ride.distance,ride.lateral,direction,1,0,open);
-    assert.ok(leave.lateral-shallowWaterLimit(leave.distance)>.85);
   }
 });
 
-test('a pier still stops the bike when the requested movement points past the water limit', () => {
-  const s = 35;
-  const pier = boxObstacle(roadCenter(s)+shallowWaterLimit(s),s,5,1.85);
-  const blocked = blockAt(pier);
-  const stop = moveBike(s-6,shallowWaterLimit(s-6),12,-10,0,blocked);
-  assert.ok(stop.hitFront && stop.distance<s);
+test('sand and water slow an outward approach while leaving a return or a straight road ride free',()=>{
+  const s=400, shore=shallowWaterLimit(s);
+  assert.ok(edgeSpeedLimit(s,100,-Math.PI/2,1)<edgeSpeedLimit(s,80,-Math.PI/2,1));
+  assert.equal(edgeSpeedLimit(s,113,-Math.PI/2,1),0);
+  assert.equal(edgeSpeedLimit(s,113,-Math.PI/2,-1),Infinity);
+  assert.ok(edgeSpeedLimit(s,shore+4,Math.PI/2,1)<edgeSpeedLimit(s,shore+8,Math.PI/2,1));
+  assert.equal(edgeSpeedLimit(s,shore+2,Math.PI/2,-1),Infinity);
+  assert.equal(edgeSpeedLimit(s,1,-Math.PI/4,1),Infinity);
+});
+
+test('a forward turn can use the stopping reserve at walking pace on either edge',()=>{
+  const s=502, shore=shallowWaterLimit(s), turnSpeed=2.5;
+  for(const [lateral,yaw] of [[112,-Math.PI/2],[shore+.8,Math.PI/2]]){
+    assert.equal(edgeSpeedLimit(s,lateral,yaw,1),0);
+    assert.equal(edgeSpeedLimit(s,lateral,yaw,1,turnSpeed),turnSpeed);
+    assert.equal(edgeSpeedLimit(s,lateral,yaw+Math.PI,1,turnSpeed),Infinity);
+  }
+  for(const [lateral,yaw] of [[145,-Math.PI/2],[shore,Math.PI/2]]){
+    assert.equal(edgeSpeedLimit(s,lateral,yaw,1,turnSpeed),0);
+  }
+});
+
+test('a pier still stops the bike before the water limit', () => {
+  const s=35;
+  const pier=boxObstacle(roadCenter(s)+shallowWaterLimit(s)+1,s,5,1.85);
+  const blocked=blockAt(pier);
+  const stop=moveBike(s-6,shallowWaterLimit(s-6)+3,12,-3,0,blocked);
+  assert.ok(stop.hitFront && stop.distance<s && !stop.hitEdge);
   assert.ok(!blocked(roadCenter(stop.distance)+stop.lateral,stop.distance,0));
-  const retreat = moveBike(stop.distance,stop.lateral,-2,1,0,blocked);
+  const retreat=moveBike(stop.distance,stop.lateral,-2,1,0,blocked);
   assert.ok(!retreat.hitFront && retreat.distance<stop.distance-1.9);
 });
 

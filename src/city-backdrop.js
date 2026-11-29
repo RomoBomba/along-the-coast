@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { boxObstacle } from './collision.js';
 import { CHUNK, districtIndex, groundHeight, landmarkAt, randomFor, roadCenter } from './coastline.js';
 
 // Three facades share one atlas. The fourth tile is plain stucco for rooflines.
@@ -35,7 +36,7 @@ export function cityMaterial() {
 
 const facadeColors=['#c5b4a9','#c7c2b5','#b9afb3','#b7bdba','#d0b6aa','#c3c1bf'];
 
-export function cityGeometry(index) {
+export function cityGeometry(index,obstacles=[]) {
   const phase=districtIndex(index), lagoon=landmarkAt(index)?.kind==='lagoon';
   const town=phase<=2 || phase===11;
   if(!town && phase!==3 && phase!==10 && !lagoon)return null;
@@ -75,6 +76,7 @@ export function cityGeometry(index) {
       const h=floors*2.75,style=Math.floor(rnd()*3);
       const tint=new T.Color(facadeColors[Math.floor(rnd()*facadeColors.length)]);
       block(x,base,z,w,h,d,style,tint);
+      obstacles.push(boxObstacle(x,s,w,d));
       if(style===0 || style===2)block(x,base+h,z,w+.4,.4,d+.5,3,tint);
       if(rnd()<.67) {
         const high=floors>=5 && rnd()<.55;

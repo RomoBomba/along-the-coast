@@ -553,7 +553,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const greenery = phase === 4 || phase === 5 || phase === 9;
     const inlandStop=inlandRoute || hasFarm || hasMarket || area?.kind==='station' || area?.kind==='cinema';
     const group = new T.Group();
-    const skyline=cityGeometry(index);
+    const obstacles=[];
+    const skyline=cityGeometry(index,obstacles);
     if(skyline)group.add(new T.Mesh(skyline,skylineMaterial));
     const ground = new T.Mesh(strips(
       [SAND_STRIP.columns],start,CHUNK,SAND_STRIP.maxStep,groundHeight,
@@ -592,7 +593,6 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const buildings = [];
     const streetFronts = [];
     const palms = [];
-    const obstacles = [];
     const rideables = [];
     const promenade=promenadeChunk(index,promenadeArt,group,buildings,obstacles,rideables);
     const clearOfBuildings = (x, s, padding) => !nearDetour(route,x,s,padding) && buildings.every(({left,right,front,back}) =>

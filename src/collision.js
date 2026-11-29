@@ -1,4 +1,4 @@
-import { roadCenter, shallowWaterLimit } from './coastline.js';
+import { ROAD, roadCenter, shallowWaterLimit } from './coastline.js';
 
 export const FRONT_AXLE = 1.13;
 export const REAR_AXLE = -1.018;
@@ -145,20 +145,43 @@ export function steeringAfterTravel(yaw,steer,signedTravel,speed) {
   return yaw-steer*signedTravel*curvature;
 }
 
+// Keep the inland boundary beyond the last dune and every drivable side route.
+const inlandLimit=145;
+const inlandRunout=33, shoreRunout=1;
+const ridingMargin=(s,lateral)=>lateral>=0 ? inlandLimit-lateral : lateral-shallowWaterLimit(s);
+
+export function edgeSpeedLimit(s,lateral,yaw,direction,turnSpeed=0) {
+  // Available stopping distance along the rider's heading, including coastline bends.
+  if(Math.abs(lateral)<=ROAD)return Infinity;
+  const ds=direction*Math.cos(yaw);
+  const next=lateral-direction*Math.sin(yaw)+roadCenter(s)-roadCenter(s+ds);
+  const margin=ridingMargin(s,lateral);
+  const closing=margin-ridingMargin(s+ds,next);
+  if(closing<=.0001)return Infinity;
+  // Leave room past the soft stop to land or finish braking after a sharp turn.
+  const remaining=margin-(lateral<0?shoreRunout:inlandRunout);
+  const limit=Math.sqrt(2*8*Math.max(0,remaining)/closing);
+  if(limit>=turnSpeed)return limit;
+  // A deliberate turn can use the runout at walking pace. Keep a little room
+  // at the physical edge so the tyres do not repeatedly bump the boundary.
+  const available=Math.sqrt(2*8*Math.max(0,margin-.15)/closing);
+  return Math.min(turnSpeed,available);
+}
+
 export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {
   // The smallest colliding props are narrower than a frame of travel at top speed.
   const steps = Math.max(1, Math.ceil(Math.hypot(advance,shift)/.20));
   const forwardStep = advance/steps;
   const sideStep = shift/steps;
-  // The water limit follows the beach. Clip only the seaward motion so that
-  // either gear can follow the surf; test solid obstacles at the clipped point.
+  // Solids can resolve along an axis. At the world boundary both components stop together.
   let obstacle, frontObstacle, sideObstacle;
+  let hitEdge=false;
   const tryMove = (s,offset) => {
-    const nextLateral = Math.max(offset,shallowWaterLimit(s));
-    obstacle = isBlocked(roadCenter(s)+nextLateral,s,yaw);
+    if(ridingMargin(s,offset)<0)return false;
+    obstacle = isBlocked(roadCenter(s)+offset,s,yaw);
     if (obstacle) return false;
     distance = s;
-    lateral = nextLateral;
+    lateral = offset;
     return true;
   };
   let hitFront = false, hitSide = false;
@@ -166,6 +189,21 @@ export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {
   for (let i=0; i<steps; i++) {
     const nextDistance = distance+forwardStep;
     const nextLateral = lateral+sideStep;
+    if(ridingMargin(nextDistance,nextLateral)<0){
+      // Find the last playable point on this short step without moving sideways.
+      let lo=0, hi=1;
+      for(let j=0;j<12;j++){
+        const t=(lo+hi)/2;
+        if(ridingMargin(distance+t*forwardStep,lateral+t*sideStep)>=0)lo=t;
+        else hi=t;
+      }
+      if(tryMove(distance+lo*forwardStep,lateral+lo*sideStep))hitEdge=true;
+      else {
+        if(forwardStep){hitFront=true;frontObstacle=obstacle;}
+        if(sideStep){hitSide=true;sideObstacle=obstacle;}
+      }
+      break;
+    }
     if (tryMove(nextDistance,nextLateral)) continue;
 
     const contact = obstacle;
@@ -181,5 +219,5 @@ export function moveBike(distance, lateral, advance, shift, yaw, isBlocked) {
       break;
     }
   }
-  return {distance,lateral,hitFront,hitSide,frontObstacle,sideObstacle};
+  return {distance,lateral,hitEdge,hitFront,hitSide,frontObstacle,sideObstacle};
 }

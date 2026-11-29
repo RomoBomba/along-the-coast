@@ -5,8 +5,8 @@ import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
-import { CHUNK, ROAD, roadCenter, roadHeading, shoreOffset, detourAt, districtAt, farmDistance, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
-import { moveBike, steeringAfterTravel } from './collision.js';
+import { ROAD, roadCenter, roadHeading, shoreOffset, districtAt, cinemaStation, cinemaLot } from './coastline.js';
+import { edgeSpeedLimit, moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { makeSeatView, makeHeadView } from './look-controls.js';
 import { makeShoreWalk, withinArea } from './shore-walk.js';
@@ -559,11 +559,8 @@ function run(sceneryModels) {
     const film=cinemaStation(distance);
     const roadPace=surface==='Асфальт' || (surface==='Гравий' && cinemaLot(lateral,film)>=0);
     const maxSpeed = sand ? SAND_TOP_SPEED : roadPace ? ROAD_TOP_SPEED : 16;
-    const farm=farmDistance(distance);
+    const entrySpeed=speed;
     const yaw=bike.root.rotation.y,roadYaw=roadHeading(distance);
-    const inFarm=farm>=0 && farm<CHUNK && world.walkStop(roadCenter(distance)+lateral,distance)?.kind==='farm';
-    const section=detourAt(distance);
-    const onDetour=section && (section.route.kind==='lighthouse' ? lateral< -ROAD : lateral>ROAD);
     const yawInput = Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
     steer = damp(steer,yawInput,yawInput===0?6.6:4.6,dt);
     contactTime=Math.max(0,contactTime-dt);
@@ -592,34 +589,41 @@ function run(sceneryModels) {
     reversing=brake && speed<.025 && (reversing || obstructed || brakeHeldAtRest>=.25);
     reverseSpeed=reversing ? damp(reverseSpeed,1.60,5.1,dt) : 0;
 
+    const turnSpeed=accelerate && !brake && yawInput!==0 && !jump.airborne ? 2.5 : 0;
+    const limit=edgeSpeedLimit(distance,lateral,yaw,reversing?-1:1,turnSpeed);
+    if(!jump.airborne){
+      if(reversing)reverseSpeed=Math.min(reverseSpeed,limit);
+      else if(speed>limit){
+        // Turning abruptly towards the limit mustn't cut the throttle speed in one frame.
+        const reduced=Math.min(speed,Math.max(limit,entrySpeed-12*dt));
+        lateralVelocity*=reduced/speed;
+        speed=reduced;
+      }
+    }
     const signedSpeed=reversing ? -reverseSpeed : speed;
-    const lotAccess=clamp(Math.min(film+8,92-film)/14,0,1);
-    const station=stationDistance(distance);
-    const forecourtAccess=clamp(Math.min(station+8,92-station)/14,0,1);
-    // Measured from the road centre. The cinema and station keep their wider lots.
-    const market=marketDistance(distance);
-    const marketAccess=clamp(Math.min(market,84-market)/14,0,1);
-    const farmAccess=clamp(Math.min(farm,CHUNK-farm)/12,0,1);
-    const lotEdge=22.25+Math.max(20*lotAccess,5*forecourtAccess,13*marketAccess,22*farmAccess);
-    const rightEdge=onDetour?Math.max(lotEdge,section.center+17):lotEdge;
     const facing=-yaw-roadYaw;
-    const edgeCorrection=inFarm ? 0 : Math.max(0,lateral-rightEdge)*3.9*Math.min(1,Math.abs(signedSpeed)/3);
     const advance=signedSpeed*Math.cos(yaw)*dt;
     const centerShift=roadCenter(distance+advance)-roadCenter(distance);
-    const lateralGoal=-signedSpeed*Math.sin(yaw)-edgeCorrection;
+    const lateralGoal=-signedSpeed*Math.sin(yaw);
     if (!jump.airborne) {
       const grip=10+8*(1-clamp(Math.abs(signedSpeed)/5,0,1));
-      lateralVelocity=signedSpeed===0?0:damp(lateralVelocity,lateralGoal,grip,dt);
+      // A fresh pull-away starts in the direction of the wheels, even along a curved shore.
+      lateralVelocity=signedSpeed===0 || (entrySpeed===0 && !reversing)
+        ? lateralGoal : damp(lateralVelocity,lateralGoal,grip,dt);
     }
     const shift=lateralVelocity*dt-centerShift;
     const movement=moveBike(distance,lateral,advance,shift,yaw,blocked);
     const traveled=movement.distance-distance;
-    const sideTravel=movement.lateral-lateral;
+    const sideTravel=movement.lateral-lateral+roadCenter(movement.distance)-roadCenter(distance);
     distance=movement.distance;
     lateral=movement.lateral;
     const travel=Math.hypot(traveled,sideTravel);
     const wheelTravel=Math.sign(signedSpeed)*travel;
-    const nextYaw=jump.airborne ? yaw : steeringAfterTravel(yaw,steer,wheelTravel,Math.abs(signedSpeed));
+    // At the very end of the runout the rider can walk the bike around.
+    // This steering allowance doesn't add linear speed or spin the wheels.
+    const walkTurn=turnSpeed>0 && (limit<turnSpeed || movement.hitEdge) && !movement.hitFront && !movement.hitSide;
+    const steeringTravel=walkTurn ? Math.max(wheelTravel,turnSpeed*dt) : wheelTravel;
+    const nextYaw=jump.airborne ? yaw : steeringAfterTravel(yaw,steer,steeringTravel,Math.abs(signedSpeed));
     if (nextYaw!==yaw && !blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     // moveBike resolves along and across the road. At a driveway those axes
     // can trade places relative to the bike's actual direction of travel.
@@ -639,7 +643,11 @@ function run(sceneryModels) {
       trafficNote=frontCar ? (followingCar ? 'Машина впереди' : 'Встречная машина · S назад') : 'Боковое касание';
       if (!frontCar) speed*=Math.exp(-.8*dt);
     }
-    if (hitAhead && !reversing) {
+    if(movement.hitEdge){
+      lateralVelocity=speed=reverseSpeed=0;
+      cruise=false;
+      obstructed=false;
+    } else if (hitAhead && !reversing) {
       speed=followingCar ? Math.min(speed,frontCar.speed) : 0;
       lateralVelocity=0;
       cruise=false;
@@ -696,7 +704,7 @@ function run(sceneryModels) {
     const support=world.lotLandingHeight(x,distance,yaw,bike.profile,bike.root.position.y,wheelSupport-.017)+.017;
     if (state!=='ride') return support;
     const surface=surfaceAt(lateral,distance);
-    const canLaunch=!reversing && !obstructed && contactTime===0 && (surface==='Песок' || surface==='Гравий');
+    const canLaunch=!reversing && !obstructed && contactTime===0 && (surface==='Песок' || surface==='Гравий') && speed<edgeSpeedLimit(distance,lateral,yaw,1);
     const wasAirborne=jump.airborne;
     const height=jump.update(dt,support,x,distance,yaw,speed,canLaunch);
     if (wasAirborne && !jump.airborne) {
@@ -740,7 +748,7 @@ function run(sceneryModels) {
     const ground=world.rideHeightAt(x,distance);
     const y=setBikeHeight(x,ground,dt);
     const leanLimit=.42*Math.min(speed/18,1);
-    const leanDirection=contactTime>0 ? 0 : clamp(-steer*leanLimit-.011*lateralVelocity,-.45,.45);
+    const leanDirection=contactTime>0 ? 0 : -steer*leanLimit;
     bike.root.position.set(x,y,0);
     if (state!=='pause') {
       bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);
