@@ -48,7 +48,7 @@ export function detourSection(route,s){
   const {kind,bend}=route;
   let center, grade, bypass, crest=0;
   if(kind==='highway'){
-    center=2.25+envelope*(38+8*bend*Math.sin(2*Math.PI*u)+7*Math.sin(4*Math.PI*u));
+    center=envelope*(40.25+8*bend*Math.sin(2*Math.PI*u)+7*Math.sin(4*Math.PI*u));
     grade=.06+envelope*(6.5+1.3*Math.sin(2*Math.PI*u));
   }else if(kind==='quarry'){
     const reach=Math.min(30,route.length*.105);

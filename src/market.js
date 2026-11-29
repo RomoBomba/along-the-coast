@@ -31,12 +31,12 @@ export function addMarket(index,add,reservations,obstacles,seed) {
   put('concrete',0,-6.82,.087,1.94,.014,.92,'#9e8c6e');
   put('concrete',0,-6.82,.101,1.88,.014,.86,'#56483b');
   put('marketSign',0,-6.18,3.02,5.70,1.04,1,'#ffffff',Math.PI);
-  const roadX=roadCenter(start+17)+8;
-  add('concrete',roadX,1.43,-17,.18,2.85,.18,'#536c68');
-  obstacles.push({...boxObstacle(roadX,start+17,.18,.18),kind:'fixture',top:2.86});
-  add('concrete',roadX,2.72,-17,3.65,1.50,.14,'#e1ca9f');
-  add('marketSign',roadX,2.72,-16.92,3.55,1.39,1,'#ffffff');
-  add('marketSign',roadX,2.72,-17.08,3.55,1.39,1,'#ffffff',Math.PI);
+  const roadX=roadCenter(start+12)+8;
+  add('concrete',roadX,1.01,-12,.18,2.02,.18,'#536c68');
+  obstacles.push({...boxObstacle(roadX,start+12,.18,.18),kind:'fixture',top:2.02});
+  add('concrete',roadX,2.72,-12,3.65,1.50,.14,'#e1ca9f');
+  add('marketSign',roadX,2.72,-11.92,3.55,1.39,1,'#ffffff');
+  add('marketSign',roadX,2.72,-12.08,3.55,1.39,1,'#ffffff',Math.PI);
 
   const rnd=randomFor(index*7297+seed);
   const bays=[-13,-9.55,10,13.45];

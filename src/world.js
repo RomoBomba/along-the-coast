@@ -23,7 +23,7 @@ import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, shallowWaterLimit, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
   LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, marketDistance, farmDistance, detourForChunk } from './coastline.js';
-import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, surfaceHeightAt } from './road-surface.js';
+import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
 import { makeTrunk, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
@@ -225,7 +225,7 @@ export function makeWater(travel, clock, sky) {
   return water;
 }
 
-function beachMaterial(travel) {
+function beachMaterial(travel, pavement) {
   const loader = new T.TextureLoader();
   const texture = (url, colorSpace) => {
     const image = loader.load(url);
@@ -244,6 +244,7 @@ function beachMaterial(travel) {
   material.onBeforeCompile = function(shader) {
     shader.uniforms.coastLotKind={value:this.userData.lotKind??0};
     shader.uniforms.travel = travel;
+    if(this.defines?.PAVED_TURN)shader.uniforms.pavement={value:pavement};
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 coastPosition;
@@ -263,6 +264,13 @@ function beachMaterial(travel) {
         #include <common>
         uniform float travel;
         uniform float coastLotKind;
+        float turnFlare(float lateral) {
+          float x=clamp(lateral-${ROAD.toFixed(1)},0.,4.);
+          return 4.-sqrt(x*(8.-x));
+        }
+        #ifdef PAVED_TURN
+          uniform sampler2D pavement;
+        #endif
         #ifdef COAST_TRACK
           varying vec2 track;
         #endif
@@ -274,6 +282,13 @@ function beachMaterial(travel) {
         float distanceAlong = travel - coastPosition.z;
         vec2 coastalPoint = vec2(coastPosition.x, distanceAlong);
         float lateral = coastPosition.x - (${roadGLSL("distanceAlong")});
+        #ifdef PAVED_TURN
+          // Match the main road's photograph, scale, orientation and wear at the joint.
+          vec2 roadUV=vec2((lateral*.93+distanceAlong*.37)/2.1+.08*sin(distanceAlong*.072),
+            (distanceAlong*.93-lateral*.37)/2.1);
+          float wear=.98+.037*sin(distanceAlong*.061+lateral*.63)+.024*sin(distanceAlong*.123-lateral*.83);
+          vec3 asphaltColor=texture2D(pavement,roadUV).rgb*wear;
+        #endif
         float shore = ${shoreGLSL("distanceAlong")};
         float wetSand = 1. - smoothstep(1.75,5.3,lateral-shore+(noise2(coastalPoint*.57)-.5)*.56);
         float mottling = noise2(coastalPoint*.138)*.70 + noise2(coastalPoint*.46)*.30;
@@ -285,9 +300,11 @@ function beachMaterial(travel) {
         bool atCinema=coastLotKind==1.;
         float lotWidth=atCinema?43.:27.;
         float gravel=0.;
-        if((atCinema || coastLotKind==2.) && localLot>3. && localLot<81. && lateral>2. && lateral<lotWidth+2.){
-          float edge=3.66+4.4*smoothstep(22.,34.,localLot)*(1.-smoothstep(56.,68.,localLot));
-          float lot=min(min(lateral-edge,lotWidth-lateral),min(localLot-5.,79.-localLot));
+        if((atCinema || coastLotKind==2.) && localLot>0. && localLot<84. && lateral>2. && lateral<lotWidth+2.){
+          float flare=atCinema?0.:turnFlare(lateral);
+          float entrance=atCinema?3.66:2.80;
+          float edge=entrance+(8.06-entrance)*smoothstep(22.,34.,localLot)*(1.-smoothstep(56.,68.,localLot));
+          float lot=min(min(lateral-edge,lotWidth-lateral),min(localLot-5.+flare,79.-localLot+flare));
           float footprint=max(length(dFdx(coastalPoint)),length(dFdy(coastalPoint)));
           vec2 grains=atCinema?coastalPoint:mat2(.927,.375,-.375,.927)*vec2(lateral,localLot);
           float grit=mix(noise2(grains*14.),.5,smoothstep(.03,.15,footprint));
@@ -295,6 +312,10 @@ function beachMaterial(travel) {
           gravel=smoothstep(-.48,.65,lot+(mottling-.5)*.55);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.21,.184,.16)*(.73+.56*grit+.17*mottling),
             gravel);
+          #ifdef PAVED_TURN
+            float apron=gravel*(1.-smoothstep(7.,14.,lateral));
+            diffuseColor.rgb=mix(diffuseColor.rgb,asphaltColor,apron);
+          #endif
         }
         #ifdef COAST_TRACK
           float trackWidth=coastLotKind==5.?${detourHalfWidth.highway}:coastLotKind==4.?${detourHalfWidth.quarry.toFixed(1)}:${detourHalfWidth.lighthouse};
@@ -304,33 +325,43 @@ function beachMaterial(travel) {
           float tire=1.-smoothstep(.12,.45,abs(abs(track.x)-.9));
           if(coastLotKind==4.)tire=max(tire,1.-smoothstep(.10,.40,abs(abs(track.y)-.8)));
           vec3 aggregate=diffuseColor.rgb;
-          if(coastLotKind==5.){
-            aggregate=vec3(.092,.086,.084)*(.68+.55*mottling+.35*diffuseColor.r);
+          #ifdef PAVED_TURN
+            aggregate=asphaltColor;
+            // The two centre lines only coexist once both roads have room for a full lane.
+            float innerEdge=lateral-track.x-trackWidth;
+            float separate=smoothstep(${ROAD.toFixed(1)},${(ROAD+2).toFixed(1)},innerEdge);
             float aa=max(fwidth(track.x),.025);
             float stripe=(1.-smoothstep(.03,.03+aa,abs(track.x)))*(1.-smoothstep(3.8,4.05,mod(distanceAlong,10.)));
             float edge=1.-smoothstep(.035,.035+aa,abs(abs(track.x)-3.13));
-            aggregate=mix(aggregate,vec3(.53,.39,.20),stripe*.7);
-            aggregate=mix(aggregate,vec3(.55,.50,.40),edge*.68);
-          }else{
+            aggregate=mix(aggregate,vec3(.53,.39,.20),stripe*.7*separate);
+            aggregate=mix(aggregate,vec3(.55,.50,.40),edge*.68*(track.x<0.?separate:0.));
+          #else
             aggregate*=coastLotKind==4.?vec3(1.14,.92,.68):vec3(.78,.79,.77);
             if(coastLotKind==6.)aggregate=mix(aggregate,vec3(.28,.24,.20)*(.77+.42*mottling),.42);
             aggregate*=1.-.21*tire;
-          }
+          #endif
           diffuseColor.rgb=mix(diffuseColor.rgb,aggregate,mask);
           gravel=mask;
         #endif
+        #ifdef PAVED_TURN
         float market=localLot;
         if(coastLotKind==3. && market>8. && market<72. && lateral>3. && lateral<41.){
           float lot=min(min(lateral-12.,40.-lateral),min(market-18.,69.-market));
-          float drive=min(min(lateral-3.65,17.-lateral),5.4-abs(market-18.-.65*lateral));
+          float throat=4.8+turnFlare(lateral);
+          float drive=min(min(lateral-3.,17.-lateral),throat-abs(market-18.-.65*lateral));
           gravel=smoothstep(-.22,.24,max(lot,drive));
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.14,.135,.13)*(.85+.25*mottling),gravel);
+          diffuseColor.rgb=mix(diffuseColor.rgb,asphaltColor,gravel);
         }
+        #endif
       `)
       .replace('#include <normal_fragment_maps>', `
         vec3 sandBaseNormal=normal;
         #include <normal_fragment_maps>
-        normal=normalize(mix(normal,sandBaseNormal,.80*gravel));
+        #ifdef PAVED_TURN
+          normal=normalize(mix(normal,sandBaseNormal,gravel));
+        #else
+          normal=normalize(mix(normal,sandBaseNormal,.80*gravel));
+        #endif
       `)
       .replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
@@ -374,7 +405,7 @@ function asphaltTexture() {
   return texture;
 }
 
-function strips(ribbons, start, length, maxStep, surface, uvFor) {
+function strips(ribbons, start, length, maxStep, surface, uvFor, lateralOffset) {
   const vertices = [], indices = [], uv = [];
   for (const ribbon of ribbons) {
     const steps = Math.max(1, Math.ceil(length / maxStep));
@@ -383,7 +414,9 @@ function strips(ribbons, start, length, maxStep, surface, uvFor) {
       const ds = row * length / steps;
       const s = start + ds;
       const center = roadCenter(s);
-      for (const x of ribbon) {
+      const offset=lateralOffset ? lateralOffset(s) : 0;
+      for (const column of ribbon) {
+        const x=column+offset;
         vertices.push(center + x, surface(x, s), -ds);
         uv.push(...uvFor(x, s));
       }
@@ -485,11 +518,13 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   meshParts.watercraft=[...otherModels.watercraft,[...variants.boatContact,contactTransform,false]];
   const gardenKeys=new Set(['acacia','cypress','floweringShrub']);
   const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef','courtFloor','keeperFloor']);
-  const beach = beachMaterial(travel);
+  const pavement=asphaltTexture();
+  const beach = beachMaterial(travel,pavement);
   const lotMaterials={};
   for(const [kind,code] of [['cinema',1],['station',2],['market',3],['quarry',4],['highway',5],['lighthouse',6]]){
     const material=beach.clone();
     material.userData.lotKind=code;
+    if(['market','station','highway'].includes(kind))material.defines={PAVED_TURN:1};
     if(code>=4)material.defines={...material.defines,COAST_TRACK:1};
     material.onBeforeCompile=beach.onBeforeCompile;
     material.customProgramCacheKey=beach.customProgramCacheKey;
@@ -499,7 +534,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   farmGround.vertexColors=true;
   farmGround.onBeforeCompile=beach.onBeforeCompile;
   farmGround.customProgramCacheKey=beach.customProgramCacheKey;
-  const asphalt = new T.MeshStandardMaterial({ map: asphaltTexture(), vertexColors: true, roughness: .96 });
+  const asphalt = new T.MeshStandardMaterial({ map: pavement, vertexColors: true, roughness: .96 });
   const whitePaint = new T.MeshStandardMaterial({ color: '#d4c5ab', roughness: .98 });
   const yellowPaint = new T.MeshStandardMaterial({ color: '#cca663', roughness: .98 });
 
@@ -747,14 +782,22 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const crossing=entrance ? block.crossing(entrance.s,batches.planter??[]) : null;
     const paintHeight=(x,s)=>surface(x,s)+.008;
     const noUV=()=>[0,0];
-    const edges=strips([[-3.55,-3.47],[3.47,3.55]],start,CHUNK,3.5,paintHeight,noUV);
-    let whiteGeometry=edges;
+    const edgeParts=[strips([[-3.55,-3.47]],start,CHUNK,3.5,paintHeight,noUV)];
+    if(route?.kind==='highway'){
+      // A single line follows the outer shoulder through both forks.
+      const shoulder=s=>Math.max(3.51,detourSection(route,s).center+detourHalfWidth.highway-.29);
+      const lineHeight=(x,s)=>surfaceHeightAt(roadCenter(s)+x,s)+.011;
+      edgeParts.push(strips([[-.04,.04]],start,CHUNK,.65,lineHeight,noUV,shoulder));
+    }
+    for(const [from,to] of inlandEdgeSpans(index)){
+      edgeParts.push(strips([[3.47,3.55]],from,to-from,3.5,paintHeight,noUV).translate(0,0,start-from));
+    }
     if(crossing!==null){
       const bars=Array.from({length:8},(_,i)=>[-3.18+i*.85,-2.77+i*.85]);
       const zebra=strips(bars,crossing-1.45,2.90,1.5,paintHeight,noUV).translate(0,0,start-crossing+1.45);
-      whiteGeometry=gather([edges,zebra]);
+      edgeParts.push(zebra);
     }
-    const edgePaint=new T.Mesh(whiteGeometry,whitePaint);
+    const edgePaint=new T.Mesh(gather(edgeParts),whitePaint);
     edgePaint.receiveShadow=true;
     group.add(edgePaint);
     const stripes=[];

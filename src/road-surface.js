@@ -1,8 +1,9 @@
-import { detourMargin } from './detour-layout.js';
+import { detourHalfWidth, detourMargin, detourSection } from './detour-layout.js';
 import { CHUNK, ROAD, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, marketDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
-  columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,0,4,6,8,8.7,10,10.9,12,13.3,14,16,
+  // Sample both asphalt edges so rising shoulder triangles stay outside the carriageway.
+  columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,-ROAD,0,ROAD,4,6,8,8.7,10,10.9,12,13.3,14,16,
     18,20,22,24,27,30,33,36,40,45,50,56,64,72,82,94,112,145,190,270],
   maxStep: 2.1,
   lift: 0,
@@ -64,6 +65,35 @@ export function surfaceHeightAt(x,distance) {
   );
 }
 
+// Lengths of solid paint along the inland edge, clipped to the actual driveway mouths.
+export function inlandEdgeSpans(index) {
+  const start=index*CHUNK, end=start+CHUNK, route=detourForChunk(index);
+  let margin;
+  if (route?.kind==='highway') margin=s=>ROAD+detourHalfWidth.highway-detourSection(route,s).center;
+  else if (marketDistance(start)===0) margin=s=>marketLot(ROAD,s-start);
+  else if (stationDistance(start)===0) margin=s=>stationLot(ROAD,s-start);
+  else return [[start,end]];
+
+  const spans=[];
+  let painted=margin(start)<0, from=start;
+  for(let s=start+1;s<=end;s++){
+    const next=margin(s)<0;
+    if(next===painted)continue;
+    let lo=s-1, hi=s;
+    while(hi-lo>.01){
+      const mid=(lo+hi)/2;
+      if((margin(mid)<0)===painted)lo=mid;
+      else hi=mid;
+    }
+    const edge=(lo+hi)/2;
+    if(painted)spans.push([from,edge]);
+    from=edge;
+    painted=next;
+  }
+  if(painted)spans.push([from,end]);
+  return spans;
+}
+
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
   const section=detourAt(distance);
@@ -75,7 +105,8 @@ export function surfaceAt(lateral,distance) {
   if(farm>32 && farm<44 && lateral<28 && Math.abs(farm-37.8)<3+.1*Math.max(0,lateral-10) && lateral>ROAD)return 'Гравий';
   const t=lagoonStation(distance);
   if (Math.abs(t)<CHUNK && lagoonBank(lateral,t)<0) return 'Мелководье';
-  if (cinemaLot(lateral,cinemaStation(distance))>=0 || stationLot(lateral,stationDistance(distance))>=0) return 'Гравий';
+  if (stationLot(lateral,stationDistance(distance))>=0) return lateral<8?'Асфальт':'Гравий';
+  if (cinemaLot(lateral,cinemaStation(distance))>=0) return 'Гравий';
   if (lateral>=WALKWAY_LEFT && lateral<=WALKWAY_RIGHT) {
     const walk = walkwaySpan(Math.floor(distance/CHUNK));
     if (walk && distance>=walk.start && distance<=walk.start+walk.length) return 'Тротуар';

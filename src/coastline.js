@@ -115,9 +115,16 @@ export const cinemaStation=s=>stopDistance(s,'cinema');
 export const stationDistance=s=>stopDistance(s,'station');
 export const farmDistance=s=>stopDistance(s,'farm');
 
+// Four-metre corner radius where a driveway opens onto the asphalt shoulder.
+function turnFlare(lateral) {
+  const x=Math.max(0,Math.min(4,lateral-ROAD));
+  return 4-Math.sqrt(x*(8-x));
+}
+
 export function marketLot(x,t) {
   const parking=Math.min(x-12,40-x,t-18,69-t);
-  const driveway=Math.min(x-3.65,17-x,5.4-Math.abs(t-18-.65*x));
+  const throat=4.8+turnFlare(x);
+  const driveway=Math.min(x-3,17-x,throat-Math.abs(t-18-.65*x));
   return Math.max(parking,driveway);
 }
 
@@ -139,13 +146,13 @@ export function lagoonBank(x,t) {
     (Math.hypot((x-32)/35,t/59)-1)*34);
 }
 
-function roadsideLot(x,t,width) {
-  const left = 3.66 + 4.4*smooth((t-22)/12)*(1-smooth((t-56)/12));
-  return Math.min(x-left, width-x, t-5, 79-t);
+function roadsideLot(x,t,width,entrance,flare) {
+  const left = entrance + (8.06-entrance)*smooth((t-22)/12)*(1-smooth((t-56)/12));
+  return Math.min(x-left, width-x, t-5+flare, 79-t+flare);
 }
 
-export const cinemaLot = (x,t) => roadsideLot(x,t,43);
-export const stationLot = (x,t) => roadsideLot(x,t,27);
+export const cinemaLot = (x,t) => roadsideLot(x,t,43,3.66,0);
+export const stationLot = (x,t) => roadsideLot(x,t,27,2.80,turnFlare(x));
 
 // The port belongs to the town, the cape to the wild coast. Their lengths
 // and the position of the lighthouse vary between twelve-chunk stretches.

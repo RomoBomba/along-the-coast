@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHUNK, selectRoute, detourForChunk, roadCenter, marketDistance, farmDistance,
+import { CHUNK, ROAD, roadHeight, selectRoute, detourForChunk, roadCenter, marketDistance, farmDistance,
   stationDistance, cinemaStation, lagoonStation, shallowWaterLimit } from '../src/coastline.js';
 import { detourSection } from '../src/detour-layout.js';
 import { addDetourScenery } from '../src/detour-scenery.js';
-import { surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
+import { ROAD_STRIP, inlandEdgeSpans, surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
 import { DuneJump } from '../src/dune-jump.js';
 import { canDismount } from '../src/shore-walk.js';
 import { bikeHits,walkerHits } from '../src/collision.js';
@@ -38,6 +38,43 @@ test('each sector has three continuous, repeatable detours with two highway conn
     assert.deepEqual(original,sector(0));
   }
   assert.ok(orders.size>1);
+});
+
+test('inland edge paint leaves the shop, both fuel entrances and both highway forks open',()=>{
+  for(const seed of [1,17,187]){
+    selectRoute(seed);
+    for(let index=-36;index<36;index++){
+      const start=index*CHUNK, spans=inlandEdgeSpans(index);
+      const painted=t=>spans.some(([a,b])=>a<=start+t && start+t<=b);
+      if(marketDistance(start)===0){
+        for(const t of [3,38,74])assert.ok(painted(t));
+        for(const t of [14,20,27])assert.ok(!painted(t));
+      }
+      if(stationDistance(start)===0){
+        for(const t of [10,20,69,75])assert.ok(!painted(t));
+        assert.ok(painted(40));
+      }
+      const route=detourForChunk(index);
+      if(route?.kind!=='highway')continue;
+      if(start===route.start)assert.ok(!painted(2));
+      if(start+CHUNK===route.start+route.length)assert.ok(!painted(CHUNK-2));
+      const mid=route.start+route.length/2;
+      if(mid>=start && mid<start+CHUNK)assert.ok(painted(mid-start));
+    }
+  }
+});
+
+test('the sand between highways stays below the main road and its white line',()=>{
+  for(const seed of [1,17,187]){
+    selectRoute(seed);
+    const route=sector(0).find(r=>r.kind==='highway');
+    for(let s=route.start;s<route.start+route.length;s+=.5){
+      for(const lateral of [2.3,3.1,3.51,ROAD-.03]){
+        const surface=surfaceHeightAt(roadCenter(s)+lateral,s);
+        assert.ok(surface<=roadHeight(lateral,s)+ROAD_STRIP.lift+.0001);
+      }
+    }
+  }
 });
 
 test('quarry has two jumpable crests and a level bypass in either direction',()=>{
