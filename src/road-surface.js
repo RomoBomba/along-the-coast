@@ -1,5 +1,6 @@
+import {townFirstChunk,pavedIsland,streetMouth,backEdge} from './town/layout.js';
 import { detourHalfWidth, detourMargin, detourSection } from './detour-layout.js';
-import { CHUNK, ROAD, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, marketDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
+import { CHUNK, ROAD, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, marketDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
   // Sample both asphalt edges so rising shoulder triangles stay outside the carriageway.
@@ -18,6 +19,7 @@ export const WALKWAY_STRIP = {
 const WALKWAY_TRANSITION = 15*SAND_STRIP.maxStep;
 
 export function walkwaySpan(index) {
+  if(townFirstChunk(index))return null;
   const start = index*CHUNK;
   const route=detourForChunk(index);
   if ((route && route.kind!=='lighthouse') || marketDistance(start)===0 || farmDistance(start)===0 ||
@@ -59,17 +61,25 @@ export function surfaceHeightAt(x,distance) {
   const start = index*CHUNK;
   const walk = walkwaySpan(index);
   return Math.max(
+    townRoadHeight(x,distance),
     stripHeight(x,distance,start,CHUNK,SAND_STRIP),
     stripHeight(x,distance,start,CHUNK,ROAD_STRIP),
     walk ? stripHeight(x,distance,walk.start,walk.length,WALKWAY_STRIP) : -Infinity,
   );
 }
 
+export function townRoadHeight(x,s){
+  const origin=townAt(s);
+  if(!origin||x<roadCenter(s)+ROAD-.001||x>origin.x+backEdge)return -Infinity;
+  return pavedIsland(x-origin.x,origin.s-s)?.15:ROAD_STRIP.lift;
+}
+
 // Lengths of solid paint along the inland edge, clipped to the actual driveway mouths.
 export function inlandEdgeSpans(index) {
   const start=index*CHUNK, end=start+CHUNK, route=detourForChunk(index);
   let margin;
-  if (route?.kind==='highway') margin=s=>ROAD+detourHalfWidth.highway-detourSection(route,s).center;
+  if(townFirstChunk(index))margin=s=>{const o=townAt(s);return o && streetMouth(o.s-s)?1:-1;};
+  else if (route?.kind==='highway') margin=s=>ROAD+detourHalfWidth.highway-detourSection(route,s).center;
   else if (marketDistance(start)===0) margin=s=>marketLot(ROAD,s-start);
   else if (stationDistance(start)===0) margin=s=>stationLot(ROAD,s-start);
   else return [[start,end]];
@@ -96,6 +106,8 @@ export function inlandEdgeSpans(index) {
 
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
+  const townY=townRoadHeight(roadCenter(distance)+lateral,distance);
+  if(townY!==-Infinity)return townY>.1?'Тротуар':'Асфальт';
   const section=detourAt(distance);
   if(section && detourMargin(section,lateral)>=0){
     return section.route.kind==='highway'?'Асфальт':section.route.kind==='quarry'?'Песок':'Гравий';

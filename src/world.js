@@ -1,3 +1,7 @@
+import {makeTown} from './town/district.js';
+import {backEdge,nearZ,farZ,streetMouth,townFirstChunk,motelSpaces,motelCarX} from './town/layout.js';
+import {townOrigin} from './coastline.js';
+import {parkCar} from './parking.js';
 import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -9,7 +13,6 @@ import ripplesURL from './assets/water-ripples.png';
 import asphaltURL from './assets/asphalt.jpg';
 import { makePromenadeArt } from './promenade-art.js';
 import { hasSportsCourt, hasBuildingSite, radioPosterMaterial, streetBlock, streetViewRange } from './city-street.js';
-import { cityGeometry, cityMaterial } from './city-backdrop.js';
 import { furnishBeach, promenadeChunk, watercraftAppears } from './promenade.js';
 import { canDismount } from './shore-walk.js';
 import { stopMaterials,stopViewRanges } from './route-stops.js';
@@ -476,14 +479,12 @@ function stoneGeometry(phase) {
   return mesh;
 }
 
-export function makeWorld(scene, travel, clock, sceneryModels) {
+export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModels) {
   const chunks = new Map();
   const {promenadeModels,livestock,...otherModels}=sceneryModels;
-  const skylineMaterial=cityMaterial();
   const promenadeArt=makePromenadeArt(promenadeModels);
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
   const glass = new T.MeshStandardMaterial({ roughness: .42, metalness: .09, emissive: color('#5d3231'), emissiveIntensity: .31 });
-  const glazing = new T.MeshLambertMaterial({ emissive: color('#312b3b'), emissiveIntensity: .19 });
   const plant = new T.MeshStandardMaterial({ side: T.DoubleSide, vertexColors: true, roughness: .83 });
   const bark = new T.MeshStandardMaterial({ map: barkTexture(), roughness: .96 });
   const walkway = new T.MeshStandardMaterial({ map: walkwayTexture(), roughness: .95 });
@@ -500,7 +501,6 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     planter: [planterGeometry(),roadside,true],
     planterSoil: [new T.BoxGeometry(),roadside,false],
     glass: [new T.BoxGeometry(), glass, false],
-    panes: [new T.BoxGeometry(), glazing, false],
     trunk: [makeTrunk(), bark, true],
     frond: [frondGeometry(), plant, true],
     grass: [grassGeometry(), plant, false],
@@ -509,9 +509,13 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
   Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock));
+  const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow);
   variants.farmShade=variants.boatContact;
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
   Object.assign(meshParts,otherModels);
+  for(const key of ['korean-villa-block','corner-shop-block']){
+    meshParts[key]=townModels[key].packed.children.map(part=>[part.geometry,part.material,part.castShadow,part.matrix,false]);
+  }
   meshParts.yardBed=otherModels.farmBeds;
   // Attach the soft water contact to the craft so the berth clears completely when vacant.
   const contactTransform=new T.Matrix4().makeScale(.80,1,1.96).setPosition(0,.040,0);
@@ -554,8 +558,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const inlandStop=inlandRoute || hasFarm || hasMarket || area?.kind==='station' || area?.kind==='cinema';
     const group = new T.Group();
     const obstacles=[];
-    const skyline=cityGeometry(index,obstacles);
-    if(skyline)group.add(new T.Mesh(skyline,skylineMaterial));
+    const urban=townFirstChunk(index),origin=urban?townOrigin(Math.floor(index/36)):null;
     const ground = new T.Mesh(strips(
       [SAND_STRIP.columns],start,CHUNK,SAND_STRIP.maxStep,groundHeight,
       (x,s)=>[(roadCenter(s)+x)/3.4,s/3.4],
@@ -589,13 +592,39 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     const road = new T.Mesh(roadShape,asphalt);
     road.receiveShadow = true;
     group.add(road);
+    if(urban){
+      const from=Math.max(start,origin.s-farZ),to=Math.min(start+CHUNK,origin.s-nearZ);
+      // Match the highway mesh edge exactly, including the interpolation between its rows.
+      const step=CHUNK/Math.ceil(CHUNK/ROAD_STRIP.maxStep);
+      const rows=[from];
+      for(let s=start+step;s<to-.0001;s+=step)if(s>from+.0001)rows.push(s);
+      rows.push(to);
+      const vertices=[],uv=[],shades=[],indices=[];
+      for(const [i,s] of rows.entries()){
+        const a=start+Math.floor((s-start)/step)*step,f=(s-a)/step;
+        const edge=ROAD+(1-f)*roadCenter(a)+f*roadCenter(a+step);
+        for(const x of [edge,origin.x+backEdge]){
+          const lateral=x-roadCenter(s);
+          vertices.push(x,ROAD_STRIP.lift,start-s);
+          uv.push((lateral*.93+s*.37)/2.1+.08*Math.sin(s*.072),(s*.93-lateral*.37)/2.1);
+          const wear=.98+.037*Math.sin(s*.061+lateral*.63)+.024*Math.sin(s*.123-lateral*.83);
+          shades.push(wear,wear,wear);
+        }
+        if(i>0){const k=(i-1)*2;indices.push(k,k+1,k+2,k+1,k+3,k+2);}
+      }
+      const patch=new T.BufferGeometry();
+      for(const [key,data,size] of [['position',vertices,3],['uv',uv,2],['color',shades,3]])
+        patch.setAttribute(key,new T.Float32BufferAttribute(data,size));
+      patch.setIndex(indices);patch.computeVertexNormals();
+      const apron=new T.Mesh(patch,asphalt);apron.receiveShadow=true;group.add(apron);
+    }
     const batches = {};
     const buildings = [];
     const streetFronts = [];
     const palms = [];
     const rideables = [];
     const promenade=promenadeChunk(index,promenadeArt,group,buildings,obstacles,rideables);
-    const clearOfBuildings = (x, s, padding) => !nearDetour(route,x,s,padding) && buildings.every(({left,right,front,back}) =>
+    const clearOfBuildings = (x, s, padding) => !(urban && x>roadCenter(s)+3.8) && !nearDetour(route,x,s,padding) && buildings.every(({left,right,front,back}) =>
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
       (batches[key] ??= []).push([x,y,z,sx,sy,sz,hue,yaw,tilt,curl]);
@@ -655,72 +684,34 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       return true;
     }
 
-    function entranceSlab(x,y,z,width,height,depth,hue) {
-      add('concrete',x,y,z,width,height,depth,hue);
-      const transform=new T.Matrix4().makeScale(width,height,depth).setPosition(x,y,z);
-      rideables.push(rideableSurface(variants.concrete[0],transform));
-    }
-
-    function hotel(lateral, s, width, depth, floors, poolside) {
-      const x = roadCenter(s) + lateral, z = start - s;
-      const y = groundHeight(lateral,s) - .33;
-      if (lateral < 30) streetFronts.push({s,depth});
-      buildings.push({
-        left: x - width*.5 - 3.56,
-        right: x + width*.5 + .66,
-        front: s - depth*.5 - .97,
-        back: s + depth*.5 + .97,
-      });
-      if (lateral<30) promenade.balcony(x-width*.5-1.62,y+1.197,s,depth,floors,poolside);
-      const level = 2.63;
-      const height = floors * level;
-      const paint = poolside ? '#dfc6a6' : '#d3ad91';
-      const rail = poolside ? '#52676b' : '#716b6e';
-      const panes = ['#443e43','#62616b','#4d666e','#9d7959','#7b6a66','#52515a'];
-      solidBox('concrete',x,y+height*.5,z,width,height,depth,paint);
-      solidBox('concrete',x-width*.5-.4,y+.43,z,1.4,.87,depth+1.8,'#b0a494');
-      add('concrete',x,y+height+.3,z,width+1.2,.58,depth+1.1,'#e6c9ad');
-      add('concrete',x+width*.16,y+height+1.0,z,width*.31,1.2,depth*.42,paint);
-      solidBox('concrete',x-width*.52,y+height*.49,z-depth*.47,.43,height*.98,.85,'#e4c5aa');
-      solidBox('concrete',x-width*.51,y+height*.49,z+depth*.46,.4,height*.98,.79,'#ead0b3');
-      for (let f = 0; f < floors; f++) {
-        const deck = y + f * level + .31;
-        const addDeck = f===0 ? solidBox : add;
-        if (f===0) entranceSlab(x-.81,deck,z,width+1.9,.19,depth+.9,'#ead5bc');
-        else add('concrete',x-.81,deck,z,width+1.9,.19,depth+.9,'#ead5bc');
-        addDeck('glass',x-width*.5-1.61,deck+.5,z,.048,.7,depth*.95,rail);
-        add('concrete',x-width*.5-1.62,deck+.86,z,.064,.05,depth*.95,'#a4a093');
-        const count = 5;
-        for (let col = 0; col < count; col++) {
-          const wz = z + (col - (count - 1) / 2) * depth / count;
-          const tint = panes[Math.floor(rnd()*panes.length)];
-          add('panes',x-width*.5-.03,deck+1.06,wz,.09,1.85,depth/count*.73,tint);
-          add('concrete',x-width*.5-.102,deck+1.06,wz,.09,1.88,.064,'#bcaa94');
-          add('concrete',x-width*.5-.10,deck+.50,wz,.091,.042,depth/count*.79,'#a89c8b');
-          if (col > 0) addDeck('concrete',x-width*.5-1.61,deck+.49,wz-depth/count*.49,.09,.75,.07,'#d8bfa7');
-        }
-        for (let col = -1; col <= 1; col++) {
-          const wx = x + col * width * .27;
-          add('panes',wx,deck+1.17,z+depth*.5+.023,width*.158,1.37,.055,panes[Math.floor(rnd()*panes.length)]);
-        }
-      }
-      add('concrete',x-width*.5-2.1,y+2.42,z-depth*.24,2.5,.21,depth*.43,poolside?'#556b61':'#9b6d57');
-      entranceSlab(x-width*.5-2.21,y+.45,z-depth*.24,2.95,.25,depth*.49,'#b8a48a');
-      for (const side of [-1,1]) {
-        const porch = s+depth*.24-side*depth*.185;
-        solidBox('concrete',x-width*.5-2.93,y+1.37,start-porch,.10,2.0,.10,'#7e7065');
-      }
+    function frontage(key,s,scale){
+      // The same finished facades continue along the older stretches of promenade.
+      const size=townModels[key].size,depth=size.x*scale,width=size.z*scale;
+      const x=roadCenter(s)+14.6+width/2;
+      const bounds={left:x-width/2,right:x+width/2,front:s-depth/2,back:s+depth/2};
+      if(buildings.some(b=>bounds.left<b.right && bounds.right>b.left &&
+        bounds.front<b.back && bounds.back>b.front))return;
+      const base=groundHeight(x-roadCenter(s),s);
+      add(key,x,base,start-s,scale,scale,scale,'#ffffff',-Math.PI/2);
+      buildings.push(bounds);streetFronts.push({s,depth});
+      obstacles.push(boxObstacle(x,s,width,depth));
     }
 
     const block=streetBlock(index,add,buildings,obstacles);
-    if ((city || transition) && !inlandStop) {
+    if(urban){
+      if(hasSportsCourt(index))block.court(origin.s+81,origin.x+86.8);
+      const hues=['#b7a07a','#50766b','#698d9e','#99584c'];
+      motelSpaces.forEach((z,i)=>{
+        const s=origin.s-z;
+        if(s>=start&&s<start+CHUNK)parkCar(add,obstacles,start,i%2?'parkedWagon':'parkedSedan',
+          origin.x+motelCarX,s,i===2?-Math.PI/2:Math.PI/2,hues[i]);
+      });
+    }
+    if (!urban && (city || transition) && !inlandStop) {
       if(hasSportsCourt(index))block.court();
       else if(hasBuildingSite(index))block.construction();
-      else hotel(17 + rnd()*3.8,start+21+rnd()*4.4,10+rnd()*4,15+rnd()*6,city ? 5+Math.floor(rnd()*4) : 3, true);
-      if (city) {
-        hotel(22+rnd()*4.5,start+54+rnd()*7,11+rnd()*6,17+rnd()*6,5+Math.floor(rnd()*5),false);
-        hotel(43+rnd()*8,start+48+rnd()*12,13+rnd()*5,19+rnd()*8,6+Math.floor(rnd()*6),true);
-      }
+      else frontage('korean-villa-block',start+22,.88);
+      if(city)frontage('corner-shop-block',start+59,.78);
       const {start:walkStart,length:walkLength} = walkwaySpan(index);
       const height = (x,s) => groundHeight(x,s)+WALKWAY_STRIP.lift;
       const street = new T.Mesh(strips([WALKWAY_STRIP.columns],walkStart,walkLength,
@@ -757,8 +748,8 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
     addHotelParking(index,streetFronts,add,buildings,obstacles);
     promenade.courtyard(streetFronts);
     promenade.garden(streetFronts,add);
-    if(phase===1 && !inlandStop)block.bakery();
-    if(!inlandStop)block.details(area);
+    if(!urban && phase===1 && !inlandStop)block.bakery();
+    if(!urban && !inlandStop)block.details(area);
     if(city)block.kitchenGarden(streetFronts);
 
     const leftPalms = city ? 10 : transition || greenery ? 8 : 4;
@@ -779,7 +770,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
 
     const entrance=promenade.beach(palms);
     if(route?.kind!=='lighthouse')furnishBeach(index,entrance,promenade.stops[0]?.seat,palms,buildings,obstacles,add);
-    const crossing=entrance ? block.crossing(entrance.s,batches.planter??[]) : null;
+    const crossing=entrance && !(urban && streetMouth(origin.s-entrance.s)) ? block.crossing(entrance.s,batches.planter??[]) : null;
     const paintHeight=(x,s)=>surface(x,s)+.008;
     const noUV=()=>[0,0];
     const edgeParts=[strips([[-3.55,-3.47]],start,CHUNK,3.5,paintHeight,noUV)];
@@ -939,6 +930,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   let lastChunk = Infinity, previousSeed;
   function prepareSimulation(distance,rideSeed,rideTime) {
     const t=rideTime%32, phase=t<21?0:t<24?1:2;
+    town.prepare(distance,rideSeed);
     if(phase!==activeLamp){
       signalLamps.forEach((lamp,i)=>{lamp.emissiveIntensity=i===phase?1.8:.008;});
       activeLamp=phase;
@@ -966,10 +958,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       previousSeed=rideSeed;
     }
   }
-  return {
-    drawTraffic:makeTrafficView(scene,meshParts),
-    prepareSimulation,
-    signalClearance(car) {
+  function signalClearance(car) {
       if (activeLamp<=0) return Infinity;
       const index=Math.floor(car.s/CHUNK);
       for (const i of [index,index+car.direction]) {
@@ -980,9 +969,17 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
         if (gap>=0 && (activeLamp===2 || gap>car.speed*car.speed/10)) return gap;
       }
       return Infinity;
-    },
+    }
+  return {
+    drawTraffic:makeTrafficView(scene,meshParts),
+    prepareSimulation,
+    signalClearance,
+    stepTown:town.step,
+    trafficSpawnBlocked:town.nearSpawn,
+    trafficClearance:car=>Math.min(signalClearance(car),town.clearance(car)),
     update(distance,rideSeed,viewerX=roadCenter(distance),viewerS=distance,animalTime=0) {
       prepareSimulation(distance,rideSeed,animalTime);
+      town.update(distance,viewerX,viewerS,animalTime);
       for (const [index,{group,market,herd,interiorBatches,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;
         if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,viewerS-index*CHUNK-58));
@@ -1010,10 +1007,10 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       const index=Math.floor(s/CHUNK);
       for(let i=index-1;i<=index+1;i++)for(const site of chunks.get(i)?.stops??[])
         if(canDismount({x,s},site))return site;
-      return null;
+      return town.walkStop(x,s);
     },
     blocksWalk(x,s) {
-      if(x-roadCenter(s)<shallowWaterLimit(s))return true;
+      if(x-roadCenter(s)<shallowWaterLimit(s) || town.blocksWalk(x,s))return true;
       const index=Math.floor(s/CHUNK);
       for(let i=index-1;i<=index+1;i++){
         const part=chunks.get(i);
@@ -1031,6 +1028,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       return floor;
     },
     blocksBike(x,distance,yaw,profile,baseY) {
+      if(town.blocksBike(x,distance,yaw,profile,baseY))return true;
       const current = Math.floor(distance/CHUNK);
       const inside = chunks.get(current);
       if (inside && bikeHits(x,distance,yaw,inside.obstacles,profile,baseY)) return true;

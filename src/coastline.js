@@ -1,3 +1,4 @@
+import {townFirstChunk,nearZ,farZ,backEdge} from './town/layout.js';
 import { detourNames, detourSection, planDetours, shapeDetour } from './detour-layout.js';
 export const CHUNK = 84;
 export const ROAD = 3.8;
@@ -86,7 +87,7 @@ function sectorPlan(lap){
   }
   const detourRandom=randomFor(Math.imul(lap,0x045d9f3b)^Math.imul(routeSeed??0,0x27d4eb2d)^0xb31a6d09);
   plan.detours=planDetours(lap,CHUNK,plan,detourRandom,coastalLandmarkAt,
-    i=>hasSportsCourt(i) || hasBuildingSite(i) || Math.abs(lagoonStation((i+.5)*CHUNK))<1.6*CHUNK);
+    i=>townFirstChunk(i) || hasSportsCourt(i) || hasBuildingSite(i) || Math.abs(lagoonStation((i+.5)*CHUNK))<1.6*CHUNK);
   if(sectorCache.size>=4)sectorCache.delete(sectorCache.keys().next().value);
   sectorCache.set(lap,plan);
   return plan;
@@ -109,6 +110,25 @@ export function detourAt(s){
 function stopDistance(s,kind){
   const lap=Math.floor(s/CINEMA_PERIOD);
   return s-lap*CINEMA_PERIOD-sectorPlan(lap)[kind];
+}
+// Keep the buildings on straight streets and stitch only the shoulder to the curved highway.
+const townOrigins=new Map();
+export function townOrigin(sector){
+  let origin=townOrigins.get(sector);
+  if(!origin){
+    const s=sector*CINEMA_PERIOD+124;
+    let edge=-Infinity;
+    for(let z=nearZ-1;z<=farZ+1;z++)edge=Math.max(edge,roadCenter(s-z));
+    origin={s,x:edge+ROAD-5.3+.20};
+    if(townOrigins.size>=8)townOrigins.delete(townOrigins.keys().next().value);
+    townOrigins.set(sector,origin);
+  }
+  return origin;
+}
+export function townAt(s){
+  if(!townFirstChunk(Math.floor(s/CHUNK)))return null;
+  const origin=townOrigin(Math.floor(s/CINEMA_PERIOD)),z=origin.s-s;
+  return z>=nearZ && z<=farZ ? origin : null;
 }
 export const marketDistance=s=>stopDistance(s,'market');
 export const cinemaStation=s=>stopDistance(s,'cinema');
@@ -178,6 +198,16 @@ function coastalLandmarkAt(index) {
 
 export function districtAt(distance,lateral=0) {
   const index=Math.floor(distance/CHUNK), area=landmarkAt(index);
+  const town=townAt(distance);
+  if(town && lateral>ROAD){
+    const x=roadCenter(distance)+lateral-town.x,z=town.s-distance;
+    if(x>49&&x<79&&z>26&&z<53)return 'Пожарное депо';
+    if(x>49&&x<79&&z>-72&&z< -44)return 'Полицейский участок';
+    if(x<39&&z>-75&&z< -38)return 'Мотель «Лагуна»';
+    if(x>49&&x<75&&z>-20&&z<10)return 'Кинотеатр «Луна»';
+    if(x>21&&x<40&&z>72&&z<104)return 'Автостанция';
+    if(x<80)return x>37?'Садовая улица':'Приморский бульвар';
+  }
   const market=marketDistance(distance);
   if(lateral>=8 && market>10 && market<74)return 'Магазин «Бриз»';
   const farm=farmDistance(distance);
@@ -270,6 +300,12 @@ export function groundHeight(lateral, s) {
     const level=smooth((local-6)/8)*smooth((76-local)/10)
       *smooth((-5-lateral)/3)*smooth((lateral-shore-1.8)/3.2);
     terrain+=(.055-terrain)*level;
+  }
+  if(lateral>ROAD && townFirstChunk(Math.floor(s/CHUNK))){
+    const origin=townOrigin(Math.floor(s/CINEMA_PERIOD)),z=origin.s-s;
+    const flatten=smooth((z-nearZ+5)/4)*smooth((farZ-z+5)/4)
+      *smooth((lateral-ROAD)/.8)*smooth((backEdge+16+origin.x-roadCenter(s)-lateral)/10);
+    terrain+=(-.035-terrain)*flatten;
   }
   const section=detourAt(s);
   return section?shapeDetour(section,lateral,terrain):terrain;

@@ -1,0 +1,57 @@
+import * as T from 'three';
+import {CityObjects} from './render.js';
+import {makeStreets} from './streets.js';
+import {wheel} from './wheel.js';
+import {makeBus} from './bus.js';
+import {CINEMA_PERIOD,townOrigin,roadCenter} from '../coastline.js';
+import {bikeHits,walkerHits,boxObstacle} from '../collision.js';
+import {backEdge,nearZ,farZ} from './layout.js';
+
+export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial]){
+  const group=new T.Group(),city=new CityObjects(group,models);
+  for(const name of ['fire-engine','police-car','city-bus']){
+    const {packed,size}=models[name];
+    const geo=shadowGeometry.clone().scale(size.x*1.24,1,size.z*1.10).translate(0,.022,0);
+    packed.add(new T.Mesh(geo,shadowMaterial));
+  }
+  makeStreets(group,city,renderer,art);city.finish();
+  const spin=wheel(group,models['ferris-wheel']);
+  const coach=models['city-bus'].packed.clone(),bus=makeBus();
+  group.add(coach);scene.add(group);
+  const obstacles=city.solids.map(b=>boxObstacle(b.x,-b.z,b.w*2,b.d*2,Math.atan2(b.s,b.c)));
+  const viewer=new T.Vector3();
+  let origin,seed;
+  function prepare(distance,rideSeed){
+    const sector=Math.round((distance-124)/CINEMA_PERIOD),next=townOrigin(sector);
+    if(origin?.s!==next.s||seed!==rideSeed){
+      origin=next;seed=rideSeed;bus.reset(origin);
+    }
+    group.visible=Math.abs(distance-origin.s)<485;
+  }
+  function local(x,s){return group.visible&&x>origin.x+2&&x<origin.x+backEdge+3&&s>=origin.s-farZ-3&&s<=origin.s-nearZ+3;}
+  return {
+    prepare,
+    step(dt,rider,walker,cars,signal){if(group.visible)bus.step(dt,origin,rider,walker,cars,signal);},
+    nearSpawn(x,s){return group.visible && bus.nearSpawn(x,s);},
+    clearance(car){return group.visible?bus.clearance(car):Infinity;},
+    update(distance,x,s,t){
+      if(!group.visible)return;
+      group.position.set(origin.x,0,distance-origin.s);spin(t);
+      viewer.set(x-origin.x,1.6,origin.s-s);city.cull(viewer);
+      const p=bus.pose;coach.position.set(p.x-origin.x,.015,origin.s-p.s);coach.rotation.y=p.yaw;
+    },
+    blocksBike(x,s,yaw,profile,y){
+      return group.visible && (bikeHits(x,s,yaw,[bus.pose.body],profile,y) ||
+        (local(x,s)&&bikeHits(x-origin.x,s-origin.s,yaw,obstacles,profile,y)));
+    },
+    blocksWalk(x,s){
+      return group.visible && (walkerHits(x,s,[bus.pose.body]) ||
+        (local(x,s)&&walkerHits(x-origin.x,s-origin.s,obstacles)));
+    },
+    walkStop(x,s){
+      if(!local(x,s)||x<roadCenter(s)+3.8)return null;
+      const parking={left:origin.x+2,right:origin.x+backEdge,front:origin.s-farZ,back:origin.s-nearZ};
+      return {parking,roam:255,door:{x:origin.x+44,s},entry:{x,s}};
+    }
+  };
+}

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { Matrix4 } from 'three';
 import { CHUNK, landmarkAt, roadCenter, shoreOffset, WATER_LEVEL } from '../src/coastline.js';
 import { bikeHits, boxObstacle } from '../src/collision.js';
-import { cityGeometry } from '../src/city-backdrop.js';
 import { gardenSite, gardenGeometry, gardenPlants } from '../src/garden-path.js';
 import { beachEntrance, boardwalkGeometry, courtyardSite, furnishBeach, watercraftAppears } from '../src/promenade.js';
 import { beachBench } from '../src/shore-walk.js';
@@ -87,24 +86,6 @@ test('garden planting rotates between two tree species and a soft flower bed',()
     }
   }
   assert.deepEqual(kinds,new Set(['acacia','cypress','floweringShrub']));
-});
-
-test('the skyline stays inland across the lagoon, outside the dunes and within its chunk',()=>{
-  for(const index of [-37,-2,0,2,3,9,10,11,24,72]){
-    const g=cityGeometry(index),start=index*CHUNK;
-    const p=g.attributes.position;
-    assert.deepEqual(p.array,cityGeometry(index).attributes.position.array);
-    assert.ok(g.index.count/3<240);
-    for(let i=0;i<p.count;i++){
-      const s=start-p.getZ(i);
-      assert.ok(s>start && s<start+CHUNK);
-      const offset=p.getX(i)-roadCenter(s);
-      assert.ok(offset>60);
-      if(landmarkAt(index)?.kind==='lagoon')assert.ok(offset>80);
-    }
-    g.dispose();
-  }
-  for(const index of [4,5,6,7,8,16,17])assert.equal(cityGeometry(index),null);
 });
 
 test('loungers occupy open beach away from benches, including across chunk boundaries',()=>{

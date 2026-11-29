@@ -6,6 +6,7 @@ import { walkerHits, boxObstacle, roadsidePost } from '../src/collision.js';
 const park={x:0,s:30,yaw:0},site={entry:{x:-2,s:30},seat:{x:-10,s:30,yaw:Math.PI/2}};
 test('stop, walk to the bench, stand and return to the parked bike',()=>{
   const walk=makeShoreWalk(()=>false);
+  const park={x:0,s:30,yaw:Math.PI/2};
   assert.equal(walk.dismount(park,site,6),false);
   assert.equal(walk.dismount(park,null,0),false);
   assert.ok(walk.dismount(park,site,0));
@@ -16,6 +17,20 @@ test('stop, walk to the bench, stand and return to the parked bike',()=>{
   for(let i=0;i<420 && walk.action()!=='mount';i++)walk.move(-1,0,1/60);
   assert.deepEqual(walk.park,park);
   assert.equal(walk.interact(),'mount');assert.equal(walk.mode,'bike');
+});
+test('dismount and the first forward step follow the parked heading on either side',()=>{
+  for(const yaw of [0,Math.PI/2,-Math.PI/2,Math.PI,.72])for(const side of [-1,1]){
+    const c=Math.cos(yaw),n=Math.sin(yaw);
+    const walk=makeShoreWalk((x,s)=>side*(x*c+(s-park.s)*n)<-.01);
+    assert.ok(walk.dismount({...park,yaw},{...site,door:{x:-14,s:45}},0));
+    const x=walk.x,s=walk.s;
+    assert.equal(walk.yaw,yaw);
+    assert.ok(side*(x*c+(s-park.s)*n)>1);
+    for(let i=0;i<60;i++)walk.move(1,0,1/60);
+    const dx=walk.x-x,ds=walk.s-s;
+    assert.ok(-dx*n+ds*c>1.5);
+    assert.ok(Math.abs(dx*c+ds*n)<1e-8);
+  }
 });
 test('safe side to dismount and foot collision at a thin post or rotated bench',()=>{
   const walk=makeShoreWalk(x=>x<0);

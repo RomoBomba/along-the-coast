@@ -27,7 +27,7 @@ export function makeShoreWalk(blocked,bike) {
   const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,velocity:0,turnRate:0,gait:makeFootsteps()};
   function free(x,s) {
     const p=walk.park;
-    if (Math.hypot(x-p.x,s-p.s)>(walk.site.parking ? 55 : 38) || blocked(x,s)) return false;
+    if (Math.hypot(x-p.x,s-p.s)>(walk.site.roam ?? (walk.site.parking ? 55 : 38)) || blocked(x,s)) return false;
     return !walkerHitsBike(x,s,p,bike?.profile);
   }
   function dismount(park,site,speed) {
@@ -43,8 +43,7 @@ export function makeShoreWalk(blocked,bike) {
       let clear=true;
       for(let i=1;i<steps && clear;i++)clear=!blocked(park.x+(x-park.x)*i/steps,park.s+(s-park.s)*i/steps);
       if(!clear)continue;
-      const target=site.door??site.seat;
-      Object.assign(walk,{x,s,yaw:Math.atan2(x-target.x,target.s-s),mode:'foot',velocity:0,turnRate:0});
+      Object.assign(walk,{x,s,yaw:park.yaw,mode:'foot',velocity:0,turnRate:0});
       walk.gait.reset(walk);
       return true;
     }

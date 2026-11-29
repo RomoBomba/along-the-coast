@@ -54,8 +54,8 @@ export function streetBlock(index,add,reservations,obstacles) {
     solid(x+.96*Math.cos(yaw),s+.96*Math.sin(yaw),2.04,.13,yaw);
   }
   return {
-    court() {
-      const s=start+22,x=roadCenter(s)+23.4,y=.18;
+    court(s=start+22,x=roadCenter(s)+23.4) {
+      const y=.18;
       reserve(x,s,20.5,34);
       add('courtFoundation',x,y-.20,start-s,19.10,.32,32.10,'#aa9580');
       model('courtFloor',x,y,s,Math.PI/2);

@@ -53,7 +53,7 @@ export function makeTraffic() {
     return cars.find(car => carHitsBike(x,s,cos,sin,car.body,profile));
   }
 
-  function step(dt,rider,walker,stopLine) {
+  function step(dt,rider,walker,stopLine,spawnBlocked) {
     if (dt<=0) return;
     const bikeX=roadCenter(rider.s)+rider.lateral;
     const cos=Math.cos(rider.yaw), sin=Math.sin(rider.yaw);
@@ -63,6 +63,7 @@ export function makeTraffic() {
       const dir=car.direction, offset=car.s-rider.s;
       if (offset < -behind || offset > ahead) {
         const spawn=rider.s+(offset < -behind ? ahead-1 : 1-behind);
+        if (spawnBlocked?.(roadCenter(spawn)+car.lane,spawn))continue;
         if (!cars.some(other => other!==car && other.direction===dir && Math.abs(other.s-spawn)<65)) {
           place(car,spawn);
           car.pace=sample(car.paceRange,random)/3.6;

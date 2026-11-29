@@ -1,0 +1,23 @@
+Модели приморского города — Tevy, CC0 1.0. Для автономной игры текстуры перекодированы, материалы и геометрия объединены.
+https://tevy.dev/models/step-through-shopping-bicycle
+https://tevy.dev/models/city-bus
+https://tevy.dev/models/waste-bin
+https://tevy.dev/models/drink-vending-machine-blue
+https://tevy.dev/models/drink-vending-machine-white
+https://tevy.dev/models/glass-bus-shelter
+https://tevy.dev/models/hot-dog-cart
+https://tevy.dev/models/newsstand-kiosk
+https://tevy.dev/models/pedestrian-guardrail-corner
+https://tevy.dev/models/telephone-booth
+https://tevy.dev/models/korean-villa-block
+https://tevy.dev/models/police-station
+https://tevy.dev/models/police-car
+Для игровой версии заново сделаны верх кузова патрульного седана, стёкла с окантовкой и наружные зеркала.
+https://tevy.dev/models/fire-station
+https://tevy.dev/models/fire-engine
+https://tevy.dev/models/roadside-motel
+https://tevy.dev/models/roadside-diner
+https://tevy.dev/models/corner-shop-block
+https://tevy.dev/models/city-street-lamp
+https://tevy.dev/models/a-frame-chalkboard-sign
+https://tevy.dev/models/ferris-wheel
