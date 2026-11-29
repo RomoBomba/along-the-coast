@@ -5,7 +5,7 @@ import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
-import { CHUNK, ROAD, roadCenter, roadHeading, shoreOffset, detourAt, districtAt, farmDistance, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
+import { CHUNK, ROAD, roadCenter, roadHeading, highwayAssist, shoreOffset, detourAt, districtAt, farmDistance, marketDistance, cinemaStation, cinemaLot, stationDistance } from './coastline.js';
 import { moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { makeSeatView, makeHeadView } from './look-controls.js';
@@ -205,6 +205,7 @@ function run(sceneryModels) {
   let steer = 0;
   let camHeight = 2.50;
   let camBehind = 5.55;
+  let landingAge = 1, landingSpeed = 0;
   let driveTime = 0;
   let quality = Math.min(1.5,window.devicePixelRatio || 1);
   let performanceTime = 0;
@@ -445,6 +446,8 @@ function run(sceneryModels) {
   function returnToRoad(profile=bike.profile) {
     if(walk.mode!=='bike')remount();
     jump.reset();
+    landingAge=1;
+    landingSpeed=0;
     lateral=.80;
     // Each car is just over five metres long. Leave room for either bike rig.
     while (traffic.carAtBike(roadCenter(distance)+lateral,distance,-roadHeading(distance),profile)) distance-=7;
@@ -613,7 +616,7 @@ function run(sceneryModels) {
     lateral=movement.lateral;
     const travel=Math.hypot(traveled,sideTravel);
     const wheelTravel=Math.sign(signedSpeed)*travel;
-    const laneAssist=1-T.MathUtils.smoothstep(Math.abs(lateral),ROAD*.72,ROAD+2.5);
+    const laneAssist=highwayAssist(lateral,facing);
     const nextYaw=steeringAfterTravel(yaw,roadYaw,jump.airborne?steer*.45:steer,wheelTravel,Math.abs(signedSpeed),dt,laneAssist);
     if (nextYaw!==yaw && !blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     // moveBike resolves along and across the road. At a driveway those axes
@@ -684,7 +687,14 @@ function run(sceneryModels) {
     if (state!=='ride') return support;
     const surface=surfaceAt(lateral,distance);
     const canLaunch=!reversing && !obstructed && contactTime===0 && (surface==='Песок' || surface==='Гравий');
-    return jump.update(dt,support,x,distance,yaw,speed,canLaunch);
+    const descending=jump.airborne ? -jump.velocity : 0;
+    const height=jump.update(dt,support,x,distance,yaw,speed,canLaunch);
+    if (descending>0 && !jump.airborne) {
+      landingAge=0;
+      landingSpeed=Math.min(3.6,descending);
+    }
+    landingAge=Math.min(1,landingAge+dt);
+    return height;
   }
 
   let previousTime = performance.now();
@@ -779,6 +789,8 @@ function run(sceneryModels) {
     } else if (camera.userData.cockpit) {
       camera.position.copy(seat.cockpitEye);
       bike.lean.localToWorld(camera.position);
+      // The rider absorbs the touchdown while the wheels stay on the ground.
+      camera.position.y-=landingSpeed*landingAge*Math.exp(-16*landingAge);
       const pitch=bike.root.rotation.x*.48-.235;
       camAim.set(camera.position.x-Math.sin(camYaw),camera.position.y+Math.tan(pitch),camera.position.z-Math.cos(camYaw));
     } else {

@@ -16,8 +16,10 @@ function takeoffSpeed(x, s, yaw, speed, support) {
   const up = (sand-back)/span, down = (front-sand)/span;
   if (up < .035 || down > .04 || up-down < .048) return 0;
 
-  const lift = Math.min(3.1,(speed-minTakeoffSpeed)*.20+(up-down)*10);
-  return Math.min(5.4,speed*Math.max(0,(up+down)*.5)+lift);
+  const lift = Math.min(3.1,(speed-minTakeoffSpeed)*.42+(up-down)*10);
+  // The rearward sample gives the uphill takeoff tangent. The falling face
+  // ahead selects the crest, but shouldn't subtract momentum on approach.
+  return Math.min(5.4,speed*up+lift);
 }
 
 export class DuneJump {

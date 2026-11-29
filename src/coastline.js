@@ -32,6 +32,15 @@ const smooth = (t) => {
   return n * n * (3 - 2 * n);
 };
 
+// Fade the highway guidance before a tyre leaves the pavement. A bike
+// crossing the highway at a driveway should keep the rider's heading.
+export function highwayAssist(lateral, facing) {
+  const across = Math.asin(Math.min(1, Math.abs(Math.sin(facing))));
+  const edge = smooth((Math.abs(lateral) - ROAD*.65) / (ROAD*.21));
+  const crossing = smooth((across - Math.PI/12) / (Math.PI/5 - Math.PI/12));
+  return (1-edge)*(1-crossing);
+}
+
 export const hasSportsCourt=index=>((index%24)+24)%24===2;
 export const hasBuildingSite=index=>((index%36)+36)%36===11;
 

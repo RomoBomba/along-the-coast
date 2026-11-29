@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DuneJump } from '../src/dune-jump.js';
-import { roadCenter, roadHeading } from '../src/coastline.js';
+import { roadCenter, roadHeading, selectRoute } from '../src/coastline.js';
 import { surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
 
 function crossRidge(lateral,start,end,kmh,dt) {
@@ -59,4 +59,24 @@ test('rolling off a roof immediately after landing still starts a fall from roof
   assert.ok(jump.airborne && y>2.37 && y<2.38);
   for(let i=0;i<60;i++)jump.update(dt,.06,16,434.2+i*dt*2,0,2,true);
   assert.equal(jump.airborne,false);
+});
+
+test('a shallow beach crest carries uphill velocity into one short arc', () => {
+  selectRoute(187);
+  try {
+    for (const dt of [1/30,1/60,1/120]) {
+      const jump=new DuneJump(),speed=85/3.6,x=roadCenter(325)-16;
+      let takeoff, peak=0, seconds=0, launches=0;
+      for (let s=325;s<357;s+=speed*dt) {
+        const support=surfaceHeightAt(x,s)+.017, inAir=jump.airborne;
+        const y=jump.update(dt,support,x,s,0,speed,true);
+        if (jump.airborne && !inAir) {takeoff=support; launches++;}
+        if (jump.airborne) {seconds+=dt; peak=Math.max(peak,y-takeoff);}
+      }
+      assert.equal(launches,1);
+      assert.ok(peak>.33 && peak<.9);
+      assert.ok(seconds>.42 && seconds<.85);
+      assert.equal(jump.airborne,false);
+    }
+  } finally {selectRoute(undefined);}
 });

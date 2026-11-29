@@ -12,7 +12,18 @@ test('road and yard have the same steering under input, with a wider turning rad
   const curvature=speed=>-steeringAfterTravel(0,0,1,speed*dt,speed,dt,0)/(speed*dt);
   assert.ok(curvature(2)>curvature(12) && curvature(12)>curvature(30));
 });
-import { roadCenter, shallowWaterLimit } from '../src/coastline.js';
+import { highwayAssist, roadCenter, shallowWaterLimit } from '../src/coastline.js';
+
+test('leaving the highway and crossing it at a driveway do not steer the bike back', () => {
+  for (const side of [-1,1]) {
+    for (const direction of [0,Math.PI]) {
+      assert.equal(highwayAssist(side*.8,direction+.09),1);
+      assert.equal(highwayAssist(side*3.32,direction+.24),0);
+      assert.equal(highwayAssist(side*.8,direction+1.36),0);
+      assert.ok(highwayAssist(side*2.9,direction) > 0 && highwayAssist(side*2.9,direction) < 1);
+    }
+  }
+});
 
 const facingForward = 0;
 const blockAt = (...obstacles) => (x,distance,yaw) => bikeHits(x,distance,yaw,obstacles);
