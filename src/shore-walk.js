@@ -1,3 +1,4 @@
+import { walkerHitsBike } from './collision.js';
 import { makeFootsteps } from './footsteps.js';
 
 // Coordinates use the same absolute distance along the coast as parked props.
@@ -22,13 +23,12 @@ export function beachBench(path,palms) {
   return null;
 }
 
-export function makeShoreWalk(blocked) {
+export function makeShoreWalk(blocked,bike) {
   const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,velocity:0,turnRate:0,gait:makeFootsteps()};
   function free(x,s) {
     const p=walk.park;
     if (Math.hypot(x-p.x,s-p.s)>(walk.site.parking ? 55 : 38) || blocked(x,s)) return false;
-    const dx=x-p.x,ds=s-p.s,c=Math.cos(p.yaw),n=Math.sin(p.yaw);
-    return Math.abs(dx*c+ds*n)>.57 || Math.abs(ds*c-dx*n)>1.75;
+    return !walkerHitsBike(x,s,p,bike?.profile);
   }
   function dismount(park,site,speed) {
     if(walk.mode!=='bike' || Math.abs(speed)>1.5 || !canDismount(park,site))return false;

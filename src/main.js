@@ -13,7 +13,8 @@ import { makeShoreWalk, withinArea } from './shore-walk.js';
 import { makeSurf } from './surf.js';
 import { initRadio } from './radio.js';
 import { surfaceAt, surfaceHeightAt } from './road-surface.js';
-import { DuneJump } from './dune-jump.js';
+import { BikeSuspension } from './bike-suspension.js';
+import { RideClock } from './ride-clock.js';
 
 const byId = (id) => document.getElementById(id);
 const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -73,8 +74,11 @@ function run(sceneryModels) {
   const walker=new T.Group();
   scene.add(walker);
   const traffic=makeTraffic();
-  const jump=new DuneJump();
-  const walk=makeShoreWalk((x,s)=>world.blocksWalk(x,s) || traffic.blocksFoot(x,s));
+  const suspension=new BikeSuspension();
+  const jump=suspension.jump;
+  const rideClock=new RideClock();
+  let previousTime=performance.now();
+  const walk=makeShoreWalk((x,s)=>world.blocksWalk(x,s) || traffic.blocksFoot(x,s),bike);
   const surf=makeSurf();
   const shoreButton=byId('shore-action');
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
@@ -186,7 +190,7 @@ function run(sceneryModels) {
     input.addEventListener('change', () => selectRideCamera(input.value));
   }
   const startDistance = 145;
-  let animalTime=0;
+  let rideTime=0;
   let rideSeed=Math.floor(Math.random()*0x100000000);
   let distance = startDistance;
   let speed = 0;
@@ -205,7 +209,7 @@ function run(sceneryModels) {
   let steer = 0;
   let camHeight = 2.50;
   let camBehind = 5.55;
-  let pitchRate = 0;
+  let shownSpeed = 0, rideStatus = '';
   let landingAge = 1, landingSpeed = 0;
   let driveTime = 0;
   let quality = Math.min(1.5,window.devicePixelRatio || 1);
@@ -314,6 +318,7 @@ function run(sceneryModels) {
       if (mounted && mounted.spec!==spec && state==='pause' &&
           blocked(roadCenter(distance)+lateral,distance,bike.root.rotation.y,rig.profile)) returnToRoad(rig.profile);
       bike.mount(rig);
+      if(state==='intro')positionBike(0);
       bike.fork.rotation.y=yaw;
       seat.mount(ready,yaw,look);
       if(walk.mode!=='bike')seat.onFoot(walker);
@@ -364,7 +369,12 @@ function run(sceneryModels) {
     input.addEventListener('change',()=>{wantedRider=rider;chooseRide();});
   }
   chooseRide();
+  function resetFrameTime() {
+    previousTime=performance.now();
+    rideClock.reset();
+  }
   function setState(value) {
+    resetFrameTime();
     previousFrame?.remove();
     previousFrame=null;
     state = value;
@@ -446,15 +456,15 @@ function run(sceneryModels) {
   }
   function returnToRoad(profile=bike.profile) {
     if(walk.mode!=='bike')remount();
-    jump.reset();
-    pitchRate=0;
+    suspension.reset();
     landingAge=1;
     landingSpeed=0;
     lateral=.80;
     // Each car is just over five metres long. Leave room for either bike rig.
     while (traffic.carAtBike(roadCenter(distance)+lateral,distance,-roadHeading(distance),profile)) distance-=7;
     trafficNoteTime=0;
-    speed=0;
+    rideStatus='';
+    speed=shownSpeed=0;
     lateralVelocity=0;
     reverseSpeed=0;
     brakeHeldAtRest=0;
@@ -466,13 +476,15 @@ function run(sceneryModels) {
     contactTime=0;
     bike.root.rotation.y=-roadHeading(distance);
     bike.lean.rotation.z=0;
+    positionBike(0);
     pressed.clear();
   }
 
   function begin() {
-    animalTime=0;
+    rideTime=0;
     traffic.reset(distance,rideSeed);
-    speed = 6.3;
+    speed = shownSpeed = 6.3;
+    rideStatus='';
     setState('ride');
   }
   function togglePause() {
@@ -505,7 +517,11 @@ function run(sceneryModels) {
   }
   cruiseButton.addEventListener('click',toggleCruise);
   window.addEventListener('blur',() => pressed.clear());
-  document.addEventListener('visibilitychange',() => { if (document.hidden) pressed.clear(); surf.setActive(!document.hidden && state==='ride' && walk.mode!=='bike'); });
+  document.addEventListener('visibilitychange',() => {
+    resetFrameTime();
+    if (document.hidden) pressed.clear();
+    surf.setActive(!document.hidden && state==='ride' && walk.mode!=='bike');
+  });
   window.addEventListener('keydown',(event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'Escape' && !event.repeat) {
@@ -657,8 +673,17 @@ function run(sceneryModels) {
 
     wheelTravelTotal-=wheelTravel;
     driveTime+=dt;
+    shownSpeed=reversing ? Math.abs(wheelTravel)/dt : speed;
+    const currentSurface=surfaceAt(lateral,distance);
+    let status=currentSurface==='Асфальт'?'':currentSurface;
+    if (reversing) status=travel>.001 || !hitAhead ? 'Назад' : 'Зажато · R на дорогу';
+    else if (trafficNoteTime>0) status=trafficNote;
+    else if (obstructed) status='Препятствие · S назад · R на дорогу';
+    rideStatus=status;
+  }
+
+  function updateRideHUD() {
     setText(district,districtAt(distance,lateral));
-    const shownSpeed=reversing ? Math.abs(wheelTravel)/dt : speed;
     const kmh=Math.round(shownSpeed*3.6);
     if(speedLabel.textContent!==String(kmh)) {
       setText(speedLabel,String(kmh));
@@ -668,65 +693,31 @@ function run(sceneryModels) {
       cruiseButton.setAttribute('aria-pressed',String(cruise));
       setText(cruiseLabel,cruise?'Круиз вкл':'Круиз выкл');
     }
-    const currentSurface=surfaceAt(lateral,distance);
-    let status=currentSurface==='Асфальт'?'':currentSurface;
-    if (reversing) status=travel>.001 || !hitAhead ? 'Назад' : 'Зажато · R на дорогу';
-    else if (trafficNoteTime>0) status=trafficNote;
-    else if (obstructed) status='Препятствие · S назад · R на дорогу';
-    setText(statusLabel,status);
-    statusLabel.hidden=!status;
+    setText(statusLabel,rideStatus);
+    statusLabel.hidden=!rideStatus;
   }
 
-  function setBikeHeight(x,ground,dt) {
-    if (state==='pause' && jump.airborne) return bike.root.position.y;
-    const yaw=bike.root.rotation.y;
-    const side=-Math.sin(yaw), forward=Math.cos(yaw);
-    const front=world.rideHeightAt(x+side*bike.front,distance+forward*bike.front);
-    const rear=world.rideHeightAt(x+side*bike.rear,distance+forward*bike.rear);
-    const oldPitch=bike.root.rotation.x;
-    if (jump.airborne) {
-      // Carry the angular motion of the frame over the lip, independently of
-      // the downward velocity of its centre of mass.
-      bike.root.rotation.x+=pitchRate*dt;
-      pitchRate=damp(pitchRate,0,1.8,dt);
-    } else if (dt>0) {
-      const slopePitch=Math.atan2(front-rear,bike.front-bike.rear);
-      bike.root.rotation.x=damp(oldPitch,slopePitch,18,dt);
-      pitchRate=clamp((bike.root.rotation.x-oldPitch)/dt,-.42,.28);
-    }
-    const slope=Math.sin(bike.root.rotation.x);
-    const pitchClearance=bike.wheelRadius*(1-Math.cos(bike.root.rotation.x));
-    const rollClearance=.11*(1-Math.cos(bike.lean.rotation.z));
-    // Support both wheels while the chassis pitches over a change of grade.
-    const undercarriage=ground-.23;
-    const wheelSupport=Math.max(front-bike.front*slope,rear-bike.rear*slope,undercarriage)+pitchClearance+rollClearance+.017;
-    if (walk.mode!=='bike') return wheelSupport;
-    const support=world.lotLandingHeight(x,distance,yaw,bike.profile,bike.root.position.y,wheelSupport-.017)+.017;
-    if (state!=='ride') return support;
+  function positionBike(dt) {
+    const x=roadCenter(distance)+lateral, yaw=bike.root.rotation.y;
     const surface=surfaceAt(lateral,distance);
-    const canLaunch=!reversing && !obstructed && contactTime===0 && (surface==='Песок' || surface==='Гравий') && speed<edgeSpeedLimit(distance,lateral,yaw,1);
+    const canLaunch=dt>0 && !reversing && !obstructed && contactTime===0 && (surface==='Песок' || surface==='Гравий') && speed<edgeSpeedLimit(distance,lateral,yaw,1);
     const wasAirborne=jump.airborne;
-    const height=jump.update(dt,support,x,distance,yaw,speed,canLaunch);
+    suspension.step(dt,bike,world,x,distance,yaw,bike.lean.rotation.z,speed,canLaunch);
+    bike.root.rotation.x=suspension.pitch;
+    bike.root.position.set(x,suspension.height,0);
     if (wasAirborne && !jump.airborne) {
       landingAge=0;
       landingSpeed=Math.min(3.6,jump.impactSpeed);
     }
     landingAge=Math.min(1,landingAge+dt);
-    return height;
   }
 
-  let previousTime = performance.now();
-  function frame(ms) {
-    const frameDt = (ms-previousTime)/1000;
-    const dt = clamp(frameDt,0,.045);
-    previousTime = ms;
-    timeUniform.value += dt;
-    if (state==='ride') {
-      animalTime+=dt;
-      const rider={s:distance,lateral,yaw:bike.root.rotation.y,profile:bike.profile,speed:reversing?-reverseSpeed:speed};
-      traffic.step(dt,rider,walk.mode==='bike'?null:walk,world.signalClearance);
-    }
-    if(state==='ride' && walk.mode!=='bike'){
+  function stepRide(dt) {
+    rideTime+=dt;
+    world.prepareSimulation(distance,rideSeed,rideTime);
+    const rider={s:distance,lateral,yaw:bike.root.rotation.y,profile:bike.profile,speed:reversing?-reverseSpeed:speed};
+    traffic.step(dt,rider,walk.mode==='bike'?null:walk,world.signalClearance);
+    if(walk.mode!=='bike'){
       const forward=Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown'));
       const turn=Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
       if(walk.mode==='seated')seatView.update(dt,-turn,forward);
@@ -734,30 +725,40 @@ function run(sceneryModels) {
         headView.update(dt,Number(pressed.has('KeyJ'))-Number(pressed.has('KeyL')),Number(pressed.has('KeyI'))-Number(pressed.has('KeyK')));
         walk.move(forward,turn,dt);
       }
-      radio.distance(Math.hypot(walk.x-walk.park.x,walk.s-distance));
-      surf.update(walk.x-roadCenter(walk.s)-shoreOffset(walk.s));
-    }else if(state==='ride') {
+    } else {
       physics(dt);
-      engine.update(reversing?reverseSpeed:speed,key('KeyW','ArrowUp'));
+      positionBike(dt);
     }
-    const center = roadCenter(distance);
-    const x = center+lateral;
-    travel.value = distance;
-    world.update(distance,rideSeed,walk.mode==='bike'?x:walk.x,walk.mode==='bike'?distance:walk.s,animalTime);
-    updateShoreHUD(x);
-    const ground=world.rideHeightAt(x,distance);
-    const y=setBikeHeight(x,ground,dt);
     const leanLimit=.42*Math.min(speed/18,1);
     const leanDirection=contactTime>0 ? 0 : -steer*leanLimit;
-    bike.root.position.set(x,y,0);
-    if (state!=='pause') {
-      bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);
-      const forkLimit=.205+.120/(1+speed*.16);
-      bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*steer,6.1,dt);
-      look=damp(look,-.19*steer,3.1,dt);
-      if(walk.mode==='bike')seat.pose(bike.fork.rotation.y,look);
-      for (const {wheel,radius} of bike.wheels) wheel.rotation.x=wheelTravelTotal/radius;
+    bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);
+    const forkLimit=.205+.120/(1+speed*.16);
+    bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*steer,6.1,dt);
+    look=damp(look,-.19*steer,3.1,dt);
+  }
+
+  function frame(ms) {
+    const frameDt=Math.max(0,(ms-previousTime)/1000);
+    previousTime=Math.max(ms,previousTime);
+    const dt=Math.min(frameDt,.2);
+    timeUniform.value+=dt;
+    if(state==='ride' && !document.hidden){
+      rideClock.advance(frameDt,stepRide);
+      if(walk.mode==='bike'){
+        updateRideHUD();
+        engine.update(reversing?reverseSpeed:speed,key('KeyW','ArrowUp'));
+        seat.pose(bike.fork.rotation.y,look);
+      }else{
+        radio.distance(Math.hypot(walk.x-walk.park.x,walk.s-distance));
+        surf.update(walk.x-roadCenter(walk.s)-shoreOffset(walk.s));
+      }
+      for(const {wheel,radius} of bike.wheels)wheel.rotation.x=wheelTravelTotal/radius;
     }
+    const center=roadCenter(distance), x=center+lateral;
+    travel.value=distance;
+    world.update(distance,rideSeed,walk.mode==='bike'?x:walk.x,walk.mode==='bike'?distance:walk.s,rideTime);
+    updateShoreHUD(x);
+    const ground=world.rideHeightAt(x,distance), y=bike.root.position.y;
     contactShadow.position.set(x+.16,world.rideHeightAt(x+.16,distance-.16)+.016,.16);
     contactShadow.rotation.set(-Math.PI/2+bike.root.rotation.x,0,bike.root.rotation.y);
     contactShadow.material.opacity=.70/(1+jump.clearance);
@@ -853,6 +854,7 @@ function run(sceneryModels) {
   camYaw=bike.root.rotation.y=-roadHeading(distance);
   setState('intro');
   world.update(distance,rideSeed);
+  positionBike(0);
   requestAnimationFrame(frame);
 }
 

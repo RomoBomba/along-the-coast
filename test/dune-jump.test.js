@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BikeSuspension } from '../src/bike-suspension.js';
+import { RideClock } from '../src/ride-clock.js';
 import { DuneJump } from '../src/dune-jump.js';
 import { roadCenter, roadHeading, selectRoute } from '../src/coastline.js';
 import { surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
@@ -105,4 +107,33 @@ test('touchdown measures closing speed relative to the slope', () => {
     assert.equal(jump.airborne,false);
     assert.ok(Math.abs(jump.impactSpeed-(4+9.81*dt+gradeVelocity))<1e-8);
   }
+});
+
+test('the coasting chopper clears the seeded beach crest on its two wheel supports',()=>{
+  selectRoute(187);
+  try {
+    const bike={front:1, rear:-1, wheelRadius:.335};
+    const terrain={rideHeightAt:surfaceHeightAt, lotLandingHeight:(_x,_s,_yaw,_profile,_y,floor)=>floor};
+    for(const fps of [15,30,60]){
+      const suspension=new BikeSuspension(), clock=new RideClock();
+      let s=325, speed=85/3.6, tick=0;
+      const x=roadCenter(s)-16;
+      const events=[];
+      function coast(dt){
+        tick++;
+        const airborne=suspension.jump.airborne;
+        if(!airborne)speed-=1.45*dt;
+        s+=speed*dt;
+        suspension.step(dt,bike,terrain,x,s,0,0,speed,true);
+        if(suspension.jump.airborne!==airborne)events.push({s,speed,tick});
+      }
+      for(let i=0;i<fps*2;i++)clock.advance(1/fps,coast);
+      assert.equal(events.length,2);
+      const [takeoff,landing]=events;
+      assert.ok(Math.abs(takeoff.s-339.66)<.15);
+      assert.ok(Math.abs(takeoff.speed*3.6-81.69)<.1);
+      assert.equal(landing.tick-takeoff.tick,45);
+      assert.ok(Math.abs(landing.s-356.67)<.2);
+    }
+  } finally {selectRoute(undefined);}
 });

@@ -3,7 +3,7 @@ import { CHUNK, detourAt, roadCenter } from './coastline.js';
 import { detourMargin } from './detour-layout.js';
 import { addKeeperHouse,addHighwayCamp } from './route-stops.js';
 import { rideableSurface } from './rideable-props.js';
-import { boxObstacle } from './collision.js';
+import { boxObstacle, POST_HEIGHT, roadsidePost } from './collision.js';
 import { surfaceHeightAt } from './road-surface.js';
 
 const labels={quarry:'КАРЬЕР',highway:'СТАРОЕ ШОССЕ',lighthouse:'К МАЯКУ'};
@@ -55,9 +55,9 @@ export function addDetourScenery(index,route,add,obstacles,stops){
     for(let s=route.start+30;s<route.start+length-25;s+=18){
       if(!owns(s))continue;
       const x=roadCenter(s)+detourAt(s).center+4.85,z=start-s,y=surfaceHeightAt(x,s);
-      add('concrete',x,y+.38,z,.13,.76,.14,'#e3d9bb');
+      add('concrete',x,y+POST_HEIGHT/2,z,.13,POST_HEIGHT,.14,'#e3d9bb');
       add('glass',x,y+.62,z,.139,.15,.15,'#d5975e');
-      obstacles.push({x,distance:s,radius:.09});
+      obstacles.push(roadsidePost(x,s,y,.139,.15));
     }
   }else if(kind==='quarry'){
     const s=at(.52);

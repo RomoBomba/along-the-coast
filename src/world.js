@@ -1,7 +1,7 @@
 import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { walkerHits, bikeHits, landingHeight, boxObstacle, roadsidePost } from './collision.js';
+import { walkerHits, bikeHits, landingHeight, boxObstacle, POST_HEIGHT, roadsidePost } from './collision.js';
 
 import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
@@ -858,10 +858,11 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       const s = start + 13 + i * 42;
       const x = city ? -4.60 : 4.64;
       if(crossing!==null && Math.abs(s-crossing)<4.2)continue;
-      const post = roadsidePost(roadCenter(s)+x,s);
+      const ground=groundHeight(x,s);
+      const post=roadsidePost(roadCenter(s)+x,s,ground);
       obstacles.push(post);
-      add('concrete',post.x,groundHeight(x,s)+.38,start-s,2*post.halfWidth,.76,2*post.halfDepth,'#b5a491');
-      add('glass',roadCenter(s)+x,groundHeight(x,s)+.69,start-s+.073,.097,.097,.028,'#ffc284');
+      add('concrete',post.x,ground+POST_HEIGHT/2,start-s,2*post.halfWidth,POST_HEIGHT,2*post.halfDepth,'#b5a491');
+      add('glass',post.x,ground+.69,start-s+.073,.097,.097,.028,'#ffc284');
     }
 
     const carBatches = [], watercraftParts=[], interiorBatches=[];
@@ -936,8 +937,38 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
   });
   let activeLamp=-1;
   let lastChunk = Infinity, previousSeed;
+  function prepareSimulation(distance,rideSeed,rideTime) {
+    const t=rideTime%32, phase=t<21?0:t<24?1:2;
+    if(phase!==activeLamp){
+      signalLamps.forEach((lamp,i)=>{lamp.emissiveIntensity=i===phase?1.8:.008;});
+      activeLamp=phase;
+    }
+    const current = Math.floor(distance / CHUNK);
+    if (current !== lastChunk || rideSeed !== previousSeed) {
+      selectRoute(rideSeed);
+      for (const [index, {group,herd}] of chunks) {
+        if (index >= current - 2 && index <= current + 6 && rideSeed===previousSeed) continue;
+        herd?.dispose();
+        for (const mesh of group.children) {
+          if (mesh.isInstancedMesh) mesh.dispose();
+          else if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
+        }
+        group.removeFromParent();
+        chunks.delete(index);
+      }
+      for (let i = current - 2; i <= current + 6; i++) if (!chunks.has(i)) fillChunk(i,rideSeed);
+      for(const [index,{watercraftParts}] of chunks){
+        if(!watercraftParts.length)continue;
+        const range=watercraftAppears(index,rideSeed)?streetViewRange.watercraft:0;
+        for(const part of watercraftParts)part.range=range;
+      }
+      lastChunk = current;
+      previousSeed=rideSeed;
+    }
+  }
   return {
     drawTraffic:makeTrafficView(scene,meshParts),
+    prepareSimulation,
     signalClearance(car) {
       if (activeLamp<=0) return Infinity;
       const index=Math.floor(car.s/CHUNK);
@@ -951,33 +982,7 @@ export function makeWorld(scene, travel, clock, sceneryModels) {
       return Infinity;
     },
     update(distance,rideSeed,viewerX=roadCenter(distance),viewerS=distance,animalTime=0) {
-      const t=clock.value%32, phase=t<21?0:t<24?1:2;
-      if(phase!==activeLamp){
-        signalLamps.forEach((lamp,i)=>{lamp.emissiveIntensity=i===phase?1.8:.008;});
-        activeLamp=phase;
-      }
-      const current = Math.floor(distance / CHUNK);
-      if (current !== lastChunk || rideSeed !== previousSeed) {
-        selectRoute(rideSeed);
-        for (const [index, {group,herd}] of chunks) {
-          if (index >= current - 2 && index <= current + 6 && rideSeed===previousSeed) continue;
-          herd?.dispose();
-          for (const mesh of group.children) {
-            if (mesh.isInstancedMesh) mesh.dispose();
-            else if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
-          }
-          group.removeFromParent();
-          chunks.delete(index);
-        }
-        for (let i = current - 2; i <= current + 6; i++) if (!chunks.has(i)) fillChunk(i,rideSeed);
-        for(const [index,{watercraftParts}] of chunks){
-          if(!watercraftParts.length)continue;
-          const range=watercraftAppears(index,rideSeed)?streetViewRange.watercraft:0;
-          for(const part of watercraftParts)part.range=range;
-        }
-        lastChunk = current;
-        previousSeed=rideSeed;
-      }
+      prepareSimulation(distance,rideSeed,animalTime);
       for (const [index,{group,market,herd,interiorBatches,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;
         if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,viewerS-index*CHUNK-58));

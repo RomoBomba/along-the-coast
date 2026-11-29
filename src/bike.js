@@ -15,6 +15,7 @@ export const bikes = [
 // different parts of the same parked car at different heights.
 function footprint(model) {
   const full=new Map(), low=new Map(), body=new Map(), upper=new Map(), mirrors=new Map();
+  const postLayers=new Map();
   const point=new T.Vector3();
   function include(bins,bin,x,s) {
     let box=bins.get(bin);
@@ -29,7 +30,12 @@ function footprint(model) {
       point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
       const s=-point.z, bin=Math.floor(s/.12);
       include(full,bin,point.x,s);
-      if (point.y<=.76) include(low,bin,point.x,s);
+      if (point.y<=.76) {
+        include(low,bin,point.x,s);
+        const layer=Math.floor(point.y/.10);
+        if(!postLayers.has(layer))postLayers.set(layer,new Map());
+        include(postLayers.get(layer),bin,point.x,s);
+      }
       include(point.y<1 ? body : upper,bin,point.x,s);
       if (point.y>.78 && point.y<1.10) include(mirrors,bin,point.x,s);
     }
@@ -42,7 +48,8 @@ function footprint(model) {
   const fullParts=slices(full);
   const reach=Math.max(...fullParts.map(([left,right,rear,front])=>
     Math.hypot(Math.max(-left,right),Math.max(-rear,front))));
-  return {reach,fullParts,lowParts:slices(low),bodyParts:slices(body),upperParts:slices(upper),mirrorParts:slices(mirrors)};
+  const postBands=Array.from(postLayers,([layer,bins])=>({bottom:layer*.10,parts:slices(bins)}));
+  return {reach,fullParts,postBands,lowParts:slices(low),bodyParts:slices(body),upperParts:slices(upper),mirrorParts:slices(mirrors)};
 }
 
 async function loadBike(spec,mirrorGlass) {

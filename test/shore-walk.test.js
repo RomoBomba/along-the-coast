@@ -62,3 +62,20 @@ test('turning in place alternates planted feet without translating the player',(
   assert.deepEqual(walk.gait.feet,stopped);
   assert.ok(stopped.every(f=>f.lift===0 && f.pitch===0));
 });
+
+test('a pedestrian follows the selected bike profile around its front wheel and can remount',()=>{
+  for(const yaw of [0,Math.PI/2,.4]){
+    const bike={profile:{fullParts:[[-.09,.09,.8,1.3],[-.39,.39,-.75,.45]]}};
+    const walk=makeShoreWalk(()=>false,bike);
+    const park={x:0,s:30,yaw}, local=(side,along)=>({
+      x:park.x+side*Math.cos(yaw)-along*Math.sin(yaw),
+      s:park.s+along*Math.cos(yaw)+side*Math.sin(yaw)
+    });
+    assert.ok(walk.dismount(park,site,0));
+    Object.assign(walk,local(.34,2),{yaw:yaw+Math.PI});
+    for(let i=0;i<90;i++)walk.move(1,0,1/60);
+    const along=(walk.s-park.s)*Math.cos(yaw)-(walk.x-park.x)*Math.sin(yaw);
+    assert.ok(along>.60 && along<.70);
+    assert.equal(walk.interact(),'mount');
+  }
+});

@@ -234,3 +234,12 @@ test('neutral bars keep the chosen heading in either gear at any speed', () => {
     }
   }
 });
+
+test('a reflector post blocks the tyre but clears the handlebars and an airborne bike',()=>{
+  const post=roadsidePost(4,100,1.2,.139,.15);
+  const tyre=[[-.09,.09,-.4,.4]], bars=[[-.52,.52,-.1,.1]];
+  const profile={fullParts:[...tyre,...bars],lowParts:tyre,postBands:[{bottom:0,parts:tyre}]};
+  assert.ok(bikeHits(4,100,0,[post],profile,1.2));
+  assert.equal(bikeHits(4.18,100,0,[post],profile,1.2),false);
+  assert.equal(bikeHits(4,100,0,[post],profile,post.top+.01),false);
+});

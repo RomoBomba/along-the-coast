@@ -15,8 +15,9 @@ const lowerBikeParts = [
   [.24, .382, -1.28, -.16], // exhaust pipes
 ];
 
-export function roadsidePost(x,distance) {
-  return {x,distance,halfWidth:.066,halfDepth:.068,kind:'roadside-post'};
+export const POST_HEIGHT=.76;
+export function roadsidePost(x,distance,ground=0,width=.132,depth=.136) {
+  return {...boxObstacle(x,distance,width,depth),top:ground+POST_HEIGHT,kind:'roadside-post'};
 }
 
 function boxHitsParts(dx,ds,cos,sin,width,depth,parts) {
@@ -92,7 +93,21 @@ export function walkerHits(x,s,obstacles,radius=.24) {
     : diskHitsBox(x,s,radius*radius,o)));
 }
 
-function overlapsBike(x,distance,cos,sin,obstacle,profile) {
+function diskHitsBikeParts(across,along,radius,parts) {
+  for (const [left,right,rear,front] of parts) {
+    const gapX=Math.max(0,left-across,across-right);
+    const gapS=Math.max(0,rear-along,along-front);
+    if (gapX*gapX+gapS*gapS<radius*radius) return true;
+  }
+  return false;
+}
+
+export function walkerHitsBike(x,s,park,profile) {
+  const dx=x-park.x, ds=s-park.s, cos=Math.cos(park.yaw), sin=Math.sin(park.yaw);
+  return diskHitsBikeParts(dx*cos+ds*sin,ds*cos-dx*sin,.20,profile?.fullParts??fallbackFullParts);
+}
+
+function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
   const reach=profile?.reach ?? 1.7;
   const full=profile?.fullParts ?? fallbackFullParts;
   if (obstacle.kind==='parked-car') {
@@ -103,16 +118,15 @@ function overlapsBike(x,distance,cos,sin,obstacle,profile) {
     const radius=obstacle.radius;
     if (Math.abs(dx)>reach+radius || Math.abs(ds)>reach+radius) return false;
     const across=dx*cos+ds*sin, along=ds*cos-dx*sin;
-    for (const [left,right,rear,front] of full) {
-      const gapX=Math.max(0,left-across,across-right);
-      const gapS=Math.max(0,rear-along,along-front);
-      if (gapX*gapX+gapS*gapS<radius*radius) return true;
-    }
-    return false;
+    return diskHitsBikeParts(across,along,radius,full);
   }
   const oc=obstacle.cos??1, os=obstacle.sin??0;
   const across=dx*oc+ds*os, along=ds*oc-dx*os;
   if (Math.abs(across)>obstacle.halfWidth+reach || Math.abs(along)>obstacle.halfDepth+reach) return false;
+  if(obstacle.kind==='roadside-post' && profile?.postBands && baseY!==undefined){
+    return profile.postBands.some(({bottom,parts})=>baseY+bottom<obstacle.top &&
+      boxHitsParts(across,along,cos*oc+sin*os,sin*oc-cos*os,obstacle.halfWidth,obstacle.halfDepth,parts));
+  }
   let parts=full;
   if (obstacle.kind==='roadside-post' || obstacle.kind==='low-wall') parts=profile?.lowParts??lowerBikeParts;
   if (obstacle.kind==='fixture') parts=profile?.bodyParts??lowerBikeParts;
@@ -124,7 +138,7 @@ export function bikeHits(x,distance,yaw,obstacles,profile,baseY) {
   for (const obstacle of obstacles) {
     if (baseY>=obstacle.top) continue;
     if (obstacle.overhead && (baseY===undefined || baseY+1.65<=obstacle.bottom)) continue;
-    if (overlapsBike(x,distance,cos,sin,obstacle,profile)) return true;
+    if (overlapsBike(x,distance,cos,sin,obstacle,profile,baseY)) return true;
   }
   return false;
 }
@@ -133,7 +147,7 @@ export function bikeHits(x,distance,yaw,obstacles,profile,baseY) {
 export function landingHeight(x,s,yaw,profile,obstacles,fromY,floor) {
   const cos=Math.cos(yaw), sin=Math.sin(yaw);
   for (const o of obstacles) {
-    if (o.top>floor && o.top<=fromY && overlapsBike(x,s,cos,sin,o,profile)) floor=o.top;
+    if (o.top>floor && o.top<=fromY && overlapsBike(x,s,cos,sin,o,profile,o.top-.015)) floor=o.top;
   }
   return floor;
 }
