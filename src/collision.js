@@ -62,6 +62,8 @@ export function parkedCarObstacle(x,distance,width,length,yaw,model) {
   return {...shell,kind:'parked-car',sections};
 }
 
+// At head height an overhanging sign meets the seated rider, behind the front tyre.
+const seatedRider=[[-.23,.23,-.52,.04]];
 const fallbackBars=[[-.37,.37,-.08,.22]];
 const fallbackFullParts=[...lowerBikeParts,...fallbackBars];
 const fallbackBands={fullParts:fallbackFullParts,lowParts:lowerBikeParts,bodyParts:lowerBikeParts,
@@ -135,6 +137,11 @@ function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
   if(obstacle.kind==='roadside-post' && profile?.postBands && baseY!==undefined){
     return profile.postBands.some(({bottom,parts})=>baseY+bottom<obstacle.top &&
       boxHitsParts(across,along,cos*oc+sin*os,sin*oc-cos*os,obstacle.halfWidth,obstacle.halfDepth,parts));
+  }
+  if(obstacle.kind==='sign-panel' && baseY<obstacle.bottom){
+    if(boxHitsParts(across,along,cos*oc+sin*os,sin*oc-cos*os,obstacle.halfWidth,obstacle.halfDepth,seatedRider))return true;
+    if(baseY+1.15<obstacle.bottom)return false;
+    return boxHitsParts(across,along,cos*oc+sin*os,sin*oc-cos*os,obstacle.halfWidth,obstacle.halfDepth,profile?.upperParts??fallbackBars);
   }
   let parts=full;
   if (obstacle.kind==='roadside-post' || obstacle.kind==='low-wall') parts=profile?.lowParts??lowerBikeParts;

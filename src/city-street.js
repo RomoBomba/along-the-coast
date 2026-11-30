@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CHUNK, districtIndex, roadCenter } from './coastline.js';
 import { boxObstacle } from './collision.js';
+import { roadSign } from './road-sign.js';
 import { surfaceHeightAt } from './road-surface.js';
 
 const wrap=(index,period)=>((index%period)+period)%period;
@@ -31,7 +32,7 @@ export function radioPosterMaterial() {
   return new T.MeshBasicMaterial({map});
 }
 
-export function streetBlock(index,add,reservations,obstacles) {
+export function streetBlock(index,add,reservations,obstacles,markers) {
   const start=index*CHUNK;
   function model(key,x,y,s,yaw=0,size=1) {
     add(key,x,y,start-s,size,size,size,'#ffffff',yaw);
@@ -43,10 +44,7 @@ export function streetBlock(index,add,reservations,obstacles) {
     reservations.push({left:x-w/2,right:x+w/2,front:s-d/2,back:s+d/2});
   }
   function sign(key,x,s,yaw) {
-    const floor=surfaceHeightAt(x,s), tall=key==='noEntry' ? 2.39 : 2.35;
-    model(key,x,floor,s,yaw);
-    obstacles.push({...boxObstacle(x,s,.075,.055,yaw),kind:'fixture',top:floor+tall});
-    obstacles.push({...boxObstacle(x,s,key==='noEntry' ? .64 : .60,.06,yaw),overhead:true,bottom:floor+tall-.62,top:floor+tall});
+    markers.push(roadSign(key,x,s,yaw));
   }
   function rail(x,y,s,yaw) {
     model('rail',x,y,s,yaw);
@@ -135,7 +133,11 @@ export function streetBlock(index,add,reservations,obstacles) {
       }
       return null;
     },
-    details(area) {
+    parkingSign() {
+      const s=start+8.5;
+      sign('parkingSign',roadCenter(s)+7.85,s,-.17);
+    },
+    details() {
       const phase=districtIndex(index);
       if(phase===0 || phase===2){
         const s=start+(phase===0?37:64);
@@ -145,10 +147,6 @@ export function streetBlock(index,add,reservations,obstacles) {
       if(phase===11){
         const s=start+6;
         sign('speedSign',roadCenter(s)+5.5,s,-.13);
-      }
-      if(area?.kind==='cinema' || area?.kind==='station'){
-        const s=start+8.5;
-        sign('parkingSign',roadCenter(s)+7.85,s,-.17);
       }
       if(wrap(index,24)===3){
         const s=start+58,x=roadCenter(s)+19,y=surfaceHeightAt(x,s),yaw=-.58,scale=.82;

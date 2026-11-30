@@ -83,6 +83,7 @@ function run(sceneryModels,townModels) {
   const surf=makeSurf();
   const shoreButton=byId('shore-action');
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
+  world.posts.setListener(engine.impact);
   const blocked = (x,s,yaw,profile=bike.profile) => world.blocksBike(x,s,yaw,profile,bike.root.position.y) || traffic.carAtBike(x,s,yaw,profile);
   let look = 0;
   const contactShadow = makeContactShadow();
@@ -630,6 +631,14 @@ function run(sceneryModels,townModels) {
     const movement=moveBike(distance,lateral,advance,shift,yaw,blocked);
     const traveled=movement.distance-distance;
     const sideTravel=movement.lateral-lateral+roadCenter(movement.distance)-roadCenter(distance);
+    const x=roadCenter(distance)+lateral;
+    const impact=world.posts.sweep(x,distance,x+sideTravel,movement.distance,yaw,bike.profile,bike.root.position.y,signedSpeed);
+    if(impact<1){
+      speed*=impact;
+      reverseSpeed*=impact;
+      lateralVelocity*=impact;
+      cruise=false;
+    }
     distance=movement.distance;
     lateral=movement.lateral;
     const travel=Math.hypot(traveled,sideTravel);
@@ -729,6 +738,7 @@ function run(sceneryModels,townModels) {
       physics(dt);
       positionBike(dt);
     }
+    world.posts.step(dt);
     const leanLimit=.42*Math.min(speed/18,1);
     const leanDirection=contactTime>0 ? 0 : -steer*leanLimit;
     bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);

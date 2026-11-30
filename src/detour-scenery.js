@@ -3,7 +3,8 @@ import { CHUNK, detourAt, roadCenter } from './coastline.js';
 import { detourMargin } from './detour-layout.js';
 import { addKeeperHouse,addHighwayCamp } from './route-stops.js';
 import { rideableSurface } from './rideable-props.js';
-import { boxObstacle, POST_HEIGHT, roadsidePost } from './collision.js';
+import { boxObstacle, roadsidePost } from './collision.js';
+import { roadSign } from './road-sign.js';
 import { surfaceHeightAt } from './road-surface.js';
 
 const labels={quarry:'КАРЬЕР',highway:'СТАРОЕ ШОССЕ',lighthouse:'К МАЯКУ'};
@@ -30,7 +31,7 @@ export function detourSigns(){
   return shapes;
 }
 
-export function addDetourScenery(index,route,add,obstacles,stops){
+export function addDetourScenery(index,route,add,obstacles,stops,markers=[]){
   const start=index*CHUNK, {kind,length}=route, sign=kind==='lighthouse'?-1:1;
   const at=f=>route.start+f*length;
   const owns=s=>s>=start&&s<start+CHUNK;
@@ -42,11 +43,8 @@ export function addDetourScenery(index,route,add,obstacles,stops){
   for(const reverse of [false,true]){
     const s=route.start+(reverse?length-4:4);
     if(!owns(s))continue;
-    const x=roadCenter(s)+sign*7.9, y=surfaceHeightAt(x,s),z=start-s;
-    add('concrete',x,y+.91,z+(reverse?.102:-.102),.11,1.82,.11,'#81786b');
-    add('concrete',x,y+1.72,z,2.65,.78,.09,'#54605b');
-    add(signKey(kind,reverse),x,y+1.72,z+(reverse?-.051:.051),2.61,.74,1,'#ffffff',reverse?Math.PI:0);
-    obstacles.push({x,distance:s,radius:.10});
+    const x=roadCenter(s)+sign*7.9, poleS=s+(reverse?-.102:.102);
+    markers.push(roadSign(signKey(kind,reverse),x,poleS,reverse?Math.PI:0,true));
   }
   if(kind==='highway'){
     const camp=route.camp;
@@ -54,12 +52,16 @@ export function addDetourScenery(index,route,add,obstacles,stops){
     // Reflector posts mark the outside edge against the sky at the two curves.
     for(let s=route.start+30;s<route.start+length-25;s+=18){
       if(!owns(s))continue;
-      const x=roadCenter(s)+detourAt(s).center+4.85,z=start-s,y=surfaceHeightAt(x,s);
-      add('concrete',x,y+POST_HEIGHT/2,z,.13,POST_HEIGHT,.14,'#e3d9bb');
-      add('glass',x,y+.62,z,.139,.15,.15,'#d5975e');
-      obstacles.push(roadsidePost(x,s,y,.139,.15));
+      const x=roadCenter(s)+detourAt(s).center+4.85,y=surfaceHeightAt(x,s);
+      markers.push(roadsidePost(x,s,y,.139,.15));
     }
   }else if(kind==='quarry'){
+    // One reflector on each approach, outside the sand track and its jump lines.
+    for(const s of [at(.25),at(.77)]){
+      if(!owns(s))continue;
+      const x=roadCenter(s)+detourAt(s).center+5.25;
+      markers.push(roadsidePost(x,s,surfaceHeightAt(x,s)));
+    }
     const s=at(.52);
     if(owns(s)){
       const offset=detourAt(s).bypass-6;

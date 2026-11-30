@@ -6,9 +6,9 @@ import { streetBlock, hasSportsCourt, hasBuildingSite } from '../src/city-street
 import { surfaceHeightAt } from '../src/road-surface.js';
 
 function fixtures(i) {
-  const placed=[],reservations=[],obstacles=[];
-  const block=streetBlock(i,(...part)=>placed.push(part),reservations,obstacles);
-  return {block,placed,reservations,obstacles};
+  const placed=[],reservations=[],obstacles=[],markers=[];
+  const block=streetBlock(i,(...part)=>placed.push(part),reservations,obstacles,markers);
+  return {block,placed,reservations,obstacles,markers};
 }
 
 test('court rails protect the sidewalk while the central gate and playing surface stay open',()=>{
@@ -46,12 +46,12 @@ test('the bakery respects occupied plots and roadside signs leave the parking ap
   reservations.length=0;block.bakery();
   assert.ok(placed.some(p=>p[0]==='bakery') && placed.some(p=>p[0]==='strelitzia'));
   assert.ok(reservations.length && obstacles.length);
-  for(const [i,kind] of [[5,'cinema'],[17,'station']]){
-    const site=fixtures(i);site.block.details({kind});
-    assert.ok(site.placed.some(p=>p[0]==='parkingSign'));
+  for(const i of [5,17]){
+    const site=fixtures(i);site.block.parkingSign();
+    assert.ok(site.markers.some(p=>p.signType==='parkingSign'));
     for(let ds=0;ds<32;ds+=.5){
       const s=i*CHUNK+ds;
-      assert.ok(!bikeHits(roadCenter(s)+.8+.235*ds,s,-.23,site.obstacles));
+      assert.ok(!bikeHits(roadCenter(s)+.8+.235*ds,s,-.23,site.markers));
     }
   }
 });

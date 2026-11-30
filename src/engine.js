@@ -43,6 +43,19 @@ export function makeEngine(toggle,volume) {
   sync();
   return {
     setRiding(value){riding=value;sync();},
+    impact(kind){
+      const level=Number(volume.value);
+      if(!active() || !ctx || level<=0 || !['break','brush','land'].includes(kind))return;
+      const t=ctx.currentTime, tone=ctx.createOscillator(), env=ctx.createGain(), hard=kind==='break';
+      tone.type=hard?'triangle':'sine';
+      tone.frequency.setValueAtTime(hard?270:kind==='brush'?510:135,t);
+      tone.frequency.exponentialRampToValueAtTime(hard?64:80,t+.085);
+      const peak = hard ? .67 : .32;
+      env.gain.setValueAtTime(.001,t);env.gain.exponentialRampToValueAtTime(peak*level,t+.003);
+      env.gain.exponentialRampToValueAtTime(.0001,t+.11);
+      tone.connect(env).connect(ctx.destination);tone.start(t);tone.stop(t+.12);
+      tone.onended=()=>{tone.disconnect();env.disconnect();};
+    },
     update(speed,throttle){
       if(!active() || !gain)return;
       const ratios=[5.8,4.0,2.95,2.35,1.95],gear=speed<7?0:speed<14?1:speed<22?2:speed<30?3:4;

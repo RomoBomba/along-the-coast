@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHUNK, ROAD, roadHeight, selectRoute, detourForChunk, roadCenter, marketDistance, farmDistance,
   stationDistance, cinemaStation, lagoonStation, shallowWaterLimit } from '../src/coastline.js';
-import { detourSection } from '../src/detour-layout.js';
+import { detourSection,detourMargin } from '../src/detour-layout.js';
 import { addDetourScenery } from '../src/detour-scenery.js';
 import { ROAD_STRIP, inlandEdgeSpans, surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
 import { DuneJump } from '../src/dune-jump.js';
@@ -38,6 +38,28 @@ test('each sector has three continuous, repeatable detours with two highway conn
     assert.deepEqual(original,sector(0));
   }
   assert.ok(orders.size>1);
+});
+
+test('each quarry has just two breakaway markers on its outside shoulder',()=>{
+  for(const seed of [1,17,187]){
+    selectRoute(seed);
+    for(const n of [-1,0,1]){
+      const route=sector(n).find(r=>r.kind==='quarry'),items=[],solids=[];
+      for(let s=route.start;s<route.start+route.length;s+=CHUNK){
+        addDetourScenery(s/CHUNK,route,()=>{},solids,[],items);
+      }
+      assert.deepEqual(items.filter(p=>p.signType).map(p=>p.signType),['quarryTurn','quarryReturn']);
+      const markers=items.filter(p=>p.kind==='roadside-post');
+      assert.equal(markers.length,2);
+      assert.ok(markers[0].distance<route.start+route.length*.4);
+      assert.ok(markers[1].distance>route.start+route.length*.7);
+      for(const post of markers){
+        const s=post.distance,offset=post.x-roadCenter(s);
+        assert.ok(detourMargin(detourSection(route,s),offset)<-1);
+        assert.ok(!bikeHits(post.x,s,0,solids));
+      }
+    }
+  }
 });
 
 test('inland edge paint leaves the shop, both fuel entrances and both highway forks open',()=>{
@@ -121,8 +143,8 @@ test('there is one lighthouse per sector, with an unobstructed gravel approach, 
 
 test('both lighthouse doors and the internal passage admit a walker while the walls stop them',()=>{
   selectRoute(187);
-  const r=sector(0).find(r=>r.kind==='lighthouse'),parts=[],stops=[],walls=[];
-  for(let s=r.start;s<r.start+r.length;s+=CHUNK)addDetourScenery(s/CHUNK,r,(...p)=>parts.push(p),walls,stops);
+  const r=sector(0).find(r=>r.kind==='lighthouse'),parts=[],stops=[],walls=[],markers=[];
+  for(let s=r.start;s<r.start+r.length;s+=CHUNK)addDetourScenery(s/CHUNK,r,(...p)=>parts.push(p),walls,stops,markers);
   const s=r.start+r.length*.5, x=parts.find(([k])=>k==='routeTower')[1];
   const blocked=(u,v)=>walkerHits(x+.8*u,s-.8*v,walls);
   for(const u of [-5.99,1.26])for(let v=1.6;v<5;v+=.12)assert.equal(blocked(u,v),false);
@@ -141,10 +163,11 @@ test('both lighthouse doors and the internal passage admit a walker while the wa
   }
   for(const [u,v] of [[-.5,3.14],[5.21,0],[-3.29,1.7],[-5.99,-3.16]])assert.ok(blocked(u,v));
   for(const reverse of [false,true]){
-    const face=parts.find(([k])=>k==='lighthouse'+(reverse?'Return':'Turn'));
-    const pole=parts.find(([k,x,,,width])=>k==='concrete' && x===face[1] && width===.11);
-    const clearance=(face[3]-pole[3])*(reverse?-1:1)-pole[6]/2;
-    assert.ok(clearance>0);
+    const pole=markers.find(p=>p.signType==='lighthouse'+(reverse?'Return':'Turn'));
+    assert.equal(pole.yaw,reverse?Math.PI:0);
+    const clearance=(pole.distance-pole.board.distance)*(reverse?-1:1)-pole.halfDepth;
+    assert.ok(clearance>pole.board.halfDepth);
+    assert.ok(!walkerHits(pole.x,pole.distance,walls));
   }
 });
 
