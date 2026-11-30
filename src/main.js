@@ -542,6 +542,10 @@ function run(sceneryModels,townModels) {
       return;
     }
     if (state !== 'ride' || event.target instanceof HTMLInputElement) return;
+    if(walk.mode==='foot' && (event.code==='ShiftLeft' || event.code==='ShiftRight')){
+      pressed.add(event.code);
+      return;
+    }
 
     if(event.code==='KeyE' && !event.repeat && music.hidden){shoreAction();event.preventDefault();return;}
     if (event.code === 'KeyV' && walk.mode!=='seated' && !event.repeat && music.hidden) {
@@ -749,7 +753,7 @@ function run(sceneryModels,townModels) {
       if(walk.mode==='seated')seatView.update(dt,-turn,forward);
       else {
         headView.update(dt,Number(pressed.has('KeyJ'))-Number(pressed.has('KeyL')),Number(pressed.has('KeyI'))-Number(pressed.has('KeyK')));
-        walk.move(forward,turn,dt);
+        walk.move(forward,turn,dt,key('ShiftLeft','ShiftRight'));
       }
     } else {
       physics(dt);

@@ -4,6 +4,39 @@ import { makeShoreWalk, beachBench } from '../src/shore-walk.js';
 import { walkerHits, boxObstacle, roadsidePost } from '../src/collision.js';
 
 const park={x:0,s:30,yaw:0},site={entry:{x:-2,s:30},seat:{x:-10,s:30,yaw:Math.PI/2}};
+test('a forward jog blends out to walking, with a planted stance and a brief flight',()=>{
+  const walk=makeShoreWalk(()=>false);
+  assert.ok(walk.dismount(park,site,0));
+  let flights=0,stances=0;
+  for(let i=0;i<180;i++){
+    const before=walk.gait.feet.map(f=>({...f}));
+    walk.move(1,0,1/60,true);
+    if(i<100)continue;
+    if(walk.gait.feet.every(f=>f.lift>.001))flights++;
+    for(const [j,f] of walk.gait.feet.entries())if(f.lift===0 && before[j].lift===0){
+      assert.deepEqual([f.x,f.s],[before[j].x,before[j].s]);stances++;
+    }
+  }
+  assert.ok(flights>4 && stances>35);
+  assert.ok(Math.abs(walk.velocity-3.25)<.001);
+  walk.move(1,0,1/60,false);
+  assert.ok(walk.velocity>2.8);
+  for(let i=0;i<100;i++)walk.move(1,0,1/60,false);
+  assert.ok(Math.abs(walk.velocity-1.78)<.003 && walk.gait.jog<.003);
+  for(let i=0;i<120;i++)walk.move(-1,0,1/60,true);
+  assert.ok(Math.abs(walk.velocity+1.12)<.001 && walk.gait.jog<.001);
+});
+
+test('jogging into a wall settles the boots and lets the rider turn away',()=>{
+  const walk=makeShoreWalk((x,s)=>s>34);
+  assert.ok(walk.dismount(park,site,0));
+  for(let i=0;i<240;i++)walk.move(1,0,1/60,true);
+  assert.ok(walk.s>33.9 && walk.s<=34 && walk.gait.jog<.001);
+  assert.ok(walk.gait.feet.every(f=>f.lift===0));
+  const startX=walk.x;
+  for(let i=0;i<65;i++)walk.move(1,1,1/60,true);
+  assert.ok(walk.x>startX+1 && walk.s<=34);
+});
 test('stop, walk to the bench, stand and return to the parked bike',()=>{
   const walk=makeShoreWalk(()=>false);
   const park={x:0,s:30,yaw:Math.PI/2};

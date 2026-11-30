@@ -1,5 +1,5 @@
 import { walkerHitsBike } from './collision.js';
-import { makeFootsteps } from './footsteps.js';
+import { makeFootsteps, WALK_SPEED, JOG_SPEED } from './footsteps.js';
 
 // Coordinates use the same absolute distance along the coast as parked props.
 const range = (a,b) => Math.hypot(a.x-b.x,a.s-b.s);
@@ -50,10 +50,12 @@ export function makeShoreWalk(blocked,bike) {
     walk.park=walk.site=null;
     return false;
   }
-  function move(forward,turn,dt) {
+  function move(forward,turn,dt,jog=false) {
     if(walk.mode!=='foot' || dt<=0)return;
-    const wantedSpeed=forward*(forward>0?1.78:1.12);
-    walk.velocity+=(wantedSpeed-walk.velocity)*(1-Math.exp(-(forward?8:15)*dt));
+    const pace=jog && forward>0 ? JOG_SPEED : WALK_SPEED;
+    const wantedSpeed=forward*(forward>0?pace:1.12);
+    const response=forward===0?15:(pace>WALK_SPEED || walk.velocity>1.8)?4.2:8;
+    walk.velocity+=(wantedSpeed-walk.velocity)*(1-Math.exp(-response*dt));
     walk.turnRate+=(-turn*2.12-walk.turnRate)*(1-Math.exp(-10*dt));
     if(!forward && Math.abs(walk.velocity)<.025)walk.velocity=0;
     if(!turn && Math.abs(walk.turnRate)<.02)walk.turnRate=0;

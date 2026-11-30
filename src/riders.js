@@ -205,11 +205,11 @@ function walkingRig({model,rest}) {
       }
       if(sitting){model.position.set(0,inChair?chairHipY:-.33,inChair?chairHipZ:0);return;}
       const c=Math.cos(walk.yaw),n=Math.sin(walk.yaw);
-      const weight=walk.gait.weight, sideShift=weight*.030;
+      const {weight,jog,bob}=walk.gait, sideShift=weight*(.030-.012*jog);
       // A little knee flex at cruising pace leaves reach for the planted boot
       // through toe-off, so the pelvis can travel level through the step.
       const forwardSpeed=Math.max(0,walk.velocity);
-      let hipsY=-.015-.023*Math.min(1,Math.abs(walk.velocity))-.011*forwardSpeed;
+      let hipsY=-.015-.023*Math.min(1,Math.abs(walk.velocity))-.011*forwardSpeed-.022*jog+bob;
       for(let i=0;i<2;i++){
         const leg=legs[i],foot=walk.gait.feet[i];
         const dx=foot.x-walk.x,ds=foot.s-walk.s;
@@ -225,15 +225,16 @@ function walkingRig({model,rest}) {
       }
       model.position.set(sideShift,Math.max(-.20,hipsY),0);
       const swing=T.MathUtils.clamp((legs[0].target.z-legs[1].target.z)*.56,-.46,.46);
+      const shoulderSwing=T.MathUtils.lerp(swing,.44*walk.gait.armSwing,jog);
       for(let i=0;i<2;i++){
         const leg=legs[i],foot=walk.gait.feet[i];
         leg.target.y-=model.position.y;
         solve(leg,foot.yaw-walk.yaw,foot.pitch);
-        rotate(arms[i].arm,swing*leg.sign);
-        rotate(arms[i].elbow,.07*Math.max(0,swing*leg.sign));
+        rotate(arms[i].arm,shoulderSwing*leg.sign);
+        rotate(arms[i].elbow,.88*jog+.10*jog*shoulderSwing*leg.sign+.07*Math.max(0,swing*leg.sign));
       }
-      rotate(chest,-.036*Math.abs(walk.velocity),-.21*swing+.047*walk.turnRate);
-      rotate(head,gaze.pitch+.012*Math.abs(walk.velocity),gaze.yaw+.08*walk.turnRate+.09*swing);
+      rotate(chest,-.036*Math.abs(walk.velocity)-.025*jog,-.21*shoulderSwing+.047*walk.turnRate);
+      rotate(head,gaze.pitch+.012*Math.abs(walk.velocity),gaze.yaw+.08*walk.turnRate+.09*shoulderSwing);
     },
   };
 }
