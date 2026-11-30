@@ -4,8 +4,8 @@ import {makeStreets} from './streets.js';
 import {wheel} from './wheel.js';
 import {makeBus} from './bus.js';
 import {CINEMA_PERIOD,townOrigin,roadCenter} from '../coastline.js';
-import {bikeHits,walkerHits,boxObstacle} from '../collision.js';
-import {backEdge,nearZ,farZ} from './layout.js';
+import {bikeHits,walkerHits} from '../collision.js';
+import {backEdge,nearZ,farZ,motelWalkwayHeight} from './layout.js';
 
 export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial]){
   const group=new T.Group(),city=new CityObjects(group,models);
@@ -18,7 +18,7 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
   const spin=wheel(group,models['ferris-wheel']);
   const coach=models['city-bus'].packed.clone(),bus=makeBus();
   group.add(coach);scene.add(group);
-  const obstacles=city.solids.map(b=>boxObstacle(b.x,-b.z,b.w*2,b.d*2,Math.atan2(b.s,b.c)));
+  const obstacles=city.solids;
   const viewer=new T.Vector3();
   let origin,seed;
   function prepare(distance,rideSeed){
@@ -40,6 +40,7 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
       viewer.set(x-origin.x,1.6,origin.s-s);city.cull(viewer);
       const p=bus.pose;coach.position.set(p.x-origin.x,.015,origin.s-p.s);coach.rotation.y=p.yaw;
     },
+    floorAt(x,s){return origin && group.visible ? motelWalkwayHeight(x-origin.x,origin.s-s) : -Infinity;},
     blocksBike(x,s,yaw,profile,y){
       return group.visible && (bikeHits(x,s,yaw,[bus.pose.body],profile,y) ||
         (local(x,s)&&bikeHits(x-origin.x,s-origin.s,yaw,obstacles,profile,y)));

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {box,slab,color,label,compact,half} from './render.js';
+import {modelRects,roundedFootprint} from './building-footprints.js';
 import {artwork} from './posters.js';
 const cream='#f5dfbd',tile='#15646a',rose='#f29386',peach='#f1ba94',aqua='#86d5cf';
 function tube(parent,x,y,z,w,h,d,hue){
@@ -22,11 +23,14 @@ function doors(g,x,z){
     box(g,x+side*.62,1.51,z+.204,.94,1.36,.03,'#688887');box(g,x+side*.16,1.03,z+.25,.045,.45,.06,cream);
   }
 }
-function addFinished(scene,city,root,x,z,angle,w,d){
-  const final=compact(root);final.position.set(x,.155,z);final.rotation.y=angle;scene.add(final);city.block(x,z,w,d,angle);
+function addFinished(scene,root,x,z,angle){
+  const final=compact(root);final.position.set(x,.155,z);final.rotation.y=angle;scene.add(final);
 }
 export function hotel(scene,city,x,z,angle){
   const g=new T.Group(),W=27,D=13;
+  const rect=modelRects({x,z,angle},city.block.bind(city));
+  roundedFootprint(rect,0,0,W,D,1.8);
+  roundedFootprint(rect,0,5.93,4.85,2.6,.48);
   slab(g,0,0,0,W,D,3.46,1.8,peach);
   for(let floor=0;floor<4;floor++){
     const y=3.46+floor*2.83;
@@ -53,6 +57,8 @@ export function hotel(scene,city,x,z,angle){
   slab(g,0,3.93,6.77,13.65,5.49,.14,1.48,cream);
   label(g,'РИВЬЕРА',0,3.62,9.51,8.1,.57,{bg:'#23595a',ink:'#ffe3a6',lines:false});
   for(const side of [-1,1]){
+    rect(side*2.7,6.60,2.5,.34);
+    rect(side*5.7,8.93,.22,.22);
     doors(g,side*2.7,6.49);
     for(let j=0;j<3;j++){const wx=side*(6.2+j*2.53);box(g,wx,1.59,6.47,2.22,2.5,.13,'#486c70');box(g,wx,2.32,6.55,2.22,.09,.05,cream);}
     box(g,side*5.7,1.62,8.93,.22,3.28,.22,'#d5b08e');
@@ -64,16 +70,25 @@ export function hotel(scene,city,x,z,angle){
     label(blade,c,0,14.3-i*1.87,-.215,1.49,1.78,{bg:'#28696b',ink:'#fff1b9',lines:false,yaw:Math.PI});
   }
   for(const side of [-1,1]){
+    rect(side*(W/2+.10),0,.20,6.7);
+    for(const zz of [-4.7,4.7])rect(side*(W/2+.28),zz,.56,.32);
     const inset=new T.Group();inset.position.set(side*(W/2+.04),0,0);inset.rotation.y=side*half;g.add(inset);
     box(inset,0,1.75,.06,6.7,3.14,.12,'#b58169');
     artwork(inset,0,1.75,.14,6.4,2.9,0,'riviera');
     box(inset,0,3.42,.25,7.15,.15,.55,'#e8c79d');
     for(const dx of [-4.7,4.7]){box(inset,dx,4.8,0,.26,9.4,.19,cream);box(inset,dx,1.6,.26,.32,3.2,.55,tile);}
   }
-  addFinished(scene,city,g,x,z,angle,W,D);
+  addFinished(scene,g,x,z,angle);
 }
 export function cinema(scene,city,x,z,angle){
   const g=new T.Group();
+  const rect=modelRects({x,z,angle},city.block.bind(city));
+  roundedFootprint(rect,0,0,25,17,1.15);
+  roundedFootprint(rect,0,5,25.5,7.4,.9);
+  for(const side of [-1,1]){
+    rect(side*1.56,8.78,2.5,.34);
+    rect(side*12.82,0,.26,15.1);
+  }
   slab(g,0,0,0,25,17,8.6,1.15,'#ce9987');
   slab(g,0,0,5.0,25.5,7.4,5.6,.9,'#d78078');
   for(const [w,h,y] of [[15.4,3.0,6.2],[11.5,3.8,7.0],[7.4,4.4,8]]){
@@ -98,5 +113,5 @@ export function cinema(scene,city,x,z,angle){
     for(let j=0;j<3;j++)box(wall,0,6.28+j*.41,-.16,15.2,.14,.58,cream);
   }
   artwork(g,-7.8,1.67,8.78,2.5,2.83,0,'moon');artwork(g,7.8,1.67,8.78,2.5,2.83,0,'tide');
-  addFinished(scene,city,g,x,z,angle,25,17);
+  addFinished(scene,g,x,z,angle);
 }

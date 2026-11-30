@@ -5,6 +5,7 @@ import {parkCar} from './parking.js';
 import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import {addBuildingFootprints} from './town/building-footprints.js';
 import { walkerHits, bikeHits, landingHeight, boxObstacle, POST_HEIGHT, roadsidePost } from './collision.js';
 
 import goldSkyURL from './assets/gold-sky.jpg';
@@ -694,7 +695,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       const base=groundHeight(x-roadCenter(s),s);
       add(key,x,base,start-s,scale,scale,scale,'#ffffff',-Math.PI/2);
       buildings.push(bounds);streetFronts.push({s,depth});
-      obstacles.push(boxObstacle(x,s,width,depth));
+      addBuildingFootprints(key,{x,z:-s,angle:-Math.PI/2,scale},
+        (px,pz,w,d,yaw)=>obstacles.push(boxObstacle(px,-pz,w,d,yaw)));
     }
 
     const block=streetBlock(index,add,buildings,obstacles);
@@ -995,7 +997,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
     },
     rideHeightAt(x,distance) {
-      let height=surfaceHeightAt(x,distance);
+      let height=Math.max(surfaceHeightAt(x,distance),town.floorAt(x,distance));
       const current=Math.floor(distance/CHUNK);
       for (let index=current-1; index<=current+1; index++) {
         const props=chunks.get(index)?.rideables;

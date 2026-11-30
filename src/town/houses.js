@@ -1,16 +1,21 @@
 import * as T from 'three';
+import {modelRects} from './building-footprints.js';
 import {box,slab,color,label,compact,half} from './render.js';
 
 // The openings are modelled through the arcade. The shop windows sit in shadow behind it.
-function arches(g, bays, span, z, h, stone) {
+function arches(g, bays, span, z, h, stone, rect) {
   const pitch=span/bays,r=pitch*.38,foot=1.60;
   const face=new T.Shape();face.moveTo(-span/2,h);face.lineTo(-span/2,0);
+  let edge=-span/2;
   for(let j=0;j<bays;j++){
     const x=-span/2+(j+.5)*pitch;
+    rect((edge+x-r)/2,z+.19,x-r-edge,.38);
+    edge=x+r;
     face.lineTo(x-r,0);face.lineTo(x-r,foot);
     face.absarc(x,foot,r,Math.PI,0,true);
     face.lineTo(x+r,0);
   }
+  rect((edge+span/2)/2,z+.19,span/2-edge,.38);
   face.lineTo(span/2,0);face.lineTo(span/2,h);face.closePath();
   const geo=new T.ExtrudeGeometry(face,{depth:.38,bevelEnabled:false,curveSegments:10});
   const mesh=new T.Mesh(geo,color(stone));mesh.position.z=z;g.add(mesh);
@@ -65,16 +70,23 @@ function shopDisplay(g,x,shop,style){
 }
 export function residence(scene,city,x,z,yaw,{bays=3,floors=2,tone='mint',shop='',arcade=true}={}){
   const s=palettes[tone],g=new T.Group(),pitch=4.15,w=bays*pitch,d=9.4,fh=2.76,base=3.86,top=base+floors*fh;
+  const rect=modelRects({x,z,angle:yaw},city.block.bind(city));
+  rect(0,-.6,w,d-1.2);
+  rect(0,3.78,w-.3,.56); // closed ground-floor facade up to the shopfront
   box(g,0,base/2,-.6,w,base,d-1.2,s.body);
   box(g,0,base/2,4.0,w-.3,base-.14,.12,'#9a806c');
-  if(arcade)arches(g,bays,w,4.72,base,s.trim);
+  if(arcade)arches(g,bays,w,4.72,base,s.trim,rect);
   for(let i=0;i<bays;i++){
     const bx=(i-(bays-1)/2)*pitch;
     box(g,bx,1.38,4.11,2.65,2.54,.15,'#476269');
     box(g,bx+.52,1.43,4.21,.06,2.47,.06,s.trim);
     box(g,bx,2.13,4.21,2.65,.08,.06,s.trim);
     box(g,bx-.51,1.18,4.215,1.06,1.52,.03,i%2?'#7f9b91':'#a3aaa0');
-    if(i%2===0&&shop)shopDisplay(g,bx,shop,s);
+    rect(bx,4.13,2.65,.16);
+    if(i%2===0&&shop){
+      shopDisplay(g,bx,shop,s);
+      rect(bx,4.29,1.46,.36);
+    }
     else {
       box(g,bx+.83,1.07,4.285,.047,.35,.06,s.trim);
       box(g,bx+.83,1.42,4.27,.28,.10,.035,s.accent);
@@ -85,6 +97,7 @@ export function residence(scene,city,x,z,yaw,{bays=3,floors=2,tone='mint',shop='
     if(shop&&i===Math.floor(bays/2))label(g,shop,bx,3.56,arcade?5.12:4.17,3.55,.46,{bg:s.accent,ink:s.trim,lines:false});
   }
   for(const side of [-1,1]){
+    rect(side*(w/2-.10),3.97,.2,1.5);
     box(g,side*(w/2-.10),base/2,3.97,.2,base,1.5,s.body);
     const end=new T.Group();end.rotation.y=side*half;end.position.x=side*w/2;g.add(end);
     for(const u of [-2.2,1.4])windowBay(end,u,1.79,.04,s);
@@ -114,5 +127,5 @@ export function residence(scene,city,x,z,yaw,{bays=3,floors=2,tone='mint',shop='
   for(const dx of [-2,2])for(const dz of [-1.15,1.15])box(g,pergola+dx,top+1.16,dz,.14,1.9,.14,s.trim);
   for(const dz of [-1.15,1.15])box(g,pergola,top+2.13,dz,4.55,.18,.13,s.roof);
   for(let k=0;k<7;k++)box(g,pergola+(k-3)*.68,top+2.25,0,.18,.11,2.85,s.roof);
-  const packed=compact(g);packed.position.set(x,.15,z);packed.rotation.y=yaw;scene.add(packed);city.block(x,z,w,d+.6,yaw);
+  const packed=compact(g);packed.position.set(x,.15,z);packed.rotation.y=yaw;scene.add(packed);
 }

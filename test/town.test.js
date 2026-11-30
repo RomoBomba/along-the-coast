@@ -2,10 +2,96 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHUNK,ROAD,detourForChunk,roadCenter,selectRoute,townAt,townOrigin} from '../src/coastline.js';
 import {inlandEdgeSpans,surfaceAt,surfaceHeightAt} from '../src/road-surface.js';
-import {addWheelFootprints,depot,fireBays,motelCarX,motelSpaces,pavedIsland,streets,wheelSite} from '../src/town/layout.js';
+import {addPoliceStationFootprints,addWheelFootprints,depot,fireBays,motelCarX,motelSpaces,motel,motelWalkwayHeight,pavedIsland,streets,wheelSite} from '../src/town/layout.js';
 import {bikeHits,boxObstacle,walkerHits} from '../src/collision.js';
 import {busPose,circuitLength,makeBus} from '../src/town/bus.js';
 import {makeTraffic} from '../src/traffic.js';
+import {addBuildingFootprints} from '../src/town/building-footprints.js';
+import {townVehicleObstacle} from '../src/town/vehicle-footprints.js';
+
+test('the shopfront leaves room under its awning and stops both actors at the steps',()=>{
+  for(const [angle,scale] of [[Math.PI/2,.70],[-Math.PI/2,.88],[-Math.PI/2,.78]]){
+    const pose={x:60,z:-94,angle,scale},solids=[];
+    addBuildingFootprints('corner-shop-block',pose,(x,z,w,d,a)=>solids.push(boxObstacle(x,-z,w,d,a)));
+    const at=(u,v)=>[pose.x+scale*(u*Math.cos(angle)+v*Math.sin(angle)),
+      -pose.z+scale*(u*Math.sin(angle)-v*Math.cos(angle))];
+    for(let u=-5;u<=4;u+=.25){
+      assert.equal(bikeHits(...at(u,9.12),angle+Math.PI/2,solids),false);
+      assert.equal(walkerHits(...at(u,8.33+.27/scale),solids),false);
+      assert.ok(walkerHits(...at(u,8.33+.20/scale),solids));
+    }
+    assert.equal(walkerHits(...at(8.1,8.1),solids),false);
+    assert.ok(walkerHits(...at(6.7,6.7),solids));
+    assert.ok(bikeHits(...at(6.7,6.7),angle,solids));
+    for(const [u,v] of [[-9.60,0],[0,-9.60],[8.32,0]])assert.ok(walkerHits(...at(u,v),solids));
+  }
+});
+
+test('the arcade under the brick apartments is open between the rows of columns',()=>{
+  const solids=[];
+  addBuildingFootprints('korean-villa-block',{x:0,z:0,angle:0},(x,z,w,d,a)=>solids.push(boxObstacle(x,-z,w,d,a)));
+  for(let u=-7;u<=7;u+=.1){
+    assert.equal(bikeHits(u,-2.7,Math.PI/2,solids),false);
+    assert.equal(walkerHits(u,-2.7,solids),false);
+  }
+  for(const [u,v] of [[-5.59,5.25],[.16,0],[5.91,0],[4,-3]]){
+    assert.ok(walkerHits(u,-v,solids));
+    assert.ok(bikeHits(u,-v,Math.PI/2,solids));
+  }
+});
+
+test('motel gallery follows the floor around both wings, with solid rooms and separate posts',()=>{
+  const solids=[];
+  addBuildingFootprints('roadside-motel',motel,(x,z,w,d,a)=>solids.push(boxObstacle(x,-z,w,d,a)));
+  for(const [u,v] of [[-8,-1.32],[2,-1.32],[-2.35,-2.8],[11.3,4],[16,8.8]]){
+    const x=motel.x-v*motel.scale,z=motel.z+u*motel.scale;
+    assert.equal(walkerHits(x,-z,solids),false);
+    assert.ok(Math.abs(motelWalkwayHeight(x,z)-.3992)<.001);
+  }
+  assert.equal(motelWalkwayHeight(motel.x-2,motel.z),-Infinity);
+  for(const [u,v] of [[2,-3],[15,3],[.25,-.44],[10.43,3.76]]){
+    assert.ok(walkerHits(motel.x-v*motel.scale,-motel.z-u*motel.scale,solids));
+  }
+});
+
+test('ride along both patrol bumpers while the low front guard and side mirrors still block contact',()=>{
+  const cars=[56.5,62].map(s=>townVehicleObstacle('police-car',52.5,s,-Math.PI/2));
+  const tyres=[[-.13,.13,-1.42,1.54]],engine=[[-.30,.30,-.48,.46]],bars=[[-.46,.46,-.10,.16]];
+  const profile={fullParts:[...tyres,...engine,...bars],lowParts:[...tyres,...engine],
+    bodyParts:[...tyres,...engine],upperParts:bars,mirrorParts:bars};
+  for(const yaw of [0,Math.PI])for(let s=51;s<=67;s+=.1){
+    assert.equal(bikeHits(49.50,s,yaw,cars,profile),false);
+  }
+  for(const car of cars){
+    assert.ok(bikeHits(49.72,car.distance,0,cars,profile));
+    assert.ok(walkerHits(52.5-.66,car.distance+1.30,cars));
+    assert.equal(walkerHits(52.5+1,car.distance+1.30,cars),false);
+    assert.ok(walkerHits(52.5+1,car.distance+1.1,cars));
+  }
+});
+
+test('bus and fire engine mirrors leave clearance at rider height without opening the ends of the body',()=>{
+  for(const [model,x,end] of [['city-bus',1.72,5.77],['fire-engine',1.78,5.24]]){
+    const vehicle=townVehicleObstacle(model,0,0,0);
+    assert.equal(bikeHits(x,0,0,[vehicle]),false);
+    assert.equal(walkerHits(x-.13,0,[vehicle]),false);
+    assert.ok(bikeHits(0,-end-.2,Math.PI/2,[vehicle]));
+    assert.ok(walkerHits(0,-end-.15,[vehicle]));
+    assert.equal(walkerHits(0,-end-.30,[vehicle]),false);
+  }
+});
+
+test('police station paving behind the parked cars is open up to the entrance and bollards',()=>{
+  const lot=[56.5,62].map(s=>townVehicleObstacle('police-car',52.5,s,-Math.PI/2));
+  addPoliceStationFootprints((x,z,w,d,a)=>lot.push(boxObstacle(x,-z,w,d,a)));
+  for(let s=55.6;s<=61.8;s+=.1){
+    assert.equal(bikeHits(55.55,s,0,lot),false);
+    assert.equal(walkerHits(55.55,s,lot),false);
+  }
+  for(const [x,s] of [[56.6,59],[55.16,57+9.29*.8],[61,55]]){
+    assert.ok(bikeHits(x,s,0,lot) && walkerHits(x,s,lot));
+  }
+});
 
 test('a pedestrian and a bike can pass between the wheel feet and the loading deck',()=>{
   const bounds=[];

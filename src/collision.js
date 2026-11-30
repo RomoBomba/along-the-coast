@@ -64,14 +64,17 @@ export function parkedCarObstacle(x,distance,width,length,yaw,model) {
 
 const fallbackBars=[[-.37,.37,-.08,.22]];
 const fallbackFullParts=[...lowerBikeParts,...fallbackBars];
+const fallbackBands={fullParts:fallbackFullParts,lowParts:lowerBikeParts,bodyParts:lowerBikeParts,
+  upperParts:fallbackBars,mirrorParts:fallbackBars};
 
 export function carHitsBike(x,s,bikeCos,bikeSin,car,profile) {
   const dx=x-car.x, ds=s-car.distance;
-  if (Math.abs(dx)>4.6 || Math.abs(ds)>4.6) return false;
   const across=dx*car.cos+ds*car.sin, along=ds*car.cos-dx*car.sin;
+  const reach=profile?.reach??1.7;
+  if(Math.abs(across)>car.halfWidth+reach || Math.abs(along)>car.halfDepth+reach)return false;
   const cos=bikeCos*car.cos+bikeSin*car.sin, sin=bikeSin*car.cos-bikeCos*car.sin;
   for (const part of car.sections) {
-    const parts=profile?.[part.band] ?? (part.band==='bodyParts'?lowerBikeParts:fallbackBars);
+    const parts=profile?.[part.band] ?? fallbackBands[part.band];
     if (boxHitsParts(part.x-across,part.s-along,cos,sin,part.w,part.d,parts)) return true;
   }
   return false;
@@ -84,7 +87,13 @@ function diskHitsBox(x,distance,radiusSquared,obstacle) {
   const along = ds*(obstacle.cos??1)-dx*(obstacle.sin??0);
   const gapX = Math.max(0,Math.abs(across)-obstacle.halfWidth);
   const gapS = Math.max(0,Math.abs(along)-obstacle.halfDepth);
-  return gapX*gapX + gapS*gapS < radiusSquared;
+  if(gapX*gapX + gapS*gapS >= radiusSquared)return false;
+  if(!obstacle.sections)return true;
+  return obstacle.sections.some(part=>{
+    const xGap=Math.max(0,Math.abs(across-part.x)-part.w);
+    const sGap=Math.max(0,Math.abs(along-part.s)-part.d);
+    return xGap*xGap+sGap*sGap<radiusSquared;
+  });
 }
 
 export function walkerHits(x,s,obstacles,radius=.24) {
@@ -110,7 +119,7 @@ export function walkerHitsBike(x,s,park,profile) {
 function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
   const reach=profile?.reach ?? 1.7;
   const full=profile?.fullParts ?? fallbackFullParts;
-  if (obstacle.kind==='parked-car') {
+  if (obstacle.sections) {
     return carHitsBike(x,distance,cos,sin,obstacle,profile);
   }
   const dx=obstacle.x-x, ds=obstacle.distance-distance;

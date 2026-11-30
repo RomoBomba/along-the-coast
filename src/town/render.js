@@ -3,6 +3,9 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {models as assets} from './assets.js';
+import {boxObstacle} from '../collision.js';
+import {addBuildingFootprints} from './building-footprints.js';
+import {townVehicleObstacle} from './vehicle-footprints.js';
 export const pi=Math.PI, half=pi/2;
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache=new Map();
@@ -100,12 +103,15 @@ export class CityObjects{
     dummy.position.set(x,y,z);dummy.rotation.set(0,angle,0);dummy.scale.setScalar(scale);dummy.updateMatrix();
     this.instances.get(id).poses.push(dummy.matrix.clone());
     if(!solid)return;
-    if(foot && !foot.isEmpty()){
+    if(addBuildingFootprints(key,{x,z,angle,scale},this.block.bind(this)))return;
+    const vehicle=townVehicleObstacle(key,x,-z,angle,scale);
+    if(vehicle)this.solids.push(vehicle);
+    else if(foot && !foot.isEmpty()){
       const center=foot.getCenter(new T.Vector3()).applyMatrix4(dummy.matrix);
       this.block(center.x,center.z,(foot.max.x-foot.min.x)*scale,(foot.max.z-foot.min.z)*scale,angle);
     }else this.block(x,z,size.x*scale,size.z*scale,angle);
   }
-  block(x,z,w,d,yaw=0){this.solids.push({x,z,w:w/2,d:d/2,c:Math.cos(yaw),s:Math.sin(yaw)});}
+  block(x,z,w,d,yaw=0){this.solids.push(boxObstacle(x,-z,w,d,yaw));}
   finish(){
     for(const {packed,poses,range} of this.instances.values()){
       const group=new T.Group();this.scene.add(group);

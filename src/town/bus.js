@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {roadCenter} from '../coastline.js';
-import {boxObstacle,bikeHits,walkerHits} from '../collision.js';
+import {bikeHits,walkerHits} from '../collision.js';
+import {townVehicleObstacle} from './vehicle-footprints.js';
 import {avenues,streets} from './layout.js';
 
 const lane=1.92, right=avenues[1]-2.45;
@@ -58,7 +59,7 @@ const fore=new T.Vector2(),aft=new T.Vector2(),mid=new T.Vector2();
 export function busPose(d,origin){
   pointAt(d,origin,mid);pointAt(d+3,origin,fore);pointAt(d-3,origin,aft);
   const yaw=Math.atan2(fore.x-aft.x,fore.y-aft.y);
-  return {x:mid.x,s:origin.s-mid.y,yaw,body:boxObstacle(mid.x,origin.s-mid.y,2.8,12.4,yaw)};
+  return {x:mid.x,s:origin.s-mid.y,yaw,body:townVehicleObstacle('city-bus',mid.x,origin.s-mid.y,yaw)};
 }
 export function makeBus(){
   const yieldAt=circuitLength-arc-5;

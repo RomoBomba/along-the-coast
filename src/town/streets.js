@@ -3,7 +3,7 @@ import {box,slab,label,compact,pi,half} from './render.js';
 import {hotel,cinema} from './deco.js';
 import {streetLife} from './street-life.js';
 import {makeTrunk,barkTexture,trunkX,trunkZ,frondGeometry} from '../vegetation.js';
-import {avenues,streets,islands,pavementOutline,addWheelFootprints,depot,fireBays} from './layout.js';
+import {avenues,streets,islands,pavementOutline,addWheelFootprints,policeStation,addPoliceStationFootprints,depot,fireBays,motel} from './layout.js';
 import {coastalGrove} from './grove.js';
 import {residence} from './houses.js';
 const curbs=new T.MeshStandardMaterial({color:'#d7bfa0',roughness:.92});
@@ -72,14 +72,13 @@ export function makeStreets(scene,city,renderer,art){
   old('cafe',14.8,55,-half);old('court',34,-92,half);old('court',54,11,-half);  // From north to south along the promenade.
   addWheelFootprints((...args)=>city.block(...args));
   P('hot-dog-cart',9.8,-94,.1);P('waste-bin',8.4,-90);P('telephone-booth',33.7,-110,half);
-  P('roadside-motel',27,-56.7,-half,.89,.15,{solid:false});
-  const sign=new T.Group();sign.position.set(27,.15,-56.7);sign.rotation.y=-half;sign.scale.setScalar(.89);props.add(sign);
+  P('roadside-motel',motel.x,motel.z,motel.angle,motel.scale,motel.base);
+  const sign=new T.Group();sign.position.set(motel.x,motel.base,motel.z);sign.rotation.y=motel.angle;sign.scale.setScalar(motel.scale);props.add(sign);
   for(const side of [-1,1]){
     const a=side===1?0:pi;
     label(sign,'Лагуна',-17.07,8.68,6.97+side*.408,4.23,2.40,{bg:'#206369',ink:'#ffdfa1',font:'italic bold 80px Georgia',yaw:a});
     label(sign,'М О Т Е Л Ь',-17.07,6.48,6.97+side*.274,3.26,.81,{bg:'#f4d8b1',ink:'#994a45',font:'bold 62px sans-serif',yaw:a,lines:false});
   }
-  city.block(30.8,-56.7,8.2,36.18);city.block(23.4,-43.4,8.5,9.6);city.block(20.6,-71.5,1.0,2.8);
   for(const zz of [-68,-64.4,-60.8,-57.2,-53.6,-50]){
     box(props,15.4,.019,zz,5.95,.015,.095,'#e4d3aa');
     box(props,17.97,.09,zz+1.75,.23,.15,1.55,'#c4b8a3');
@@ -110,14 +109,14 @@ export function makeStreets(scene,city,renderer,art){
   // Landward frontages share the same pavement. Walls and planted courts close the few gaps.
   residence(scene,city,58,-114,-half,{bays:3,floors:1,tone:'butter',shop:'МАСТЕРСКАЯ',arcade:false});
   P('corner-shop-block',60,-94,-half,.88);
-  P('police-station',66,-57,-half,.8);
+  P('police-station',policeStation.x,policeStation.z,policeStation.angle,policeStation.scale,.15,{solid:false});
+  addPoliceStationFootprints((...args)=>city.block(...args));
   P('police-car',52.5,-62,-half,1,.015);P('police-car',52.5,-56.5,-half,1,.015);
   P('korean-villa-block',59.4,-34.1,-half,.9);
   cinema(scene,city,61,-6,-half);
   // Extend the model's concrete apron to the kerb under the front axles.
   box(props,51.48,.014,36.31,4.35,.010,14.18,'#9f9a91');
-  P('fire-station',depot.x,depot.z,-half,depot.scale,.022,{solid:false});
-  city.block(69.05,41,16.65,24.75);
+  P('fire-station',depot.x,depot.z,-half,depot.scale,.022);
   for(const z of fireBays)P('fire-engine',depot.truckX,z,-half,1,.024);
   residence(scene,city,58,66,-half,{bays:3,floors:2,tone:'coral',shop:'АТЕЛЬЕ',arcade:false});
   residence(scene,city,59.8,84.2,-half,{bays:5,floors:2,tone:'mint',shop:'САДОВАЯ'});
