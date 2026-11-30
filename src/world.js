@@ -1,3 +1,5 @@
+import {makeDriverView} from './drivers.js';
+import {makeResidents,promenadeResidents} from './residents.js';
 import {makeTown} from './town/district.js';
 import {backEdge,nearZ,farZ,streetMouth,townFirstChunk,motelSpaces,motelCarX} from './town/layout.js';
 import {townOrigin} from './coastline.js';
@@ -484,7 +486,7 @@ function stoneGeometry(phase) {
 
 export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModels) {
   const chunks = new Map();
-  const {promenadeModels,livestock,...otherModels}=sceneryModels;
+  const {promenadeModels,livestock,people,carUnits,...otherModels}=sceneryModels;
   const promenadeArt=makePromenadeArt(promenadeModels);
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
   const glass = new T.MeshStandardMaterial({ roughness: .42, metalness: .09, emissive: color('#5d3231'), emissiveIntensity: .31 });
@@ -512,7 +514,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
   Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock));
-  const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow);
+  const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow,people.walkers);
+  const drivers=makeDriverView(scene,people.drivers,carUnits);
   variants.farmShade=variants.boatContact;
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
   Object.assign(meshParts,otherModels);
@@ -630,7 +633,14 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const promenade=promenadeChunk(index,promenadeArt,group,buildings,obstacles,rideables);
     const clearOfBuildings = (x, s, padding) => !(urban && x>roadCenter(s)+3.8) && !nearDetour(route,x,s,padding) && buildings.every(({left,right,front,back}) =>
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
+    const parked=[],seatPose=new T.Object3D();
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
+      if(key in carUnits){
+        seatPose.position.set(x,y,z);seatPose.rotation.set(tilt,yaw,curl,'YXZ');
+        seatPose.scale.set(sx,sy,sz);seatPose.updateMatrix();
+        const n=people.drivers.length,driver=((index+parked.length)%n+n)%n;
+        parked.push({model:key,driver,pose:seatPose.matrix.clone()});
+      }
       (batches[key] ??= []).push([x,y,z,sx,sy,sz,hue,yaw,tilt,curl]);
     };
     const solidBox = (key,x,y,z,width,height,depth,hue,yaw = 0) => {
@@ -919,7 +929,9 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     posts.attach(group,start,markers,promenade.meshes);
     scene.add(group);
     const landingObstacles=obstacles.filter(o=>o.top!==undefined);
-    chunks.set(index,{group,markers,market,herd,interiorBatches,obstacles,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    const routes=city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[];
+    const residents=routes.length?makeResidents(group,routes,people.walkers,start):null;
+    chunks.set(index,{group,parked,residents,markers,market,herd,interiorBatches,obstacles,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -942,10 +954,10 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     if (current !== lastChunk || rideSeed !== previousSeed) {
       selectRoute(rideSeed);
       if(rideSeed!==previousSeed)posts.reset();
-      for (const [index, {group,herd,markers}] of chunks) {
+      for (const [index, {group,herd,markers,residents}] of chunks) {
         if (index >= current - 2 && index <= current + 6 && rideSeed===previousSeed) continue;
         posts.detach(markers);
-        herd?.dispose();
+        herd?.dispose();residents?.dispose();
         for (const mesh of group.children) {
           if (mesh.isInstancedMesh) mesh.dispose();
           else if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
@@ -975,9 +987,22 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
       return Infinity;
     }
+  const drawTraffic=makeTrafficView(scene,meshParts,drivers),frustum=new T.Frustum(),projectionView=new T.Matrix4();
   return {
     posts,
-    drawTraffic:makeTrafficView(scene,meshParts),
+    drawRoadUsers(cars,distance,time,camera){
+      camera.updateMatrixWorld();
+      frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      drivers.begin(camera,frustum);
+      drawTraffic(cars,distance,frustum);
+      town.drawPeople(time,camera,frustum,drivers);
+      for(const {group,parked,residents} of chunks.values()){
+        residents?.draw(time,camera,frustum);
+        if(Math.abs(group.position.z-CHUNK/2-camera.position.z)>125+CHUNK/2)continue;
+        for(const {model,driver,pose} of parked)drivers.put(model,driver,pose,group.position.z);
+      }
+      drivers.finish();
+    },
     prepareSimulation,
     signalClearance,
     stepTown:town.step,

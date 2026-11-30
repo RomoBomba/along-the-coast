@@ -1,3 +1,4 @@
+import {loadPeople} from './people-assets.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -128,7 +129,8 @@ export async function prepareStreetGraphics(renderer,scene,camera,models) {
 
 export async function loadSceneryModels() {
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  async function parts(url, normalizeCar = true) {
+  const carUnits={};
+  async function parts(url, normalizeCar) {
     return meshParts((await loader.loadAsync(url)).scene, normalizeCar);
   }
   function meshParts(scene, normalizeCar, castShadow = true) {
@@ -140,6 +142,7 @@ export async function loadSceneryModels() {
       // Unit footprint, wheels at ground level, nose towards the projection screen (-Z).
       unit.makeScale(-1/size.x,1/size.y,-1/size.z)
         .multiply(new T.Matrix4().makeTranslation(-center.x,-bounds.min.y,-center.z));
+      carUnits[normalizeCar]=unit;
     }
     const meshes=[];
     scene.traverse(mesh=>{
@@ -172,13 +175,13 @@ export async function loadSceneryModels() {
     parkingSign:parkingSignURL, noEntry:noEntryURL, speedSign:speedSignURL,
     advertTower:advertTowerURL, buildingSite:buildingSiteURL,
   };
-  const [props,parkedSedan,parkedWagon,promenade,yacht,cow,sheep]=await Promise.all([
+  const [props,parkedSedan,parkedWagon,promenade,yacht,cow,sheep,people]=await Promise.all([
     Promise.all(Object.entries(objects).map(async ([key,url])=>[key,await parts(url,false)])),
-    parts(sedanURL),parts(wagonURL),loader.loadAsync(promenadeURL),loader.loadAsync(yachtURL),loader.loadAsync(farmCow),loader.loadAsync(farmSheep),
+    parts(sedanURL,'parkedSedan'),parts(wagonURL,'parkedWagon'),loader.loadAsync(promenadeURL),loader.loadAsync(yachtURL),loader.loadAsync(farmCow),loader.loadAsync(farmSheep),loadPeople(loader),
   ]);
   // Both rigs use the same hull and deck. The water shader does not sample shadow maps.
   for (const key of ['yachtBody','yachtSet','yachtFurled']) {
     props.push([key,meshParts(yacht.scene.getObjectByName(key),false,false)]);
   }
-  return {...Object.fromEntries(props),livestock:{farmCow:cow,farmSheep:sheep},parkedSedan,parkedWagon,promenadeModels:promenade.scene};
+  return {...Object.fromEntries(props),carUnits,people,livestock:{farmCow:cow,farmSheep:sheep},parkedSedan,parkedWagon,promenadeModels:promenade.scene};
 }

@@ -16,6 +16,7 @@ const farm = await readFile(path('../src/assets/farm/CREDITS.txt'), 'utf8');
 const detours = await readFile(path('../src/assets/detours/CREDITS.txt'), 'utf8');
 const gardens = await readFile(path('../src/assets/gardens/CREDITS.txt'), 'utf8');
 const stops = await readFile(path('../src/assets/stops/CREDITS.txt'), 'utf8');
+const people = await readFile(path('../src/assets/people/CREDITS.txt'), 'utf8');
 const rocketbox = await readFile(path('../src/assets/rocketbox-LICENSE.txt'), 'utf8');
 const result = await build({
   entryPoints: [fileURLToPath(path('../src/main.js'))],
@@ -41,6 +42,7 @@ Rowboat by vinish.dev, https://vinish.dev/free-3d-models/boats
 Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 Adapted with stowed oars, a fitted transom, simplified geometry, reduced textures and consolidated materials.
 Riders adapted from Microsoft Rocketbox, Male_Adult_11 (MIT).
+${people}
 ${rocketbox}
 Motorcycles:
 ${motorcycles}

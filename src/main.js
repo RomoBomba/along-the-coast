@@ -837,7 +837,7 @@ function run(sceneryModels,townModels) {
       camera.position.y=Math.max(camera.position.y,surfaceHeightAt(camera.position.x,distance-camera.position.z)+.85);
     camera.lookAt(camAim);
     if(camera.userData.cockpit) camera.rotateZ(bike.lean.rotation.z*.22);
-    world.drawTraffic(traffic.cars,distance,camera);
+    world.drawRoadUsers(traffic.cars,distance,rideTime,camera);
     sky.position.copy(camera.position);
     if(viewerX>center+ROAD && townAt(viewerS))sunLight.target.position.set(viewerX,0,distance-viewerS);
     else sunLight.target.position.set(center,0,-9);

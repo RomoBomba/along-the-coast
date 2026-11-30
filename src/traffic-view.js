@@ -4,9 +4,9 @@ import { carSize } from './parking.js';
 import { trafficCapacity } from './traffic.js';
 
 // Each pair shares the parked models' geometry, materials and contact shadow.
-export function makeTrafficView(scene,parts) {
+export function makeTrafficView(scene,parts,drivers) {
   const group=new T.Group(), pose=new T.Object3D(), matrix=new T.Matrix4(), tint=new T.Color();
-  const frustum=new T.Frustum(), bounds=new T.Sphere(new T.Vector3(),3.4);
+  const bounds=new T.Sphere(new T.Vector3(),3.4);
   function batch([geometry,material,,local,tinted],count) {
     const mesh=new T.InstancedMesh(geometry,material,count);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -20,13 +20,11 @@ export function makeTrafficView(scene,parts) {
   const shadow=batch(parts.carShadow[0],trafficCapacity).mesh;
   scene.add(group);
 
-  return function draw(cars,distance,camera) {
+  return function draw(cars,distance,frustum) {
     group.visible=cars.length>0;
     if (!group.visible) return;
-    camera.updateMatrixWorld();
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for (const mesh of group.children) mesh.count=0;
-    for (const car of cars) {
+    for (const [id,car] of cars.entries()) {
       const [width,height,length]=carSize[car.model];
       const front=roadHeight(car.lane,car.s+1.48), rear=roadHeight(car.lane,car.s-1.48);
       const y=(front+rear)*.5+.018;
@@ -38,6 +36,7 @@ export function makeTrafficView(scene,parts) {
       shadow.setMatrixAt(shadow.count++,pose.matrix);
       pose.position.y=y;
       pose.scale.set(width,height,length);pose.updateMatrix();
+      drivers.put(car.model,id,pose.matrix);
       tint.set(car.paint);
       for (const {mesh,local,tinted} of bodies[car.model]) {
         const slot=mesh.count++;

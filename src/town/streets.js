@@ -65,7 +65,7 @@ function districtGround(scene){
   scene.add(compact(marks));
 }
 
-export function makeStreets(scene,city,renderer,art){
+export function makeStreets(scene,city,renderer,art,parkVehicle){
   districtGround(scene);const P=(...a)=>city.place(...a),props=new T.Group(),trees=[];
   function old(key,x,z,angle=0,y=.15){const m=new T.Mesh(art[key].geometry,art.material);m.position.set(x,y,z);m.rotation.y=angle;m.castShadow=m.receiveShadow=true;scene.add(m);
     for(const b of art[key].solids){city.block(x+b.x*Math.cos(angle)+b.z*Math.sin(angle),z-b.x*Math.sin(angle)+b.z*Math.cos(angle),b.w,b.d,angle+(b.yaw||0));}}
@@ -94,7 +94,7 @@ export function makeStreets(scene,city,renderer,art){
 
   // The station has two marked bus bays and a passenger island directly on the return lane.
   for(const bx of [26,31.6]){
-    P('city-bus',bx,88,pi,1,.014);
+    parkVehicle('city-bus',bx,88,pi,.014,bx===26?0:1);
     for(const dx of [-1.97,1.97])box(props,bx+dx,.018,88,.10,.01,16.7,'#ead49e');
   }
   P('glass-bus-shelter',37.45,88.8,half,1,.15);P('newsstand-kiosk',31.3,73.2,pi);
@@ -111,13 +111,13 @@ export function makeStreets(scene,city,renderer,art){
   P('corner-shop-block',60,-94,-half,.88);
   P('police-station',policeStation.x,policeStation.z,policeStation.angle,policeStation.scale,.15,{solid:false});
   addPoliceStationFootprints((...args)=>city.block(...args));
-  P('police-car',52.5,-62,-half,1,.015);P('police-car',52.5,-56.5,-half,1,.015);
+  parkVehicle('police-car',52.5,-62,-half,.015,3);parkVehicle('police-car',52.5,-56.5,-half,.015,5);
   P('korean-villa-block',59.4,-34.1,-half,.9);
   cinema(scene,city,61,-6,-half);
   // Extend the model's concrete apron to the kerb under the front axles.
   box(props,51.48,.014,36.31,4.35,.010,14.18,'#9f9a91');
   P('fire-station',depot.x,depot.z,-half,depot.scale,.022);
-  for(const z of fireBays)P('fire-engine',depot.truckX,z,-half,1,.024);
+  for(const [i,z] of fireBays.entries())parkVehicle('fire-engine',depot.truckX,z,-half,.024,2+i);
   residence(scene,city,58,66,-half,{bays:3,floors:2,tone:'coral',shop:'АТЕЛЬЕ',arcade:false});
   residence(scene,city,59.8,84.2,-half,{bays:5,floors:2,tone:'mint',shop:'САДОВАЯ'});
   residence(scene,city,58,103.8,-half,{bays:4,floors:1,tone:'butter',shop:'ПОЧТА'});

@@ -1,3 +1,5 @@
+import {makeResidents} from '../residents.js';
+import {townResidents} from './resident-routes.js';
 import * as T from 'three';
 import {CityObjects} from './render.js';
 import {makeStreets} from './streets.js';
@@ -7,14 +9,21 @@ import {CINEMA_PERIOD,townOrigin,roadCenter} from '../coastline.js';
 import {bikeHits,walkerHits} from '../collision.js';
 import {backEdge,nearZ,farZ,motelWalkwayHeight} from './layout.js';
 
-export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial]){
+export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial],walkers){
   const group=new T.Group(),city=new CityObjects(group,models);
   for(const name of ['fire-engine','police-car','city-bus']){
     const {packed,size}=models[name];
     const geo=shadowGeometry.clone().scale(size.x*1.24,1,size.z*1.10).translate(0,.022,0);
     packed.add(new T.Mesh(geo,shadowMaterial));
   }
-  makeStreets(group,city,renderer,art);city.finish();
+  const vehicles=[];
+  function parkVehicle(model,x,z,yaw,y,driver){
+    city.place(model,x,z,yaw,1,y);
+    vehicles.push({model,driver,pose:new T.Matrix4().makeRotationY(yaw).setPosition(x,y,z)});
+  }
+  makeStreets(group,city,renderer,art,parkVehicle);city.finish();
+  const residents=makeResidents(group,townResidents,walkers);
+  const cityPose=new T.Matrix4();
   const spin=wheel(group,models['ferris-wheel']);
   const coach=models['city-bus'].packed.clone(),bus=makeBus();
   group.add(coach);scene.add(group);
@@ -39,6 +48,14 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
       group.position.set(origin.x,0,distance-origin.s);spin(t);
       viewer.set(x-origin.x,1.6,origin.s-s);city.cull(viewer);
       const p=bus.pose;coach.position.set(p.x-origin.x,.015,origin.s-p.s);coach.rotation.y=p.yaw;
+    },
+    drawPeople(time,camera,frustum,drivers){
+      if(!group.visible)return;
+      residents.draw(time,camera,frustum);
+      group.updateMatrix();
+      for(const {model,driver,pose} of vehicles)drivers.put(model,driver,cityPose.multiplyMatrices(group.matrix,pose));
+      coach.updateMatrix();
+      drivers.put('city-bus',4,cityPose.multiplyMatrices(group.matrix,coach.matrix));
     },
     floorAt(x,s){return origin && group.visible ? motelWalkwayHeight(x-origin.x,origin.s-s) : -Infinity;},
     blocksBike(x,s,yaw,profile,y){
