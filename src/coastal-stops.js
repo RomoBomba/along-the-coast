@@ -2,6 +2,7 @@ import * as T from 'three';
 import { CHUNK, WATER_LEVEL, roadCenter, shoreOffset } from './coastline.js';
 import { surfaceHeightAt } from './road-surface.js';
 import { boxObstacle } from './collision.js';
+import {wait} from './town/resident-routes.js';
 import { parkStationCars } from './parking.js';
 
 function pumpRoof() {
@@ -62,8 +63,8 @@ export function addStation(index,add,reservations,obstacles,rideSeed) {
   for(const shift of [-3.65,3.65]) {
     add('concrete',x+shift,ground+.012,-38,.07,.014,11.6,'#d1b483');
   }
-  const boothX=center+22.8,boothS=start+62,angle=-1.12;
-  add('gasKiosk',boothX,ground,start-boothS,1.3,1.3,1.3,'#ffffff',angle);
+  const boothX=center+22.8,boothS=start+62,angle=-1.12,scale=1.3;
+  add('gasKiosk',boothX,ground,start-boothS,scale,scale,scale,'#ffffff',angle);
   fixture(obstacles,boothX,boothS,4.15,3.15,angle,ground+3*1.3);
 
   // Parallel bays let the bike pull in with its normal steering radius.
@@ -85,6 +86,19 @@ export function addStation(index,add,reservations,obstacles,rideSeed) {
     add('stationSign',signX+side*.096*Math.sin(yaw),signY+4.65,start-signS+side*.096*Math.cos(yaw),
       3.98,1.98,1,'#ffffff',side===1?yaw:yaw+Math.PI);
   }
+  // The service window faces local +Z. Leave the middle pane free for the player.
+  function byWindow(face,u,v,turn,floorY,gesture){
+    return wait(face,boothX+scale*(u*Math.cos(angle)+v*Math.sin(angle)),
+      start-boothS+scale*(v*Math.cos(angle)-u*Math.sin(angle)),angle+turn,floorY,gesture);
+  }
+  return {population:{
+    routes:[
+      byWindow(0,-.96,-.49,.22,ground+.15*scale,'counter'),
+      wait(1,x-.96,start-s+2.65,Math.PI/2,undefined,'inspect'),
+      byWindow(2,.76,2.1,Math.PI+.38),
+    ],
+    canStep:(px,ps)=>px>center+8 && px<center+26 && ps>start+10 && ps<start+73,
+  }};
 }
 
 export function addRescueBeach(index,add,reservations,obstacles) {

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CHUNK, roadCenter, randomFor } from './coastline.js';
 import { boxObstacle } from './collision.js';
+import {stroll,wait} from './town/resident-routes.js';
 import { atlasUV } from './promenade-art.js';
 
 // Longitudinal visibility ranges include the half-length of the field.
@@ -169,6 +170,10 @@ export function addFarm(index,add,reservations,obstacles,seed=0) {
   prop('farmBale',32.65+baleShift,32,.04,1.20,1.20,1.20,.41);
   solid(32.65+baleShift,32,1.19,.56,.91,.04);
   return {
+    population:{
+      routes:[wait(1,roadX+19.4,-32.55,.14,undefined,'inspect'),stroll(3,roadX+15.2,-61.5,-53.5,2)],
+      canStep:(px,ps)=>px>roadX+10.3 && px<roadX+42.7 && ps>start+31.7 && ps<start+70.7,
+    },
     kind:'farm',animals,entry:{x:roadX+13,s:start+38},door:{x:roadX+23,s:start+38},
     parking:{left:roadX+4.9,right:roadX+46,front:start+5,back:start+77},
   };

@@ -1,3 +1,4 @@
+import {ResidentContacts} from './resident-contact.js';
 import {makeDriverView} from './drivers.js';
 import {makeResidents,promenadeResidents} from './residents.js';
 import {makeTown} from './town/district.js';
@@ -514,7 +515,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
   Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock));
-  const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow,people.walkers);
+  const contacts=new ResidentContacts();
+  const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow,people.walkers,contacts);
   const drivers=makeDriverView(scene,people.drivers,carUnits);
   variants.farmShade=variants.boatContact;
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
@@ -654,10 +656,11 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     if(route)addDetourScenery(index,route,add,obstacles,promenade.stops,markers);
     const market=hasMarket ? addMarket(index,add,buildings,obstacles,rideSeed) : null;
     if(market)promenade.stops.push(market);
-    let herd;
+    let herd,population=market?.population;
     if(hasFarm){
       const farm=addFarm(index,add,buildings,obstacles,rideSeed);
       promenade.stops.push(farm);
+      population=farm.population;
       herd=makeFarmHerd(farm.animals,livestock,variants.farmShade,start);
       group.add(herd.group);
       const {deck,banks}=barnApproach(index);
@@ -669,7 +672,10 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         rideables.push(rideableSurface(geometry,mesh.matrix));
       }
     }
-    if(area)addLandmark(index,area,add,solidBox,buildings,obstacles,rideSeed);
+    if(area){
+      const landmark=addLandmark(index,area,add,solidBox,buildings,obstacles,rideSeed);
+      if(landmark?.population)population=landmark.population;
+    }
     function palm(x, s, height) {
       const maxBranch = 2.15 + height * .182;
       const crownClearance = maxBranch * 1.13 + 1.2;
@@ -929,8 +935,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     posts.attach(group,start,markers,promenade.meshes);
     scene.add(group);
     const landingObstacles=obstacles.filter(o=>o.top!==undefined);
-    const routes=city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[];
-    const residents=routes.length?makeResidents(group,routes,people.walkers,start):null;
+    const routes=population?.routes??(city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[]);
+    const residents=routes.length?makeResidents(group,routes,people.walkers,contacts,start,population?.canStep):null;
     chunks.set(index,{group,parked,residents,markers,market,herd,interiorBatches,obstacles,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
@@ -989,7 +995,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     }
   const drawTraffic=makeTrafficView(scene,meshParts,drivers),frustum=new T.Frustum(),projectionView=new T.Matrix4();
   return {
-    posts,
+    posts,contacts,
     drawRoadUsers(cars,distance,time,camera){
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));

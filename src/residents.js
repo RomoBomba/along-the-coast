@@ -1,9 +1,10 @@
 import * as T from 'three';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
-import {residentPose,stroll} from './town/resident-routes.js';
+import {stroll,strideLengths} from './town/resident-routes.js';
 import {roadCenter,CHUNK} from './coastline.js';
 import {walkerHits} from './collision.js';
-import {surfaceHeightAt} from './road-surface.js';
+import {surfaceAt,surfaceHeightAt} from './road-surface.js';
+import {residentGesture} from './resident-gestures.js';
 
 // Find a clear piece of real pavement after furnishings and parked cars have been placed.
 export function promenadeResidents(index,obstacles) {
@@ -22,40 +23,83 @@ export function promenadeResidents(index,obstacles) {
   return routes;
 }
 
-export function makeResidents(parent,routes,models,start) {
-  const locals=routes.map(route=>({route,last:-Infinity}));
-  const pose={},bounds=new T.Sphere(new T.Vector3(),1.15);
+function braceClip(body){
+  body.updateWorldMatrix(true,true);
+  const tracks=[];
+  for(const [side,sign] of [['L',1],['R',-1]]){
+    for(const [name,x,z] of [['UpperArm',-.50,.48*sign],['Forearm',-.92,0]]){
+      const bone=body.getObjectByName('Bip01_'+side+'_'+name);
+      const axis=new T.Vector3(x,0,z);
+      const angle=axis.length();
+      axis.normalize().applyQuaternion(bone.getWorldQuaternion(new T.Quaternion()).invert());
+      const turn=new T.Quaternion().setFromAxisAngle(axis,angle);
+      tracks.push(new T.QuaternionKeyframeTrack(bone.name+'.quaternion',[0],turn.toArray()));
+    }
+  }
+  return new T.AnimationClip('Regain balance',1,tracks,T.AdditiveAnimationBlendMode);
+}
+
+const onPavement=(x,s)=>surfaceAt(x-roadCenter(s),s)==='Тротуар';
+
+export function makeResidents(parent,routes,models,contacts,start=0,canStep=onPavement) {
+  let originX=0,originS=start;
+  const locals=routes.map(route=>{
+    const ground=route.floorY===undefined?surfaceHeightAt:()=>route.floorY;
+    return {route,person:contacts.add(route,ground,canStep,originX,originS),last:-Infinity};
+  });
+  const bounds=new T.Sphere(new T.Vector3(),1.15);
   function create(member){
     const {route}=member,model=models[route.face],body=clone(model.scene.getObjectByName('Pedestrian'));
-    const root=new T.Group();root.name='City pedestrian';root.add(body);parent.add(root);
+    const root=new T.Group();root.name='City pedestrian';root.rotation.order='YXZ';root.add(body);parent.add(root);
     body.traverse(m=>{if(m.isMesh){m.frustumCulled=false;m.castShadow=true;}});
     const mixer=new T.AnimationMixer(body);
-    const clip=model.animations.find(c=>c.name===(route.end===undefined?'Idle':'Walk'));
-    member.root=root;member.mixer=mixer;member.action=mixer.clipAction(clip).play();
+    const action=name=>mixer.clipAction(model.animations.find(c=>c.name===name)).play();
+    member.root=root;member.mixer=mixer;
+    member.walk=action('Walk');member.idle=action('Idle');
+    member.brace=mixer.clipAction(braceClip(body)).setEffectiveWeight(0).play();
+    if(route.gesture){
+      member.walk.setEffectiveWeight(0);
+      mixer.update(0); // Calibrate joint axes in the idle pose of this rig.
+      member.gesture=mixer.clipAction(residentGesture(body,route.gesture)).play();
+      member.gesturePhase=Math.abs(route.z*.43+route.x*.71+route.face*1.83);
+    }
   }
   return {
+    place(x,s){
+      originX=x;originS=s;
+      for(const {person} of locals)contacts.place(person,x,s);
+    },
     draw(time,camera,frustum){
       for(const member of locals){
-        const {route}=member;
-        residentPose(route,time,pose);
-        bounds.center.set(parent.position.x+pose.x,1.06,parent.position.z+pose.z);
+        const {route,person}=member;
+        const x=person.x-originX,z=originS-person.s;
+        bounds.center.set(parent.position.x+x,1.06,parent.position.z+z);
         const dist=bounds.center.distanceToSquared(camera.position);
         if(dist>100**2 || !frustum.intersectsSphere(bounds)){
           if(member.root)member.root.visible=false;
           continue;
         }
         if(!member.root)create(member);
-        const {root,action,mixer}=member;
-        const y=start === undefined ? .15 : surfaceHeightAt(pose.x,start-pose.z);
-        root.position.set(pose.x,y,pose.z);root.rotation.y=pose.yaw;
+        const {root,mixer,walk,idle,brace}=member;
+        root.position.set(x,person.ground(person.x,person.s),z);
+        root.rotation.set(.13*person.brace,person.yaw,0,'YXZ');
         if(!root.visible || time<member.last || time-member.last>=(dist>32**2?1/12:1/60-.0001)){
-          action.time=(time+(route.phase??route.x*.31))%action.getClip().duration;
+          walk.setEffectiveWeight(person.walkWeight);idle.setEffectiveWeight(1-person.walkWeight);
+          brace.setEffectiveWeight(person.brace);
+          walk.time=(person.stride/strideLengths[route.face]*walk.getClip().duration+(route.phase??0))%walk.getClip().duration;
+          idle.time=(time+Math.abs(route.x)*.31)%idle.getClip().duration;
+          if(member.gesture){
+            const gesture=member.gesture;
+            gesture.time=(time*(.91+.045*route.face)+member.gesturePhase)%gesture.getClip().duration;
+            gesture.setEffectiveWeight((1-person.walkWeight)*(1-person.brace));
+          }
           mixer.update(0);member.last=time;
         }
         root.visible=true;
       }
     },
     dispose(){
+      for(const {person} of locals)contacts.people.delete(person);
       for(const {root,mixer} of locals)if(root){
         mixer.stopAllAction();mixer.uncacheRoot(mixer.getRoot());
         root.traverse(m=>{if(m.isSkinnedMesh)m.skeleton.dispose();});root.removeFromParent();

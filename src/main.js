@@ -79,12 +79,13 @@ function run(sceneryModels,townModels) {
   const jump=suspension.jump;
   const rideClock=new RideClock();
   let previousTime=performance.now();
-  const walk=makeShoreWalk((x,s)=>world.blocksWalk(x,s) || traffic.blocksFoot(x,s),bike);
+  const blocksResident=(x,s)=>world.blocksWalk(x,s) || traffic.blocksFoot(x,s);
+  const walk=makeShoreWalk((x,s)=>blocksResident(x,s) || world.contacts.atFoot(x,s),bike);
   const surf=makeSurf();
   const shoreButton=byId('shore-action');
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
   world.posts.setListener(engine.impact);
-  const blocked = (x,s,yaw,profile=bike.profile) => world.blocksBike(x,s,yaw,profile,bike.root.position.y) || traffic.carAtBike(x,s,yaw,profile);
+  const blocked = (x,s,yaw,profile=bike.profile) => world.blocksBike(x,s,yaw,profile,bike.root.position.y) || traffic.carAtBike(x,s,yaw,profile) || world.contacts.atBike(x,s,yaw,profile,bike.root.position.y);
   let look = 0;
   const contactShadow = makeContactShadow();
   bike.root.rotation.order = 'YXZ';
@@ -628,6 +629,7 @@ function run(sceneryModels,townModels) {
         ? lateralGoal : damp(lateralVelocity,lateralGoal,grip,dt);
     }
     const shift=lateralVelocity*dt-centerShift;
+    const startS=distance;
     const movement=moveBike(distance,lateral,advance,shift,yaw,blocked);
     const traveled=movement.distance-distance;
     const sideTravel=movement.lateral-lateral+roadCenter(movement.distance)-roadCenter(distance);
@@ -656,6 +658,15 @@ function run(sceneryModels,townModels) {
     const scrape=acrossRoad ? movement.hitFront : movement.hitSide;
     const aheadContact=acrossRoad ? movement.sideObstacle : movement.frontObstacle;
     const sideContact=acrossRoad ? movement.frontObstacle : movement.sideObstacle;
+    const touched=aheadContact?.kind==='resident'?aheadContact:sideContact?.kind==='resident'?sideContact:null;
+    const personAhead=aheadContact?.kind==='resident' && hitAhead;
+    if(touched){
+      const started=world.contacts.bump(touched,{x,s:startS},shift+centerShift,advance,Math.abs(signedSpeed),blocksResident);
+      if(started){
+        const drag=.95-.40*touched.reaction.directness;
+        speed*=drag;reverseSpeed*=drag;lateralVelocity*=drag;cruise=false;
+      }
+    }
     if (movement.hitSide) lateralVelocity*=.36;
     if (scrape) contactTime=.22;
     const frontCar=aheadContact?.body ? aheadContact : null;
@@ -671,6 +682,10 @@ function run(sceneryModels,townModels) {
       lateralVelocity=speed=reverseSpeed=0;
       cruise=false;
       obstructed=false;
+    } else if (personAhead) {
+      // The solid footprint stops forward travel until the first sidestep clears the wheel.
+      if(aheadContact.reaction?.directness>.65)speed=Math.min(speed,4.2);
+      obstructed=travel<.001;contactTime=.14;
     } else if (hitAhead && !reversing) {
       speed=followingCar ? Math.min(speed,frontCar.speed) : 0;
       lateralVelocity=0;
@@ -681,7 +696,7 @@ function run(sceneryModels,townModels) {
 
     wheelTravelTotal-=wheelTravel;
     driveTime+=dt;
-    shownSpeed=reversing ? Math.abs(wheelTravel)/dt : speed;
+    shownSpeed=reversing || personAhead ? Math.abs(wheelTravel)/dt : speed;
     const currentSurface=surfaceAt(lateral,distance);
     let status=currentSurface==='Асфальт'?'':currentSurface;
     if (reversing) status=travel>.001 || !hitAhead ? 'Назад' : 'Зажато · R на дорогу';
@@ -726,6 +741,8 @@ function run(sceneryModels,townModels) {
     const rider={s:distance,lateral,yaw:bike.root.rotation.y,profile:bike.profile,speed:reversing?-reverseSpeed:speed};
     world.stepTown(dt,rider,walk.mode==='bike'?null:walk,traffic.cars,world.signalClearance);
     traffic.step(dt,rider,walk.mode==='bike'?null:walk,world.trafficClearance,world.trafficSpawnBlocked);
+    const bikeBody={x:roadCenter(distance)+lateral,s:distance,yaw:rider.yaw,profile:bike.profile,y:bike.root.position.y};
+    world.contacts.step(dt,rideTime,bikeBody,walk.mode==='bike'?null:walk,blocksResident);
     if(walk.mode!=='bike'){
       const forward=Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown'));
       const turn=Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));

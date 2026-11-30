@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CHUNK, roadCenter, randomFor } from './coastline.js';
 import { boxObstacle } from './collision.js';
+import {browse,wait} from './town/resident-routes.js';
 import { parkCar, carPaint } from './parking.js';
 
 // The facade faces the highway. Local u follows the highway, v points inland.
@@ -89,6 +90,10 @@ export function addMarket(index,add,reservations,obstacles,seed) {
     put('marketLight',u,-1.60,3.35,1.60,.085,.30,'#ffe7b8');
   }
   return {
+    population:{
+      routes:[wait(3,x-.91,start-s-2.90,-yaw,tileY,'counter'),browse(2,x+.42,start-s+6.6,start-s+8.05,tileY)],
+      canStep:(px,ps)=>px>x-5.62 && px<x+2.42 && Math.abs(ps-s)<10.96,
+    },
     kind:'market',entry:{x:x-13,s},door:{x:x-5.55,s},
     parking:{left:x-20,right:x-6.15,front:s-23,back:s+23},
     interior:{left:x-7.10,right:x+3,front:s-11.6,back:s+11.6},

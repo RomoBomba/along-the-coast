@@ -9,7 +9,7 @@ import {CINEMA_PERIOD,townOrigin,roadCenter} from '../coastline.js';
 import {bikeHits,walkerHits} from '../collision.js';
 import {backEdge,nearZ,farZ,motelWalkwayHeight} from './layout.js';
 
-export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial],walkers){
+export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial],walkers,contacts){
   const group=new T.Group(),city=new CityObjects(group,models);
   for(const name of ['fire-engine','police-car','city-bus']){
     const {packed,size}=models[name];
@@ -22,7 +22,7 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
     vehicles.push({model,driver,pose:new T.Matrix4().makeRotationY(yaw).setPosition(x,y,z)});
   }
   makeStreets(group,city,renderer,art,parkVehicle);city.finish();
-  const residents=makeResidents(group,townResidents,walkers);
+  const residents=makeResidents(group,townResidents,walkers,contacts);
   const cityPose=new T.Matrix4();
   const spin=wheel(group,models['ferris-wheel']);
   const coach=models['city-bus'].packed.clone(),bus=makeBus();
@@ -33,7 +33,7 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
   function prepare(distance,rideSeed){
     const sector=Math.round((distance-124)/CINEMA_PERIOD),next=townOrigin(sector);
     if(origin?.s!==next.s||seed!==rideSeed){
-      origin=next;seed=rideSeed;bus.reset(origin);
+      origin=next;seed=rideSeed;bus.reset(origin);residents.place(origin.x,origin.s);
     }
     group.visible=Math.abs(distance-origin.s)<485;
   }

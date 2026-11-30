@@ -113,9 +113,9 @@ function diskHitsBikeParts(across,along,radius,parts) {
   return false;
 }
 
-export function walkerHitsBike(x,s,park,profile) {
+export function walkerHitsBike(x,s,park,profile,radius=.20) {
   const dx=x-park.x, ds=s-park.s, cos=Math.cos(park.yaw), sin=Math.sin(park.yaw);
-  return diskHitsBikeParts(dx*cos+ds*sin,ds*cos-dx*sin,.20,profile?.fullParts??fallbackFullParts);
+  return diskHitsBikeParts(dx*cos+ds*sin,ds*cos-dx*sin,radius,profile?.fullParts??fallbackFullParts);
 }
 
 function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {

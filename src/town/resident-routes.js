@@ -1,9 +1,14 @@
 // Routes use local ground coordinates. A walking resident follows two parallel
 // lanes joined by half circles, with the original clip's stride length.
 const radius=.34,arc=Math.PI*radius;
-const stride=[1.4565,1.214,1.4565,1.214];
+export const strideLengths=[1.4565,1.214,1.4565,1.214];
 export const stroll=(face,x,z,end,phase=0)=>({face,x,z,end,phase});
-const wait=(face,x,z,yaw)=>({face,x,z,yaw});
+export const wait=(face,x,z,yaw,floorY,gesture='look')=>({face,x,z,yaw,floorY,gesture});
+// Pause halfway through the far turn, facing the shelves. Both feet and the
+// collision shape then travel together when the shopper takes a few more steps.
+export function browse(face,x,z,end,floorY){
+  return {...stroll(face,x,z,end,end-z+arc/2),floorY,gesture:'inspect',pause:4.8};
+}
 export const townResidents=[
   stroll(0,6.0,-21,4,3), stroll(1,37.45,-10,-2,4.2),
   wait(2,37.2,.65,.56),wait(3,37.84,1.70,-2.58),
@@ -13,12 +18,21 @@ export const townResidents=[
   stroll(2,37.45,-72,-44,8),wait(0,20.2,-59.2,-1.7),
   stroll(1,50.0,-101,-85,8),stroll(3,6.1,-110,-98,3),
   stroll(2,50.15,-41,-28,3),wait(0,51.25,-11,-1.15),
+  wait(0,34.65,-110.1,-1.47),stroll(1,37.05,29,42,1.9),
 ];
 
 export function residentPose(route,time,out={}) {
   const {face,x,z,end,phase}=route;
+  out.walking=end!==undefined;
   if(end===undefined){out.x=x;out.z=z;out.yaw=route.yaw;return out;}
-  const span=end-z, d=(time*stride[face]/1.2+phase)%(2*(span+arc));
+  const span=end-z,pace=route.pause ? .66 : strideLengths[face]/1.2;
+  const hold=(route.pause??0)*pace;
+  let d=(time*pace+phase)%(2*(span+arc)+hold);
+  if(hold && d>=span+arc/2){
+    const stop=span+arc/2;
+    out.walking=d>=stop+hold;
+    d=Math.max(stop,d-hold);
+  }
   if(d<span){out.x=x;out.z=z+d;out.yaw=0;}
   else if(d<span+arc){
     const a=(d-span)/radius;out.x=x+radius*(1-Math.cos(a));out.z=end+radius*Math.sin(a);out.yaw=a;
