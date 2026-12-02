@@ -4,18 +4,25 @@ import {roadSign,makeSignView} from '../src/road-sign.js';
 import {Group,Scene,BoxGeometry,PlaneGeometry,MeshBasicMaterial,Vector3,Matrix4} from 'three';
 import {makePostField} from '../src/post-impact.js';
 import {roadsidePost} from '../src/collision.js';
-import {selectRoute,roadCenter,detourAt} from '../src/coastline.js';
+import {CHUNK,CINEMA_PERIOD,selectRoute,roadCenter,detourForChunk} from '../src/coastline.js';
+import {addDetourScenery} from '../src/detour-scenery.js';
 import {surfaceHeightAt} from '../src/road-surface.js';
 
 // Sprites only need a canvas when the field is constructed. Geometry and motion are real.
 globalThis.document={createElement:()=>({getContext:()=>({createRadialGradient:()=>({addColorStop(){}}),fillRect(){}})})};
-function setup(){
+function firstHighway(){
   selectRoute(187);
-  const s=1650,x=roadCenter(s)+detourAt(s).center+4.85,floor=surfaceHeightAt(x,s);
-  const post=roadsidePost(x,s,floor,.139,.15);
+  return Array.from({length:CINEMA_PERIOD/CHUNK},(_,i)=>detourForChunk(i)).find(route=>route?.kind==='highway');
+}
+function setup(){
+  const highway=firstHighway(),markers=[];
+  const index=Math.floor((highway.start+highway.length/3)/CHUNK);
+  addDetourScenery(index,highway,()=>{},[],[],markers);
+  const post=markers.find(item=>item.kind==='roadside-post');
+  const {distance:s,x}=post,floor=surfaceHeightAt(x,s);
   const posts=makePostField(new Scene()),group=new Group(),events=[];
   posts.setListener((name,a)=>events.push({name,angle:a.angle,x:a.x,s:a.s}));
-  posts.attach(group,1600,[post]);
+  posts.attach(group,Math.floor(s/CHUNK)*CHUNK,[post]);
   function pass(speed,offset=0,height=floor){
     let factor=1;
     for(let i=0;i<80;i++){
@@ -38,7 +45,7 @@ test('a direct hit drops one post, keeps its resting pose across streaming and r
   assert.equal(posts.blocksWalk(post.x,post.distance),false);
   assert.equal(pass(11.7),1);
   posts.detach([post]);assert.equal(group.children.length,0);
-  posts.attach(group,1600,[post]);assert.deepEqual(group.children[0].position.toArray(),pose);
+  posts.attach(group,Math.floor(post.distance/CHUNK)*CHUNK,[post]);assert.deepEqual(group.children[0].position.toArray(),pose);
   posts.reset();assert.equal(group.children[0].quaternion.w,1);
   assert.ok(posts.blocksWalk(post.x,post.distance));
 });
@@ -99,8 +106,7 @@ test('both grazing sides bend outward from a fixed foot and keep the reflector n
 });
 
 test('the highway sign falls as one piece on its shoulder, survives streaming, and resets with the next ride',()=>{
-  selectRoute(187);
-  const s=1516.102,x=roadCenter(1516)+7.9;
+  const entry=firstHighway().start+4,s=entry+.102,x=roadCenter(entry)+7.9;
   for(const yaw of [0,Math.PI,.87,-Math.PI/2]){
     const sign=roadSign('highwayTurn',x,s,0,true), floor=surfaceHeightAt(x,s);
     const material=new MeshBasicMaterial(),box=new BoxGeometry();
@@ -134,9 +140,9 @@ test('the highway sign falls as one piece on its shoulder, survives streaming, a
 });
 
 test('a rider brushing a wide plate rocks the whole sign from its foot; high signs leave room beneath them',()=>{
-  selectRoute(187);
+  const s=firstHighway().start+4;
   for(const type of ['highwayReturn','speedSign','noEntry','parkingSign']){
-    const direction=type==='highwayReturn',s=1516,x=roadCenter(s)+7.9,floor=surfaceHeightAt(x,s);
+    const direction=type==='highwayReturn',x=roadCenter(s)+7.9,floor=surfaceHeightAt(x,s);
     const sign=roadSign(type,x,s,Math.PI,direction);
     const material=new MeshBasicMaterial(),box=new BoxGeometry(),part=[box,material,false,new Matrix4().makeTranslation(0,1.1,0)];
     const field=makePostField(new Scene(),makeSignView({concrete:[[box,material]],[type]:[part]})),group=new Group(),events=[];

@@ -18,15 +18,28 @@ export const ROAD_WAVES = [[4.8, .0033], [1.42, .0107]];
 const waveOffset = (waves, s) => waves[0][0] * Math.sin(s * waves[0][1]) + waves[1][0] * Math.sin(s * waves[1][1]);
 export const roadCenter = (s) => waveOffset(ROAD_WAVES, s);
 export const roadHeading = (s) => Math.atan2(roadCenter(s+.5)-roadCenter(s-.5),1);
-export const shoreOffset = (s) => SHORE_CENTER + waveOffset(SHORE_WAVES, s);
+export const YARD_START = 18*CHUNK;
+const yardShelfWidth = 13;
+const yardShelf = [YARD_START-8,YARD_START+21,YARD_START+66,YARD_START+94];
+function yardShoreWidth(s) {
+  const [start,near,far,end]=yardShelf;
+  if(s<=start || s>=end)return 0;
+  return yardShelfWidth*smooth((s-start)/(near-start))*smooth((end-s)/(end-far));
+}
+export const shoreOffset = (s) => SHORE_CENTER + waveOffset(SHORE_WAVES, s)-yardShoreWidth(s);
 // Both riders and walkers can reach ankle-deep water along the open beach.
 export function shallowWaterLimit(s) {
   const shore=shoreOffset(s)+.85, section=detourAt(s);
+  if (Math.abs(s-YARD_START-56)<1.76) return Math.min(shore,roadCenter(YARD_START+42)-roadCenter(s)-45.15);
   if(section?.route.kind!=='lighthouse')return shore;
   return shore-(shore+39)*smooth((.17-Math.abs(section.u-.5))/.09);
 }
 export const roadGLSL = (s) => ROAD_WAVES.map(([height, frequency]) => `${height}*sin(${s}*${frequency})`).join('+');
-export const shoreGLSL = (s) => [SHORE_CENTER, ...SHORE_WAVES.map(([height, frequency]) => `${height.toFixed(2)}*sin(${s}*${frequency})`)].join('+');
+export function shoreGLSL(s) {
+  const shore=[SHORE_CENTER,...SHORE_WAVES.map(([h,f])=>`${h.toFixed(2)}*sin(${s}*${f})`)].join('+');
+  const [start,near,far,end]=yardShelf.map(x=>x.toFixed(1));
+  return shore+`-${yardShelfWidth.toFixed(1)}*smoothstep(${start},${near},${s})*(1.0-smoothstep(${far},${end},${s}))`;
+}
 
 const smooth = (t) => {
   const n = Math.max(0, Math.min(t, 1));
@@ -53,6 +66,8 @@ export const lagoonStation = s => wrap(s, LAGOON_PERIOD) - LAGOON_CENTER;
 
 // Each 3 km sector has four buildable stretches, clear of bridges and coastal landmarks.
 const bands=[[4,5,6],[12,13,14,15,16,17],[19,20,21,22,23,24],[27,28,29,30]];
+// Leave an approach chunk between the workshop and randomized roadside attractions.
+const nearBoatyard = index => Math.abs(index*CHUNK-YARD_START)<=CHUNK;
 let routeSeed;
 const sectorCache=new Map();
 let lastSectionS=NaN, lastSection;
@@ -79,7 +94,7 @@ function sectorPlan(lap){
     for(const [i,band] of bands.entries()){
       const candidates=band.filter(slot=>{
         const index=lap*36+slot;
-        return !coastalLandmarkAt(index) && Math.abs(lagoonStation((index+.5)*CHUNK))>=1.5*CHUNK;
+        return !nearBoatyard(index) && !coastalLandmarkAt(index) && Math.abs(lagoonStation((index+.5)*CHUNK))>=1.5*CHUNK;
       });
       const slot=candidates[Math.floor(rnd()*candidates.length)];
       plan[kinds[wrap(rotation+i*direction,4)]]=slot*CHUNK;
@@ -87,7 +102,7 @@ function sectorPlan(lap){
   }
   const detourRandom=randomFor(Math.imul(lap,0x045d9f3b)^Math.imul(routeSeed??0,0x27d4eb2d)^0xb31a6d09);
   plan.detours=planDetours(lap,CHUNK,plan,detourRandom,coastalLandmarkAt,
-    i=>townFirstChunk(i) || hasSportsCourt(i) || hasBuildingSite(i) || Math.abs(lagoonStation((i+.5)*CHUNK))<1.6*CHUNK);
+    i=>nearBoatyard(i) || townFirstChunk(i) || hasSportsCourt(i) || hasBuildingSite(i) || Math.abs(lagoonStation((i+.5)*CHUNK))<1.6*CHUNK);
   if(sectorCache.size>=4)sectorCache.delete(sectorCache.keys().next().value);
   sectorCache.set(lap,plan);
   return plan;
@@ -183,6 +198,7 @@ export function landmarkAt(index) {
 }
 
 function coastalLandmarkAt(index) {
+  if(index*CHUNK===YARD_START)return {kind:'boatyard',part:0};
   const lap=Math.floor(index/12), phase=districtIndex(index);
   if (lap%2===0 && (phase===9 || phase===10)) return {kind:'lagoon',part:phase-9};
   if (hasRescueBeach(index)) return {kind:'rescue',part:0};
@@ -224,6 +240,7 @@ export function districtAt(distance,lateral=0) {
 }
 
 const districtNames = {
+  boatyard:'Лодочная мастерская',
   marina:'Яхтенная марина', cape:'Мыс Маячный',
   rescue:'Пляж спасателей', station:'Заправка «Волна»',
   lagoon:'Приливная лагуна', cinema:'Автокинотеатр «Последний сеанс»',
@@ -308,7 +325,13 @@ export function groundHeight(lateral, s) {
     terrain+=(-.035-terrain)*flatten;
   }
   const section=detourAt(s);
-  return section?shapeDetour(section,lateral,terrain):terrain;
+  terrain=section?shapeDetour(section,lateral,terrain):terrain;
+  if (s>YARD_START && s<YARD_START+CHUNK && lateral<0) {
+    const apron=smooth((s-YARD_START)/7)*smooth((YARD_START+CHUNK-s)/7)
+      *smooth((-lateral-ROAD-.16)/3)*smooth((lateral-shore-1)/5);
+    terrain+=(.015-terrain)*apron;
+  }
+  return terrain;
 }
 
 export function roadHeight(lateral,s) {

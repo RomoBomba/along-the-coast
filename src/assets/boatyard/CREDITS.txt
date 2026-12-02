@@ -1,0 +1,13 @@
+Boatyard models by Tevy, CC0 1.0.
+Embedded textures and simplified meshes for offline rendering. The speedboat has a refinished hull and side stripes.
+https://tevy.dev/models/speedboat
+https://tevy.dev/models/fishing-trawler
+https://tevy.dev/models/rowboat
+https://tevy.dev/models/steel-drum
+https://tevy.dev/models/steel-drum-red
+https://tevy.dev/models/steel-drum-yellow
+https://tevy.dev/models/hooped-powder-keg
+https://tevy.dev/models/fishmongers-table
+
+Buoy adapted from the Watercraft Kit by Kenney, CC0 1.0.
+https://kenney.nl/assets/watercraft-kit

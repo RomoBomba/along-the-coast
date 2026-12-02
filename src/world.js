@@ -1,4 +1,5 @@
 import {ResidentContacts} from './resident-contact.js';
+import {yardMaterials, addBoatyard, yardViewRange} from './boatyard.js';
 import {makeDriverView} from './drivers.js';
 import {makeResidents,promenadeResidents} from './residents.js';
 import {makeTown} from './town/district.js';
@@ -514,7 +515,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     slab: [stoneGeometry(4.68),stone,true],
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
-  Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock));
+  Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock),yardMaterials());
   const contacts=new ResidentContacts();
   const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow,people.walkers,contacts);
   const drivers=makeDriverView(scene,people.drivers,carUnits);
@@ -570,6 +571,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const rnd = randomFor((7477 + index * 6221)^Math.imul(rideSeed,0x27d4eb2d));
     const phase = districtIndex(index);
     const area=landmarkAt(index);
+    const hasBoatyard=area?.kind==='boatyard';
     const route=detourForChunk(index);
     const inlandRoute=route && route.kind!=='lighthouse';
     const lagoon=area?.kind==='lagoon';
@@ -691,7 +693,9 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         rideables.push(rideableSurface(geometry,mesh.matrix));
       }
     }
-    if(area){
+    if(hasBoatyard){
+      addBoatyard({add,group,obstacles,buildings,rideables,stops:promenade.stops,beach});
+    }else if(area){
       const landmark=addLandmark(index,area,add,solidBox,buildings,obstacles,rideSeed);
       if(landmark?.population)population=landmark.population;
     }
@@ -789,7 +793,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     promenade.courtyard(streetFronts);
     promenade.garden(streetFronts,add);
     if(!urban && phase===1 && !inlandStop)block.bakery();
-    if(!urban && !inlandStop)block.details();
+    if(!urban && !inlandStop && !hasBoatyard)block.details();
     if(!urban && (area?.kind==='station' || area?.kind==='cinema'))block.parkingSign();
     if(city)block.kitchenGarden(streetFronts);
 
@@ -809,8 +813,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
     }
 
-    const entrance=promenade.beach(palms);
-    if(route?.kind!=='lighthouse')furnishBeach(index,entrance,promenade.stops[0]?.seat,palms,buildings,obstacles,add);
+    const entrance=hasBoatyard?null:promenade.beach(palms);
+    if(!hasBoatyard && route?.kind!=='lighthouse')furnishBeach(index,entrance,promenade.stops[0]?.seat,palms,buildings,obstacles,add);
     const crossing=entrance && !(urban && streetMouth(origin.s-entrance.s)) ? block.crossing(entrance.s,batches.planter??[]) : null;
     const paintHeight=(x,s)=>surface(x,s)+.008;
     const noUV=()=>[0,0];
@@ -925,6 +929,10 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
       batch.computeBoundingSphere();
       group.add(batch);
+      if(key in yardViewRange){
+        const [x,,z]=instances[0];
+        promenade.meshes.push({mesh:batch,x,s:start-z,range:yardViewRange[key]});
+      }
       if(key==='routeTower' || key==='routeLoader'){
         batch.castShadow=false;
         promenade.meshes.push({mesh:batch,s:start-instances[0][2],range:key==='routeTower'?425:195});
@@ -998,6 +1006,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         posts.detach(markers);
         herd?.dispose();residents?.dispose();
         for (const mesh of group.children) {
+          mesh.userData.yardMaterial?.dispose();
           if (mesh.isInstancedMesh) mesh.dispose();
           else if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
         }

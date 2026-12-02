@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START,
-  groundHeight, roadCenter, shoreOffset, landmarkAt, bridgeLift, districtAt, districtIndex} from '../src/coastline.js';
+import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START, YARD_START,
+  groundHeight, roadCenter, shoreOffset, shallowWaterLimit, selectRoute, landmarkAt, bridgeLift, districtAt, districtIndex,
+  farmDistance,marketDistance,stationDistance,cinemaStation,detourForChunk} from '../src/coastline.js';
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
 import {addHotelParking} from '../src/parking.js';
 import {addLandmark} from '../src/landmarks.js';
@@ -15,6 +16,32 @@ function fixtures(index,rideSeed=0) {
   addLandmark(index,landmarkAt(index),add,solid,[],obstacles,rideSeed);
   return {obstacles,parts};
 }
+
+test('the boatyard has its own roadside district, clear approaches and access to the pier',t=>{
+  t.after(()=>selectRoute(undefined));
+  for(const seed of [0,1,7,52,187,1904]){
+    selectRoute(seed);
+    assert.equal(landmarkAt(YARD_START/CHUNK)?.kind,'boatyard');
+    assert.equal(detourForChunk(YARD_START/CHUNK),null);
+    for(const offset of [-CHUNK,0,CHUNK]){
+      for(const stop of [farmDistance,marketDistance,stationDistance,cinemaStation])
+        assert.notEqual(stop(YARD_START+offset),0);
+    }
+    for(const offset of [11,75]){
+      const s=YARD_START+offset;
+      assert.equal(surfaceAt(-3.7,s),'Асфальт');
+      assert.equal(surfaceAt(-5,s),'Гравий');
+      assert.ok(Math.abs(surfaceHeightAt(roadCenter(s)-3.7,s)-.013)<.0001);
+    }
+    const pier=YARD_START+56;
+    const tip=roadCenter(YARD_START+42)-45.15;
+    assert.ok(roadCenter(pier)+shallowWaterLimit(pier)<=tip+.001);
+    assert.ok(roadCenter(pier+3)+shallowWaterLimit(pier+3)>tip+1);
+    assert.equal(districtAt(pier,-24),'Лодочная мастерская');
+    assert.equal(districtAt(pier,0),'Лодочная мастерская');
+    assert.equal(districtAt(pier,16),'Лодочная мастерская');
+  }
+});
 
 test('tidal crossings line up with the road in both directions and have solid rails',()=>{
   for (const center of [LAGOON_CENTER-LAGOON_PERIOD,LAGOON_CENTER,LAGOON_CENTER+LAGOON_PERIOD]) {

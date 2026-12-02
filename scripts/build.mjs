@@ -14,6 +14,7 @@ const market = await readFile(path('../src/assets/market/CREDITS.txt'), 'utf8');
 const town = await readFile(path('../src/assets/town/CREDITS.txt'), 'utf8');
 const farm = await readFile(path('../src/assets/farm/CREDITS.txt'), 'utf8');
 const detours = await readFile(path('../src/assets/detours/CREDITS.txt'), 'utf8');
+const boatyard = await readFile(path('../src/assets/boatyard/CREDITS.txt'), 'utf8');
 const gardens = await readFile(path('../src/assets/gardens/CREDITS.txt'), 'utf8');
 const stops = await readFile(path('../src/assets/stops/CREDITS.txt'), 'utf8');
 const people = await readFile(path('../src/assets/people/CREDITS.txt'), 'utf8');
@@ -56,6 +57,7 @@ ${street}
 ${market}
 ${farm}
 ${detours}
+${boatyard}
 Meshoptimizer decoder:
 ${meshopt}
 */`)

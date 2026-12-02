@@ -6,6 +6,15 @@ import sedanURL from './assets/cars/fin-tail-sedan.glb';
 import wagonURL from './assets/cars/classic-station-wagon.glb';
 import promenadeURL from './assets/promenade.glb';
 import rowboatURL from './assets/rowboat.glb';
+import yardSpeedboat from './assets/boatyard/speedboat.glb';
+import yardTrawler from './assets/boatyard/fishing-trawler.glb';
+import yardShoreBoat from './assets/boatyard/rowboat.glb';
+import yardDrumTeal from './assets/boatyard/steel-drum.glb';
+import yardDrumRed from './assets/boatyard/steel-drum-red.glb';
+import yardDrumYellow from './assets/boatyard/steel-drum-yellow.glb';
+import yardKeg from './assets/boatyard/hooped-powder-keg.glb';
+import yardFishTable from './assets/boatyard/fishmongers-table.glb';
+import yardBuoy from './assets/boatyard/buoy.glb';
 import yachtURL from './assets/sailing-yacht.glb';
 
 import acaciaURL from './assets/gardens/acacia-tree.glb';
@@ -158,6 +167,7 @@ export async function loadSceneryModels() {
     return meshes;
   }
   const objects={
+    yardSpeedboat,yardTrawler,yardBuoy,yardShoreBoat,yardDrumTeal,yardDrumRed,yardDrumYellow,yardKeg,yardFishTable,
     routeTower,routeLoader,routeCutting,
     keeperFireplace, keeperChair, keeperTable, keeperBooks, keeperPot, keeperMug, keeperRug,
     keeperStand, keeperCandles, keeperBookcase, towerTable, towerChair, towerMoss,

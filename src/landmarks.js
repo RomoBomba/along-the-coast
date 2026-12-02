@@ -58,6 +58,7 @@ export function addLandmark(index,area,add,solidBox,reservations,obstacles,rideS
   }
 
   // Interlocking rock shelves project into the water; the riding corridor stays open.
+  if(area.kind!=='cape')return;
   for(let i=0;i<31;i++){
     const s=start+2+rnd()*80;
     const head=area.part===area.anchor;

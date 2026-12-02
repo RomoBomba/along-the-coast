@@ -1,4 +1,5 @@
 import {townFirstChunk,pavedIsland,streetMouth,backEdge} from './town/layout.js';
+import {onYardGravel} from './boatyard-ground.js';
 import { detourHalfWidth, detourMargin, detourSection } from './detour-layout.js';
 import { CHUNK, ROAD, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, marketDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
@@ -106,6 +107,7 @@ export function inlandEdgeSpans(index) {
 
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
+  if (onYardGravel(lateral,distance)) return 'Гравий';
   const townY=townRoadHeight(roadCenter(distance)+lateral,distance);
   if(townY!==-Infinity)return townY>.1?'Тротуар':'Асфальт';
   const section=detourAt(distance);
