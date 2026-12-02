@@ -62,6 +62,8 @@ function seatRider(model,bike) {
   const headRest=head.quaternion.clone();
   const headYawAxis=axisY.clone().applyQuaternion(rotation(head.parent).invert());
   const arms=[];
+  // Cover the full fork travel on all bikes, including tight city turns.
+  const poseAngleStep=.08, poseStepsPerSide=7;
   for(const [side,sign] of [['R',1],['L',-1]]) {
     const limb=name=>bone(side+'_'+name);
     const foot=limb('Foot'), footQ=rotation(foot);
@@ -76,8 +78,8 @@ function seatRider(model,bike) {
     const joints=[upper,lower,hand], initial=joints.map(j=>j.quaternion.clone()), poses=[];
     // Close the fingers towards the palm; their bend direction is set in
     // world space once the hand is resting on the straight handlebar.
-    for(let step=-4;step<=4;step++) {
-      const yaw=step*.08;
+    for(let step=-poseStepsPerSide;step<=poseStepsPerSide;step++) {
+      const yaw=step*poseAngleStep;
       joints.forEach((j,i)=>j.quaternion.copy(initial[i]));
       upper.updateWorldMatrix(true,true);
       const grip=grips.get(sign);
@@ -102,7 +104,9 @@ function seatRider(model,bike) {
   }
   const yawQ=new T.Quaternion();
   return (yaw,look)=>{
-    const t=T.MathUtils.clamp(yaw/.08+4,0,8),i=Math.min(7,Math.floor(t));
+    const last=2*poseStepsPerSide;
+    const t=T.MathUtils.clamp(yaw/poseAngleStep+poseStepsPerSide,0,last);
+    const i=Math.min(last-1,Math.floor(t));
     for(const {joints,poses} of arms)for(let j=0;j<3;j++)
       joints[j].quaternion.slerpQuaternions(poses[i][j],poses[i+1][j],t-i);
     head.quaternion.copy(yawQ.setFromAxisAngle(headYawAxis,look)).multiply(headRest);
@@ -239,13 +243,13 @@ function walkingRig({model,rest}) {
   };
 }
 
-// Put the forearm and hand triangles first so the cockpit can draw just those
-// from the animated mesh. The shadow pass still gets the complete silhouette.
+// Draw both arms up to the shoulders so a banked cockpit view can see the elbows.
+// The shadow pass still gets the complete silhouette.
 function prepareCockpitMesh(mesh) {
   const geometry=mesh.geometry;
   let armCount=0;
   if (mesh.material.name==='Outfit') {
-    const armBones=mesh.skeleton.bones.map(bone=>/^Bip01_[LR]_(Forearm|Hand|Finger)/.test(bone.name));
+    const armBones=mesh.skeleton.bones.map(bone=>/^Bip01_[LR]_(UpperArm|Forearm|Hand|Finger)/.test(bone.name));
     const {skinIndex,skinWeight}=geometry.attributes;
     const armVertex=new Uint8Array(skinIndex.count);
     for(let i=0;i<armVertex.length;i++) {
@@ -300,14 +304,13 @@ export function makeRiderSeat(bike) {
       active=next;
       for (const [bone,q] of active.rest) bone.quaternion.copy(q);
       active.pose=seatRider(active.model,bike);
-      // Measure the seated eye line once, while the rig is still in bike space.
+      // Frame the grips once in bike space, before either the fork or the bike leans.
       active.pose(0,0);
-      cockpitEye.copy(point(active.model.getObjectByName('Bip01_LEye')))
-        .lerp(point(active.model.getObjectByName('Bip01_REye')),.5);
-      // Leave room for both grips, including the Chopper's high bars.
-      const wrist=point(active.model.getObjectByName('Bip01_R_Hand'));
-      cockpitEye.y=T.MathUtils.clamp(cockpitEye.y,wrist.y+.21,wrist.y+.36);
-      cockpitEye.z=Math.max(cockpitEye.z,wrist.z+.33);
+      cockpitEye.copy(point(active.model.getObjectByName('Bip01_L_Hand')))
+        .lerp(point(active.model.getObjectByName('Bip01_R_Hand')),.5);
+      const [height,setback]=bike.spec.cockpitOffset;
+      cockpitEye.y+=height;
+      cockpitEye.z+=setback;
       active.pose(yaw,look);
       bike.lean.add(active.model);
     },

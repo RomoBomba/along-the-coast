@@ -5,10 +5,11 @@ import chopper from './assets/bikes/chopper.glb';
 import cruiser from './assets/bikes/cruiser.glb';
 import vintage from './assets/bikes/vintage.glb';
 
+// Cockpit offsets are metres above and behind the midpoint of the rider's wrists.
 export const bikes = [
-  {id:'chopper', name:'Chopper', url:chopper, seat:[.615,.47], peg:[.25,.308,-.46], grip:[.367,.583,.119]},
-  {id:'cruiser', name:'Cruiser Motorcycle', url:cruiser, seat:[.71,.33], peg:[.23,.275,-.21], grip:[.395,.469,-.156]},
-  {id:'vintage', name:'Vintage Motorcycle', url:vintage, seat:[.752,.416], peg:[.205,.22,-.106], grip:[.341,.336,-.142]},
+  {id:'chopper', name:'Chopper', url:chopper, seat:[.615,.47], peg:[.25,.308,-.46], grip:[.367,.583,.119], cockpitOffset:[.21,.33]},
+  {id:'cruiser', name:'Cruiser Motorcycle', url:cruiser, seat:[.71,.33], peg:[.23,.275,-.21], grip:[.395,.469,-.156], cockpitOffset:[.11,.25]},
+  {id:'vintage', name:'Vintage Motorcycle', url:vintage, seat:[.752,.416], peg:[.205,.22,-.106], grip:[.341,.336,-.142], cockpitOffset:[.19,.32]},
 ];
 
 // Slices are measured once per bike. A tyre, a grip and an exhaust can pass
