@@ -81,7 +81,7 @@ function run(sceneryModels,townModels) {
   const rideClock=new RideClock();
   let previousTime=performance.now();
   const blocksResident=(x,s)=>world.blocksWalk(x,s) || traffic.blocksFoot(x,s);
-  const walk=makeShoreWalk((x,s)=>blocksResident(x,s) || world.contacts.atFoot(x,s),bike);
+  const walk=makeShoreWalk((x,s)=>blocksResident(x,s) || world.contacts.atFoot(x,s),bike,world.rideHeightAt);
   const surf=makeSurf();
   const shoreButton=byId('shore-action');
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
@@ -549,6 +549,11 @@ function run(sceneryModels,townModels) {
       return;
     }
     if (state !== 'ride' || event.target instanceof HTMLInputElement) return;
+    if(event.code==='Space' && walk.mode==='foot' && music.hidden && helpSheet.hidden && !event.target.closest?.('button')){
+      event.preventDefault();
+      if(!event.repeat)walk.leap(Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown')));
+      return;
+    }
     if(walk.mode==='foot' && (event.code==='ShiftLeft' || event.code==='ShiftRight')){
       pressed.add(event.code);
       return;
@@ -821,7 +826,7 @@ function run(sceneryModels,townModels) {
       const sitting=walk.mode==='seated';
       const seatPlace=walk.site?.seat;
       const floor=sitting?seatPlace.y:world.rideHeightAt(walk.x,walk.s);
-      walker.position.set(walk.x,floor,0);
+      walker.position.set(walk.x,floor+walk.jump.height,0);
       walker.rotation.y=walk.yaw;
       seat.step(walk,floor,world.rideHeightAt,headView);
       const interior=walk.site?.interior;
@@ -831,7 +836,7 @@ function run(sceneryModels,townModels) {
       const yaw=sitting?seatView.yaw:walk.yaw+headView.yaw;
       const nx=Math.sin(yaw),nz=Math.cos(yaw);
       if(eyeView){
-        camera.position.set(walk.x,floor+1.61,walker.position.z);
+        camera.position.set(walk.x,walker.position.y+1.61,walker.position.z);
         camAim.set(walk.x-nx,camera.position.y+Math.tan(headView.pitch-Math.atan(.08)),walker.position.z-nz);
       }else if(sitting && seatPlace.room){
         // Keep the entire orbit inside the cottage, clear of the wall furniture and ceiling.
@@ -850,9 +855,10 @@ function run(sceneryModels,townModels) {
         const cx=walk.x+nx*back+nz*shoulder;
         const cz=walker.position.z+nz*back-nx*shoulder;
         const eye=sitting?1.10+2.65*Math.sin(seatView.pitch):1.80-1.65*Math.sin(headView.pitch);
-        camera.position.set(cx,Math.max(floor+eye,world.rideHeightAt(cx,viewerS-cz)+.45),cz);
+        const followLift=walk.jump.height*.32;
+        camera.position.set(cx,Math.max(floor+eye+followLift,world.rideHeightAt(cx,viewerS-cz)+.45),cz);
         const aimHeight=1.05+(sitting?0:2.6*Math.sin(headView.pitch));
-        camAim.set(walk.x-nx*ahead+nz*aimSide,floor+aimHeight,walker.position.z-nz*ahead-nx*aimSide);
+        camAim.set(walk.x-nx*ahead+nz*aimSide,floor+aimHeight+followLift,walker.position.z-nz*ahead-nx*aimSide);
       }
     } else if (camera.userData.cockpit) {
       camera.position.copy(seat.cockpitEye);

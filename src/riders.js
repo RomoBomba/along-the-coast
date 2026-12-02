@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LANDING_TIME } from './shore-walk.js';
 import alexModel from './assets/riders/alex.glb';
 import maxModel from './assets/riders/max.glb';
 import alexPortrait from './assets/riders/alex.jpg';
@@ -210,6 +211,9 @@ function walkingRig({model,rest}) {
       if(sitting){model.position.set(0,inChair?chairHipY:-.33,inChair?chairHipZ:0);return;}
       const c=Math.cos(walk.yaw),n=Math.sin(walk.yaw);
       const {weight,jog,bob}=walk.gait, sideShift=weight*(.030-.012*jog);
+      const {height,landing,lead,longStride}=walk.jump;
+      const tuck=T.MathUtils.smoothstep(height,0,.65);
+      const crouch=Math.sin(Math.PI*landing/LANDING_TIME);
       // A little knee flex at cruising pace leaves reach for the planted boot
       // through toe-off, so the pelvis can travel level through the step.
       const forwardSpeed=Math.max(0,walk.velocity);
@@ -227,17 +231,22 @@ function walkingRig({model,rest}) {
         const maxDrop=Math.sqrt(Math.max(0,(leg.upper+leg.lower-.003)**2-span));
         hipsY=Math.min(hipsY,footHeight+maxDrop-leg.hip.y);
       }
-      model.position.set(sideShift,Math.max(-.20,hipsY),0);
+      model.position.set(sideShift,Math.max(-.20,hipsY)-.12*crouch,0);
       const swing=T.MathUtils.clamp((legs[0].target.z-legs[1].target.z)*.56,-.46,.46);
       const shoulderSwing=T.MathUtils.lerp(swing,.44*walk.gait.armSwing,jog);
       for(let i=0;i<2;i++){
         const leg=legs[i],foot=walk.gait.feet[i];
         leg.target.y-=model.position.y;
-        solve(leg,foot.yaw-walk.yaw,foot.pitch);
-        rotate(arms[i].arm,shoulderSwing*leg.sign);
-        rotate(arms[i].elbow,.88*jog+.10*jog*shoulderSwing*leg.sign+.07*Math.max(0,swing*leg.sign));
+        const leading=i===lead;
+        leg.target.y=T.MathUtils.lerp(leg.target.y,leg.ankle.y+(leading?.29:.20),tuck);
+        const reach=leading ? -.28-.18*longStride : .22+.17*longStride;
+        leg.target.z=T.MathUtils.lerp(leg.target.z,reach,tuck);
+        solve(leg,(foot.yaw-walk.yaw)*(1-tuck),T.MathUtils.lerp(foot.pitch,leading?-.14:.45,tuck));
+        rotate(arms[i].arm,T.MathUtils.lerp(shoulderSwing*leg.sign,leading?-.54:.68,tuck));
+        const elbow=.88*jog+.10*jog*shoulderSwing*leg.sign+.07*Math.max(0,swing*leg.sign);
+        rotate(arms[i].elbow,T.MathUtils.lerp(elbow,leading?.65:1.04,tuck));
       }
-      rotate(chest,-.036*Math.abs(walk.velocity)-.025*jog,-.21*shoulderSwing+.047*walk.turnRate);
+      rotate(chest,-.036*Math.abs(walk.velocity)-.025*jog-(.13+.14*longStride)*tuck-.16*crouch,-.21*shoulderSwing+.047*walk.turnRate);
       rotate(head,gaze.pitch+.012*Math.abs(walk.velocity),gaze.yaw+.08*walk.turnRate+.09*shoulderSwing);
     },
   };
