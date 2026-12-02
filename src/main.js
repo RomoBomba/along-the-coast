@@ -8,6 +8,7 @@ import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
 import { ROAD, roadCenter, roadHeading, shoreOffset, townAt, districtAt, cinemaStation, cinemaLot } from './coastline.js';
 import { edgeSpeedLimit, moveBike, steeringAfterTravel } from './collision.js';
+import { turnGain, updateSteering } from './steering.js';
 import { makeEngine } from './engine.js';
 import { makeSeatView, makeHeadView } from './look-controls.js';
 import { makeShoreWalk, MAX_DISMOUNT_SPEED, withinArea } from './shore-walk.js';
@@ -589,7 +590,7 @@ function run(sceneryModels,townModels) {
     const entrySpeed=speed;
     const yaw=bike.root.rotation.y,roadYaw=roadHeading(distance);
     const yawInput = Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
-    steer = damp(steer,yawInput,yawInput===0?6.6:4.6,dt);
+    steer = updateSteering(steer,yawInput,speed,dt);
     contactTime=Math.max(0,contactTime-dt);
 
     if (jump.airborne) {
@@ -659,7 +660,8 @@ function run(sceneryModels,townModels) {
     // This steering allowance doesn't add linear speed or spin the wheels.
     const walkTurn=turnSpeed>0 && (limit<turnSpeed || movement.hitEdge) && !movement.hitFront && !movement.hitSide;
     const steeringTravel=walkTurn ? Math.max(wheelTravel,turnSpeed*dt) : wheelTravel;
-    const nextYaw=jump.airborne ? yaw : steeringAfterTravel(yaw,steer,steeringTravel,Math.abs(signedSpeed));
+    const turnInput=steer*turnGain(speed);
+    const nextYaw=jump.airborne ? yaw : steeringAfterTravel(yaw,turnInput,steeringTravel,Math.abs(signedSpeed));
     if (nextYaw!==yaw && !blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
     // moveBike resolves along and across the road. At a driveway those axes
     // can trade places relative to the bike's actual direction of travel.
@@ -767,10 +769,11 @@ function run(sceneryModels,townModels) {
     }
     world.posts.step(dt);
     const leanLimit=.42*Math.min(speed/18,1);
-    const leanDirection=contactTime>0 ? 0 : -steer*leanLimit;
+    const turnInput=steer*turnGain(speed);
+    const leanDirection=contactTime>0 ? 0 : -turnInput*leanLimit;
     bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);
     const forkLimit=.205+.120/(1+speed*.16);
-    bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*steer,6.1,dt);
+    bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*turnInput,6.1,dt);
     look=damp(look,-.19*steer,3.1,dt);
   }
 
