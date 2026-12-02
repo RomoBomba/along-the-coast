@@ -68,6 +68,17 @@ test('cars queue at a red light, keep their gap and move off on green', () => {
   assert.ok(leader.s>line+20 && follower.speed>5);
 });
 
+test('traffic follows a distant pedestrian while the motorcycle stays parked', () => {
+  const traffic=makeTraffic(),rider=riderAt(0,6),walker={x:22,s:0};
+  traffic.reset(0,91);
+  for(let i=0;i<8000;i++){
+    walker.s+=3.25*.04;
+    traffic.step(.04,rider,walker,openRoad);
+  }
+  assert.ok(traffic.cars.every(car=>Math.abs(car.s-walker.s)<400));
+  assert.equal(rider.s,0);
+});
+
 test('endless forward and reverse travel retain three cars and one brisk pace per lane', () => {
   const traffic=makeTraffic();traffic.reset(100,91);
   const rider=riderAt(100,6);

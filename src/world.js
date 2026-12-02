@@ -9,7 +9,7 @@ import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {addBuildingFootprints} from './town/building-footprints.js';
-import { walkerHits, bikeHits, landingHeight, boxObstacle, roadsidePost } from './collision.js';
+import { walkerHits, bikeHits, landingHeight, boxObstacle, roadsidePost, ridingMargin } from './collision.js';
 import {makeSignView} from './road-sign.js';
 import {makePostField} from './post-impact.js';
 
@@ -20,7 +20,7 @@ import asphaltURL from './assets/asphalt.jpg';
 import { makePromenadeArt } from './promenade-art.js';
 import { hasSportsCourt, hasBuildingSite, radioPosterMaterial, streetBlock, streetViewRange } from './city-street.js';
 import { furnishBeach, promenadeChunk, watercraftAppears } from './promenade.js';
-import { canDismount } from './shore-walk.js';
+import { canSitAt, isAtWalkStop, withinArea } from './shore-walk.js';
 import { stopMaterials,stopViewRanges } from './route-stops.js';
 import { addDetourScenery, addRoadCutting, detourSigns, nearDetour } from './detour-scenery.js';
 import { detourHalfWidth, detourSection } from './detour-layout.js';
@@ -30,7 +30,7 @@ import { addMarket, marketSignMaterial, marketFloorMaterial } from './market.js'
 import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
-import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, shallowWaterLimit, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
+import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
   LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, marketDistance, farmDistance, detourForChunk } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
@@ -1014,22 +1014,22 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     stepTown:town.step,
     trafficSpawnBlocked:town.nearSpawn,
     trafficClearance:car=>Math.min(signalClearance(car),town.clearance(car)),
-    update(distance,rideSeed,viewerX=roadCenter(distance),viewerS=distance,animalTime=0) {
+    update(distance,rideSeed,viewerX=roadCenter(distance),animalTime=0) {
       prepareSimulation(distance,rideSeed,animalTime);
       posts.draw(distance);
-      town.update(distance,viewerX,viewerS,animalTime);
+      town.update(distance,viewerX,distance,animalTime);
       for (const [index,{group,market,herd,interiorBatches,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;
-        if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,viewerS-index*CHUNK-58));
+        if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,distance-index*CHUNK-58));
         // Skip detailed cars in distant, fog-covered chunks in either direction.
         const near = Math.abs(group.position.z-CHUNK/2) < 320+CHUNK/2;
         if(market){
-          const visible=Math.abs(viewerX-market.door.x)<17 && Math.abs(viewerS-market.door.s)<25;
+          const visible=Math.abs(viewerX-market.door.x)<17 && Math.abs(distance-market.door.s)<25;
           for(const mesh of interiorBatches)mesh.visible=visible;
         }
         for (const mesh of carBatches) mesh.visible=near;
         for (const {mesh,x,s,range} of decor) mesh.visible=x===undefined
-          ? Math.abs(distance-s)<range : (viewerX-x)**2+(viewerS-s)**2<range*range;
+          ? Math.abs(distance-s)<range : (viewerX-x)**2+(distance-s)**2<range*range;
       }
     },
     rideHeightAt(x,distance) {
@@ -1042,13 +1042,22 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       return height;
     },
     walkStop(x,s) {
+      const park={x,s};
       const index=Math.floor(s/CHUNK);
       for(let i=index-1;i<=index+1;i++)for(const site of chunks.get(i)?.stops??[])
-        if(canDismount({x,s},site))return site;
-      return town.walkStop(x,s);
+        if(isAtWalkStop(park,site))return site;
+      const site=town.walkStop(x,s);
+      return isAtWalkStop(park,site)?site:null;
+    },
+    walkSiteAt(x,s) {
+      const index=Math.floor(s/CHUNK);
+      for(let i=index-1;i<=index+1;i++)for(const site of chunks.get(i)?.stops??[]){
+        if(canSitAt(x,s,site.seat) || (site.interior && withinArea(x,s,site.interior)))return site;
+      }
+      return null;
     },
     blocksWalk(x,s) {
-      if(posts.blocksWalk(x,s) || x-roadCenter(s)<shallowWaterLimit(s) || town.blocksWalk(x,s))return true;
+      if(ridingMargin(s,x-roadCenter(s))<0 || posts.blocksWalk(x,s) || town.blocksWalk(x,s))return true;
       const index=Math.floor(s/CHUNK);
       for(let i=index-1;i<=index+1;i++){
         const part=chunks.get(i);

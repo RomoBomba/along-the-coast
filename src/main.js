@@ -10,7 +10,7 @@ import { ROAD, roadCenter, roadHeading, shoreOffset, townAt, districtAt, cinemaS
 import { edgeSpeedLimit, moveBike, steeringAfterTravel } from './collision.js';
 import { makeEngine } from './engine.js';
 import { makeSeatView, makeHeadView } from './look-controls.js';
-import { makeShoreWalk, withinArea } from './shore-walk.js';
+import { makeShoreWalk, MAX_DISMOUNT_SPEED, withinArea } from './shore-walk.js';
 import { makeSurf } from './surf.js';
 import { initRadio } from './radio.js';
 import { surfaceAt, surfaceHeightAt } from './road-surface.js';
@@ -444,7 +444,10 @@ function run(sceneryModels,townModels) {
     let label='';
     if(state==='ride'){
       if(walk.mode==='bike'){
-        if(Math.max(speed,reverseSpeed)<=1.5 && !jump.airborne && world.walkStop(x,distance))label='Сойти с байка';
+        if(mounted && Math.max(speed,reverseSpeed)<=MAX_DISMOUNT_SPEED && !jump.airborne){
+          const park={x,s:distance,yaw:bike.root.rotation.y};
+          if(walk.dismountSpot(park,world.walkStop(x,distance)))label='Сойти с байка';
+        }
       }else{
         const action=walk.action();
         if(action==='sit')label=walk.site.seat.room?'Сесть в кресло':'Сесть на скамью';
@@ -456,7 +459,10 @@ function run(sceneryModels,townModels) {
     setText(shoreButton,label);
   }
   function returnToRoad(profile=bike.profile) {
-    if(walk.mode!=='bike')remount();
+    if(walk.mode!=='bike'){
+      remount();
+      world.prepareSimulation(distance,rideSeed,rideTime);
+    }
     suspension.reset();
     landingAge=1;
     landingSpeed=0;
@@ -741,7 +747,7 @@ function run(sceneryModels,townModels) {
 
   function stepRide(dt) {
     rideTime+=dt;
-    world.prepareSimulation(distance,rideSeed,rideTime);
+    world.prepareSimulation(walk.mode==='bike'?distance:walk.s,rideSeed,rideTime);
     const rider={s:distance,lateral,yaw:bike.root.rotation.y,profile:bike.profile,speed:reversing?-reverseSpeed:speed};
     world.stepTown(dt,rider,walk.mode==='bike'?null:walk,traffic.cars,world.signalClearance);
     traffic.step(dt,rider,walk.mode==='bike'?null:walk,world.trafficClearance,world.trafficSpawnBlocked);
@@ -782,16 +788,21 @@ function run(sceneryModels,townModels) {
       }else{
         radio.distance(Math.hypot(walk.x-walk.park.x,walk.s-distance));
         surf.update(walk.x-roadCenter(walk.s)-shoreOffset(walk.s));
+        setText(district,districtAt(walk.s,walk.x-roadCenter(walk.s)));
       }
       for(const {wheel,radius} of bike.wheels)wheel.rotation.x=wheelTravelTotal/radius;
     }
     const center=roadCenter(distance), x=center+lateral;
-    travel.value=distance;
     const viewerX=walk.mode==='bike'?x:walk.x, viewerS=walk.mode==='bike'?distance:walk.s;
-    world.update(distance,rideSeed,viewerX,viewerS,rideTime);
+    // Keep the scene centred along the coast on the player. The parked bike
+    // keeps its simulation distance while scenery streams around the walker.
+    travel.value=viewerS;
+    world.update(viewerS,rideSeed,viewerX,rideTime);
+    bike.root.position.z=viewerS-distance;
+    if(walk.mode==='foot')walk.site=world.walkSiteAt(walk.x,walk.s);
     updateShoreHUD(x);
     const ground=world.rideHeightAt(x,distance), y=bike.root.position.y;
-    contactShadow.position.set(x+.16,world.rideHeightAt(x+.16,distance-.16)+.016,.16);
+    contactShadow.position.set(x+.16,world.rideHeightAt(x+.16,distance-.16)+.016,bike.root.position.z+.16);
     contactShadow.rotation.set(-Math.PI/2+bike.root.rotation.x,0,bike.root.rotation.y);
     contactShadow.material.opacity=.70/(1+jump.clearance);
 
@@ -805,12 +816,13 @@ function run(sceneryModels,townModels) {
       camAim.set(x,y+.85,-.08);
     } else if(walk.mode!=='bike'){
       const sitting=walk.mode==='seated';
-      const seatPlace=walk.site.seat;
+      const seatPlace=walk.site?.seat;
       const floor=sitting?seatPlace.y:world.rideHeightAt(walk.x,walk.s);
-      walker.position.set(walk.x,floor,distance-walk.s);
+      walker.position.set(walk.x,floor,0);
       walker.rotation.y=walk.yaw;
       seat.step(walk,floor,world.rideHeightAt,headView);
-      const inside=walk.site.interior && withinArea(walk.x,walk.s,walk.site.interior);
+      const interior=walk.site?.interior;
+      const inside=interior && withinArea(walk.x,walk.s,interior);
       const eyeView=!sitting && (rideCamera==='first' || inside);
       walker.visible=!eyeView;
       const yaw=sitting?seatView.yaw:walk.yaw+headView.yaw;
@@ -824,7 +836,7 @@ function run(sceneryModels,townModels) {
         const cx=clamp(walk.x+nx*back,room.left+.22,room.right-.63);
         const cs=clamp(walk.s-nz*back,room.front+.22,room.back-.58);
         const eye=clamp(1.17+2.25*Math.sin(seatView.pitch),.97,1.85);
-        camera.position.set(cx,floor+eye,distance-cs);
+        camera.position.set(cx,floor+eye,viewerS-cs);
         camAim.set(walk.x,floor+.76,walker.position.z);
       }else{
         const rear=sitting?(1+Math.cos(yaw-.96))*.5:0;
@@ -835,7 +847,7 @@ function run(sceneryModels,townModels) {
         const cx=walk.x+nx*back+nz*shoulder;
         const cz=walker.position.z+nz*back-nx*shoulder;
         const eye=sitting?1.10+2.65*Math.sin(seatView.pitch):1.80-1.65*Math.sin(headView.pitch);
-        camera.position.set(cx,Math.max(floor+eye,world.rideHeightAt(cx,distance-cz)+.45),cz);
+        camera.position.set(cx,Math.max(floor+eye,world.rideHeightAt(cx,viewerS-cz)+.45),cz);
         const aimHeight=1.05+(sitting?0:2.6*Math.sin(headView.pitch));
         camAim.set(walk.x-nx*ahead+nz*aimSide,floor+aimHeight,walker.position.z-nz*ahead-nx*aimSide);
       }
@@ -858,9 +870,9 @@ function run(sceneryModels,townModels) {
       camera.position.y=Math.max(camera.position.y,surfaceHeightAt(camera.position.x,distance-camera.position.z)+.85);
     camera.lookAt(camAim);
     if(camera.userData.cockpit) camera.rotateZ(bike.lean.rotation.z*.22);
-    world.drawRoadUsers(traffic.cars,distance,rideTime,camera);
+    world.drawRoadUsers(traffic.cars,viewerS,rideTime,camera);
     sky.position.copy(camera.position);
-    if(viewerX>center+ROAD && townAt(viewerS))sunLight.target.position.set(viewerX,0,distance-viewerS);
+    if(walk.mode!=='bike' || (viewerX>center+ROAD && townAt(viewerS)))sunLight.target.position.set(viewerX,0,0);
     else sunLight.target.position.set(center,0,-9);
     sunLight.position.copy(sunLight.target.position).add(sunVector);
     renderer.render(scene,camera);

@@ -4,7 +4,7 @@ import { CHUNK, CINEMA_PERIOD, MARKET_START, districtAt, farmDistance, landmarkA
 import { sampleAnimal } from '../src/livestock.js';
 import { addFarm, barnApproach } from '../src/farm.js';
 import { bikeHits, steeringAfterTravel, walkerHits } from '../src/collision.js';
-import { canDismount, makeShoreWalk } from '../src/shore-walk.js';
+import { isAtWalkStop, makeShoreWalk } from '../src/shore-walk.js';
 import { Matrix4 } from 'three';
 import { makeSurfaceProbe, rideableSurface } from '../src/rideable-props.js';
 import { surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
@@ -47,7 +47,7 @@ test('farm rows, enclosures and walkable yard share the level terrain and leave 
     for(let t=51;t<=64.5;t+=.19)assert.ok(blocked(left,t) && blocked(right,t));
   }
   for(let x=4;x<24;x+=.25)assert.ok(!bikeHits(origin+x,start+38,-Math.PI/2,obstacles));
-  assert.ok(canDismount(site.entry,site));
+  assert.ok(isAtWalkStop(site.entry,site));
   for(let t=37;t<=58;t+=.2)assert.ok(!blocked(11.6,t),'walkway beside paddocks');
   for(let x=12;x<30;x+=.2)assert.ok(!blocked(x,35),'walkway to well and garden');
 });
@@ -66,7 +66,7 @@ test('rider can park on the shoulder and around the farm, then walk back to the 
         assert.equal(walk.interact(),'mount');
       }
     }
-    assert.ok(!canDismount({x:origin,s:start+38},site));
+    assert.ok(!isAtWalkStop({x:origin,s:start+38},site));
     assert.ok(!walk.dismount(site.entry,site,4));
   }
 });

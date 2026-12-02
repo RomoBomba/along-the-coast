@@ -4,7 +4,7 @@ import { addMarket } from '../src/market.js';
 import { CHUNK, MARKET_START, CINEMA_PERIOD, roadCenter, districtAt } from '../src/coastline.js';
 import { surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
 import { bikeHits, walkerHits } from '../src/collision.js';
-import { canDismount, makeShoreWalk } from '../src/shore-walk.js';
+import { isAtWalkStop, makeShoreWalk } from '../src/shore-walk.js';
 
 function build(start,seed){
   const objects=[], obstacles=[];
@@ -26,8 +26,8 @@ test('the paved turning connects the road to the two-car lot on repeat visits',(
         assert.ok(Math.abs(surfaceHeightAt(x,s))<.20);
         assert.ok(!bikeHits(x,s,-.99,obstacles));
       }
-      assert.ok(canDismount(site.entry,site));
-      assert.ok(!canDismount({x:roadCenter(site.entry.s),s:site.entry.s},site));
+      assert.ok(isAtWalkStop(site.entry,site));
+      assert.ok(!isAtWalkStop({x:roadCenter(site.entry.s),s:site.entry.s},site));
     }
   }
 });

@@ -6,7 +6,7 @@ import { detourSection,detourMargin } from '../src/detour-layout.js';
 import { addDetourScenery } from '../src/detour-scenery.js';
 import { ROAD_STRIP, inlandEdgeSpans, surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
 import { DuneJump } from '../src/dune-jump.js';
-import { canDismount } from '../src/shore-walk.js';
+import { isAtWalkStop } from '../src/shore-walk.js';
 import { bikeHits,walkerHits } from '../src/collision.js';
 
 function sector(n) {
@@ -131,7 +131,7 @@ test('there is one lighthouse per sector, with an unobstructed gravel approach, 
   assert.equal(parts.filter(k=>k==='routeTower').length,1);
   assert.equal(stops.length,1);
   const s=r.start+r.length*.5,{center}=detourSection(r,s),x=roadCenter(s)+center;
-  assert.ok(canDismount({x,s},stops[0]));
+  assert.ok(isAtWalkStop({x,s},stops[0]));
   assert.ok(stops[0].door.x>roadCenter(s)+shallowWaterLimit(s));
   for(let t=r.start+3;t<r.start+r.length-3;t+=.5){
     const {center}=detourSection(r,t);
@@ -196,7 +196,7 @@ test('the old highway has one level campsite with room to park clear of its lane
       for(let s=r.start;s<r.start+r.length;s+=CHUNK)addDetourScenery(s/CHUNK,r,(...p)=>items.push(p),solids,sites);
       const {s,offset}=r.camp, x=roadCenter(s)+offset;
       assert.equal(sites.length,1);
-      assert.ok(canDismount({x:x+8,s},sites[0]));
+      assert.ok(isAtWalkStop({x:x+8,s},sites[0]));
       const height=surfaceHeightAt(x,s);
       for(const key of ['campTent','campRing','campBag','campTrout','campFilter','campHatchet']){
         const props=items.filter(p=>p[0]===key);

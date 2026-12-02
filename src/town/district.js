@@ -69,7 +69,7 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
     walkStop(x,s){
       if(!local(x,s)||x<roadCenter(s)+3.8)return null;
       const parking={left:origin.x+2,right:origin.x+backEdge,front:origin.s-farZ,back:origin.s-nearZ};
-      return {parking,roam:255,door:{x:origin.x+44,s},entry:{x,s}};
+      return {parking,door:{x:origin.x+44,s},entry:{x,s}};
     }
   };
 }

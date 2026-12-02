@@ -59,10 +59,11 @@ export function makeTraffic() {
     const cos=Math.cos(rider.yaw), sin=Math.sin(rider.yaw);
     const relativeYaw=rider.yaw+roadHeading(rider.s);
     const bikeAcross=.49+1.35*Math.abs(Math.sin(relativeYaw));
+    const center=walker?.s ?? rider.s;
     for (const car of cars) {
-      const dir=car.direction, offset=car.s-rider.s;
+      const dir=car.direction, offset=car.s-center;
       if (offset < -behind || offset > ahead) {
-        const spawn=rider.s+(offset < -behind ? ahead-1 : 1-behind);
+        const spawn=center+(offset < -behind ? ahead-1 : 1-behind);
         if (spawnBlocked?.(roadCenter(spawn)+car.lane,spawn))continue;
         if (!cars.some(other => other!==car && other.direction===dir && Math.abs(other.s-spawn)<65)) {
           place(car,spawn);

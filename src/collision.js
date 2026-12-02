@@ -178,7 +178,7 @@ export function steeringAfterTravel(yaw,steer,signedTravel,speed) {
 // Keep the inland boundary beyond the last dune and every drivable side route.
 const inlandLimit=145;
 const inlandRunout=33, shoreRunout=1;
-const ridingMargin=(s,lateral)=>lateral>=0 ? inlandLimit-lateral : lateral-shallowWaterLimit(s);
+export const ridingMargin=(s,lateral)=>lateral>=0 ? inlandLimit-lateral : lateral-shallowWaterLimit(s);
 
 export function edgeSpeedLimit(s,lateral,yaw,direction,turnSpeed=0) {
   // Available stopping distance along the rider's heading, including coastline bends.

@@ -5,13 +5,19 @@ import { makeFootsteps, WALK_SPEED, JOG_SPEED } from './footsteps.js';
 const range = (a,b) => Math.hypot(a.x-b.x,a.s-b.s);
 const nearSeat = 1.65;
 const nearBike = 2.1;
+export const MAX_DISMOUNT_SPEED = 1.5;
 
 export function withinArea(x,s,area) {
   return x>=area.left && x<=area.right && s>=area.front && s<=area.back;
 }
 
-export function canDismount(park,site) {
+export function isAtWalkStop(park,site) {
   return !!site && (site.parking ? withinArea(park.x,park.s,site.parking) : range(park,site.entry)<=13);
+}
+
+export function canSitAt(x,s,seat) {
+  return !!seat && Math.hypot(x-seat.x,s-seat.s)<=nearSeat &&
+    (!seat.room || withinArea(x,s,seat.room));
 }
 
 export function beachBench(path,palms) {
@@ -25,30 +31,31 @@ export function beachBench(path,palms) {
 
 export function makeShoreWalk(blocked,bike) {
   const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,velocity:0,turnRate:0,gait:makeFootsteps()};
-  function free(x,s) {
-    const p=walk.park;
-    if (Math.hypot(x-p.x,s-p.s)>(walk.site.roam ?? (walk.site.parking ? 55 : 38)) || blocked(x,s)) return false;
-    return !walkerHitsBike(x,s,p,bike?.profile);
+  function free(x,s,park=walk.park) {
+    return !blocked(x,s) && !walkerHitsBike(x,s,park,bike?.profile);
   }
-  function dismount(park,site,speed) {
-    if(walk.mode!=='bike' || Math.abs(speed)>1.5 || !canDismount(park,site))return false;
-    walk.park={...park}; walk.site=site;
+  function dismountSpot(park,site) {
     const c=Math.cos(park.yaw),n=Math.sin(park.yaw);
-    const towardsDoor=site.door && (site.door.x-park.x)*c+(site.door.s-park.s)*n>0;
+    const door=site?.door;
+    const towardsDoor=door && (door.x-park.x)*c+(door.s-park.s)*n>0;
     for(const side of (towardsDoor ? [1,-1] : [-1,1]))for(const along of [0,-.85,.85]) {
       const x=park.x+side*1.05*c-along*n,s=park.s+side*1.05*n+along*c;
-      if(!free(x,s)) continue;
+      if(!free(x,s,park))continue;
       // Check the step as well as the landing spot so a thin fence cannot separate rider and bike.
       const steps=Math.ceil(Math.hypot(x-park.x,s-park.s)/.16);
       let clear=true;
       for(let i=1;i<steps && clear;i++)clear=!blocked(park.x+(x-park.x)*i/steps,park.s+(s-park.s)*i/steps);
-      if(!clear)continue;
-      Object.assign(walk,{x,s,yaw:park.yaw,mode:'foot',velocity:0,turnRate:0});
-      walk.gait.reset(walk);
-      return true;
+      if(clear)return {x,s};
     }
-    walk.park=walk.site=null;
-    return false;
+    return null;
+  }
+  function dismount(park,site,speed) {
+    if(walk.mode!=='bike' || Math.abs(speed)>MAX_DISMOUNT_SPEED)return false;
+    const spot=dismountSpot(park,site);
+    if(!spot)return false;
+    Object.assign(walk,spot,{yaw:park.yaw,park:{...park},site,mode:'foot',velocity:0,turnRate:0});
+    walk.gait.reset(walk);
+    return true;
   }
   function move(forward,turn,dt,jog=false) {
     if(walk.mode!=='foot' || dt<=0)return;
@@ -70,8 +77,7 @@ export function makeShoreWalk(blocked,bike) {
   function action() {
     if(walk.mode==='seated') return 'stand';
     if(walk.mode!=='foot') return null;
-    const seat=walk.site.seat;
-    if(seat && range(walk,seat)<=nearSeat && (!seat.room || withinArea(walk.x,walk.s,seat.room)))return 'sit';
+    if(canSitAt(walk.x,walk.s,walk.site?.seat))return 'sit';
     return range(walk,walk.park)<=nearBike?'mount':null;
   }
   function interact() {
@@ -87,5 +93,5 @@ export function makeShoreWalk(blocked,bike) {
     return next;
   }
   function reset(){walk.mode='bike';walk.park=walk.site=null;walk.velocity=walk.turnRate=0;}
-  return Object.assign(walk,{dismount,move,action,interact,reset});
+  return Object.assign(walk,{dismountSpot,dismount,move,action,interact,reset});
 }

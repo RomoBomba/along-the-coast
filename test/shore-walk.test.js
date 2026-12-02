@@ -41,7 +41,6 @@ test('stop, walk to the bench, stand and return to the parked bike',()=>{
   const walk=makeShoreWalk(()=>false);
   const park={x:0,s:30,yaw:Math.PI/2};
   assert.equal(walk.dismount(park,site,6),false);
-  assert.equal(walk.dismount(park,null,0),false);
   assert.ok(walk.dismount(park,site,0));
   for(let i=0;i<420 && walk.action()!=='sit';i++)walk.move(1,0,1/60);
   assert.equal(walk.interact(),'sit');
@@ -51,6 +50,38 @@ test('stop, walk to the bench, stand and return to the parked bike',()=>{
   assert.deepEqual(walk.park,park);
   assert.equal(walk.interact(),'mount');assert.equal(walk.mode,'bike');
 });
+test('dismount away from a walk stop uses a clear side and keeps the bike available',()=>{
+  let clearSide=false;
+  const walk=makeShoreWalk((x,s)=>x<-.10 || (!clearSide && x>.10));
+  assert.equal(walk.dismountSpot(park,null),null);
+  assert.equal(walk.dismount(park,null,0),false);
+  assert.equal(walk.mode,'bike');
+  assert.equal(walk.park,null);
+  clearSide=true;
+  const spot=walk.dismountSpot(park,null);
+  assert.ok(spot.x>1);
+  assert.equal(walk.dismount(park,null,2),false);
+  assert.ok(walk.dismount(park,null,0));
+  assert.deepEqual({x:walk.x,s:walk.s},spot);
+  assert.deepEqual(walk.park,park);
+  for(let i=0;i<180;i++)walk.move(1,0,1/60);
+  assert.equal(walk.action(),null);
+  for(let i=0;i<420 && walk.action()!=='mount';i++)walk.move(-1,0,1/60);
+  assert.equal(walk.interact(),'mount');
+  assert.equal(walk.mode,'bike');
+});
+test('a long jog can cross several chunks and return to the same parked bike',()=>{
+  const walk=makeShoreWalk(()=>false);
+  assert.ok(walk.dismount(park,null,0));
+  for(let i=0;i<12000;i++)walk.move(1,0,1/60,true);
+  assert.ok(walk.s>park.s+600);
+  assert.equal(walk.action(),null);
+  assert.deepEqual(walk.park,park);
+  walk.yaw+=Math.PI;
+  for(let i=0;i<12200 && walk.action()!=='mount';i++)walk.move(1,0,1/60,true);
+  assert.equal(walk.interact(),'mount');
+});
+
 test('dismount and the first forward step follow the parked heading on either side',()=>{
   for(const yaw of [0,Math.PI/2,-Math.PI/2,Math.PI,.72])for(const side of [-1,1]){
     const c=Math.cos(yaw),n=Math.sin(yaw);
