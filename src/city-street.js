@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { CHUNK, districtIndex, roadCenter } from './coastline.js';
+import { propWalkParts } from './prop-surfaces.js';
 import { boxObstacle } from './collision.js';
 import { roadSign } from './road-sign.js';
 import { surfaceHeightAt } from './road-surface.js';
@@ -37,8 +38,8 @@ export function streetBlock(index,add,reservations,obstacles,markers) {
   function model(key,x,y,s,yaw=0,size=1) {
     add(key,x,y,start-s,size,size,size,'#ffffff',yaw);
   }
-  function solid(x,s,w,d,yaw=0) {
-    obstacles.push({...boxObstacle(x,s,w,d,yaw),kind:'fixture'});
+  function solid(x,s,w,d,yaw=0,walkTop,walkParts) {
+    obstacles.push({...boxObstacle(x,s,w,d,yaw,walkTop),kind:'fixture',walkParts});
   }
   function reserve(x,s,w,d) {
     reservations.push({left:x-w/2,right:x+w/2,front:s-d/2,back:s+d/2});
@@ -77,13 +78,13 @@ export function streetBlock(index,add,reservations,obstacles,markers) {
       }
       solid(x+3,s+5.9,6.2,6.0);
       solid(x-13.7,s-1.5,3.0,3.4);
-      solid(x-7.5,s-6.5,1.0,1.2);
-      solid(x+9,s-7,1.0,1.2);
+      solid(x-7.5,s-6.5,1.0,1.2,0,.05+.29);
+      solid(x+9,s-7,1.0,1.2,0,.05+.99);
       // The service access ends at two visible barriers beside the hoist.
       for(const side of [-1,1]){
         const sx=x-15.6,ss=s+4.4+side*3.9;
         add('concrete',sx,.28,start-ss,.50,.55,4.4,'#bd9f7e');
-        solid(sx,ss,.50,4.4);
+        solid(sx,ss,.50,4.4,0,.28+.55/2);
       }
       sign('noEntry',x-15.9,s+2.84,-1.40);
     },
@@ -111,8 +112,9 @@ export function streetBlock(index,add,reservations,obstacles,markers) {
         if(reservations.some(r=>r.left<x+.65 && r.right>x-.65 && r.front<s+1.1 && r.back>s-1.1))continue;
         reserve(x,s,1.3,2.2);
         for(const [key,ds,yaw] of [['herbBox',-.46,1.49],['onionBox',.46,1.68]]){
-          model(key,x,surfaceHeightAt(x,s+ds),s+ds,yaw);
-          solid(x,s+ds,.56,.36,yaw);
+          const base=surfaceHeightAt(x,s+ds);
+          model(key,x,base,s+ds,yaw);
+          solid(x,s+ds,.56,.36,yaw,undefined,propWalkParts(key,x,s+ds,base,yaw));
         }
         return;
       }

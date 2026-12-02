@@ -221,9 +221,10 @@ function walkingRig({model,rest}) {
       for(let i=0;i<2;i++){
         const leg=legs[i],foot=walk.gait.feet[i];
         const dx=foot.x-walk.x,ds=foot.s-walk.s;
-        if(foot.x!==leg.groundX || foot.s!==leg.groundS){
+        if(foot.x!==leg.groundX || foot.s!==leg.groundS || leg.groundProbe!==ground || leg.baseY!==floor){
           leg.groundY=ground(foot.x,foot.s);
           leg.groundX=foot.x;leg.groundS=foot.s;
+          leg.groundProbe=ground;leg.baseY=floor;
         }
         const footHeight=leg.groundY-floor+leg.ankle.y+foot.lift+.12*Math.max(0,-Math.sin(foot.pitch));
         leg.target.set(dx*c+ds*n-sideShift,footHeight,dx*n-ds*c);

@@ -80,8 +80,9 @@ function run(sceneryModels,townModels) {
   const jump=suspension.jump;
   const rideClock=new RideClock();
   let previousTime=performance.now();
-  const blocksResident=(x,s)=>world.blocksWalk(x,s) || traffic.blocksFoot(x,s);
-  const walk=makeShoreWalk((x,s)=>blocksResident(x,s) || world.contacts.atFoot(x,s),bike,world.rideHeightAt);
+  const blocksResident=(x,s,feetY)=>world.blocksWalk(x,s,feetY) || traffic.blocksFoot(x,s);
+  const walk=makeShoreWalk((x,s,feetY)=>blocksResident(x,s,feetY) || world.contacts.atFoot(x,s),
+    bike,world.rideHeightAt,world.walkSupportAt,world.nearbyJumpBoxes);
   const surf=makeSurf();
   const shoreButton=byId('shore-action');
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
@@ -551,7 +552,7 @@ function run(sceneryModels,townModels) {
     if (state !== 'ride' || event.target instanceof HTMLInputElement) return;
     if(event.code==='Space' && walk.mode==='foot' && music.hidden && helpSheet.hidden && !event.target.closest?.('button')){
       event.preventDefault();
-      if(!event.repeat)walk.leap(Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown')));
+      if(!event.repeat)walk.leap(Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown')),key('ShiftLeft','ShiftRight'));
       return;
     }
     if(walk.mode==='foot' && (event.code==='ShiftLeft' || event.code==='ShiftRight')){
@@ -826,9 +827,10 @@ function run(sceneryModels,townModels) {
       const sitting=walk.mode==='seated';
       const seatPlace=walk.site?.seat;
       const floor=sitting?seatPlace.y:world.rideHeightAt(walk.x,walk.s);
-      walker.position.set(walk.x,floor+walk.jump.height,0);
+      walker.position.set(walk.x,sitting ? floor : walk.jump.y,0);
       walker.rotation.y=walk.yaw;
-      seat.step(walk,floor,world.rideHeightAt,headView);
+      const standing=!sitting && !walk.jump.airborne;
+      seat.step(walk,standing ? walk.jump.y : floor,standing ? walk.footGround : world.rideHeightAt,headView);
       const interior=walk.site?.interior;
       const inside=interior && withinArea(walk.x,walk.s,interior);
       const eyeView=!sitting && (rideCamera==='first' || inside);
@@ -855,7 +857,7 @@ function run(sceneryModels,townModels) {
         const cx=walk.x+nx*back+nz*shoulder;
         const cz=walker.position.z+nz*back-nx*shoulder;
         const eye=sitting?1.10+2.65*Math.sin(seatView.pitch):1.80-1.65*Math.sin(headView.pitch);
-        const followLift=walk.jump.height*.32;
+        const followLift=(walker.position.y-floor)*.32;
         camera.position.set(cx,Math.max(floor+eye+followLift,world.rideHeightAt(cx,viewerS-cz)+.45),cz);
         const aimHeight=1.05+(sitting?0:2.6*Math.sin(headView.pitch));
         camAim.set(walk.x-nx*ahead+nz*aimSide,floor+aimHeight+followLift,walker.position.z-nz*ahead-nx*aimSide);

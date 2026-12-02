@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {models as assets} from './assets.js';
+import {propWalkParts} from '../prop-surfaces.js';
 import {boxObstacle} from '../collision.js';
 import {addBuildingFootprints} from './building-footprints.js';
 import {townVehicleObstacle} from './vehicle-footprints.js';
@@ -95,7 +96,7 @@ export async function loadTownModels(){
 }
 
 export class CityObjects{
-  constructor(scene,models){this.scene=scene;this.models=models;this.instances=new Map();this.solids=[];this.nearby=[];}
+  constructor(scene,models){this.scene=scene;this.models=models;this.instances=new Map();this.solids=[];this.walkOnly=[];this.nearby=[];}
   place(key,x,z,angle=0,scale=1,y=.15,{solid=true,range=0}={}){
     const {packed,size,foot}=this.models[key];
     const cell=Math.floor(x/62)+','+Math.floor(z/62),id=key+'@'+cell;
@@ -109,9 +110,10 @@ export class CityObjects{
     else if(foot && !foot.isEmpty()){
       const center=foot.getCenter(new T.Vector3()).applyMatrix4(dummy.matrix);
       this.block(center.x,center.z,(foot.max.x-foot.min.x)*scale,(foot.max.z-foot.min.z)*scale,angle);
-    }else this.block(x,z,size.x*scale,size.z*scale,angle);
+    }else this.block(x,z,size.x*scale,size.z*scale,angle,y+size.y*scale,
+      propWalkParts(key,x,-z,y,angle,scale,scale,scale));
   }
-  block(x,z,w,d,yaw=0){this.solids.push(boxObstacle(x,-z,w,d,yaw));}
+  block(x,z,w,d,yaw=0,walkTop,walkParts){this.solids.push({...boxObstacle(x,-z,w,d,yaw,walkTop),walkParts});}
   finish(){
     for(const {packed,poses,range} of this.instances.values()){
       const group=new T.Group();this.scene.add(group);

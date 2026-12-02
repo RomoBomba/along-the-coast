@@ -1,23 +1,26 @@
 import * as T from 'three';
 import { CHUNK, roadCenter, randomFor } from './coastline.js';
 import { boxObstacle } from './collision.js';
+import { propWalkParts } from './prop-surfaces.js';
 import {browse,wait} from './town/resident-routes.js';
 import { parkCar, carPaint } from './parking.js';
 
 // The facade faces the highway. Local u follows the highway, v points inland.
-export function addMarket(index,add,reservations,obstacles,seed) {
+export function addMarket(index,add,reservations,obstacles,seed,modelHeight=()=>undefined) {
   const start=index*CHUNK, s=start+44, x=roadCenter(s)+32, floor=.055;
   const yaw=Math.PI/2, tileY=.084;
   reservations.push({left:x-29,right:x+12,front:start+5,back:start+77});
   const put=(key,u,v,y,sx,sy,sz,hue,angle=0)=>
     add(key,x+v,y,start-s-u,sx,sy,sz,hue,yaw+angle);
-  function solid(u,v,w,d,angle=0){
-    obstacles.push({...boxObstacle(x+v,s+u,w,d,yaw+angle),kind:'fixture'});
+  function solid(u,v,w,d,angle=0,walkTop,walkParts){
+    obstacles.push({...boxObstacle(x+v,s+u,w,d,yaw+angle,walkTop),kind:'fixture',walkParts});
   }
   function fixture(key,u,v,w,d,angle=0,offsetU=0,offsetV=0,baseY=tileY){
     put(key,u,v,baseY,1,1,1,'#ffffff',angle);
     const c=Math.cos(angle),n=Math.sin(angle);
-    solid(u+c*offsetU+n*offsetV,v-n*offsetU+c*offsetV,w,d,angle);
+    const height=modelHeight(key);
+    solid(u+c*offsetU+n*offsetV,v-n*offsetU+c*offsetV,w,d,angle,
+      height===undefined ? undefined : baseY+height,propWalkParts(key,x+v,s+u,baseY,yaw+angle));
   }
   put('marketHall',0,0,floor-1.21,1.28,1,1.30,'#ffffff');
   // The original central double doors open onto a level, two-metre passage.

@@ -110,11 +110,18 @@ function model(models,draw) {
     pieces.push(part);
   }
   const decal=(tile,x,y,z,w,h,yaw=0,pitch=0)=>part(plane,x,y,z,w,h,1,'white',yaw,pitch,0,tile);
-  const solid=(x,z,w,d,yaw=0)=>solids.push({x,z,w,d,yaw});
+  const solid=(x,z,w,d,yaw=0,walkTop)=>solids.push({x,z,w,d,yaw,walkTop});
   draw({box,decal,prop,solid});
   const geometry=mergeGeometries(pieces);
   for(const p of pieces)p.dispose();
   return {geometry,solids};
+}
+
+function benchParts(prop,solid,z=0,scale=1) {
+  prop('Bench',0,0,z,scale);
+  // The seat and the taller back are separate landing and clearance tests.
+  solid(0,z+.045*scale,1.80*scale,.53*scale,0,.47*scale);
+  solid(0,z-.26*scale,1.80*scale,.18*scale,0,.89*scale);
 }
 
 function makeCafe({box,decal,prop,solid}) {
@@ -125,15 +132,15 @@ function makeCafe({box,decal,prop,solid}) {
   decal('cafe',0,2.80,-.188,2.76,.48);
   for(const x of [-1.25,0,1.25]) {
     prop('Stool',x,0,.60);
-    solid(x,.60,.40,.40);
+    solid(x,.60,.40,.40,0,.69);
   }
   prop('Coconuts',2.58,0,-.28);
-  solid(2.58,-.28,.65,.38);
+  solid(2.58,-.28,.65,.38,0,.32);
   for(const [x,z,yaw,shade] of [[-1.62,2.03,.12,true],[1.08,2.06,-.22,false]]) {
     prop('Table',x,0,z,1,yaw);
     if(shade)prop('Parasol',x,0,z,1,yaw);
-    solid(x,z,1.12,1.10,yaw);
-    for(const side of [-1,1]) solid(x+side*.92*Math.cos(yaw),z-side*.92*Math.sin(yaw),.40,.43,yaw);
+    solid(x,z,1.12,1.10,yaw,.73);
+    for(const side of [-1,1]) solid(x+side*.92*Math.cos(yaw),z-side*.92*Math.sin(yaw),.40,.43,yaw,.47);
   }
   prop('Menu',2.71,0,2.48,1,.34);
   // The A-frame leans away from the customer at the top.
@@ -148,18 +155,17 @@ function makeCourt({box,decal,prop,solid}) {
   for(const x of [-2.77,2.77]){
     box(x,.33,-.49,.16,.66,5.76,'#c7ab94');
     box(x,.68,-.49,.22,.055,5.82,'#e0c8aa');
-    solid(x,-.49,.16,5.76);
+    solid(x,-.49,.22,5.82,0,.68+.055/2);
   }
   for(const x of [-1.89,1.89]){
     box(x,.34,2.33,1.83,.67,.16,'#c7ab94');
     box(x,.69,2.33,1.87,.055,.22,'#dfc6a5');
-    solid(x,2.33,1.83,.16);
+    solid(x,2.33,1.87,.22,0,.69+.055/2);
   }
   for(let i=0;i<7;i++) {
     box(0,.005,2.99-i*.58,1.5,.018,.55,i%2?'#d6c3a6':'#ddc8ad');
   }
-  prop('Bench',0,0,-1.66,1.12);
-  solid(0,-1.65,1.97,.72);
+  benchParts(prop,solid,-1.66,1.12);
   for(const [x,z,size] of [[-1.79,-1.62,2.2],[1.88,-.98,2.6]]) {
     prop('Aloe',x,0,z,size,x);
     solid(x,z,.19*size,.19*size);
@@ -208,7 +214,7 @@ export function makePromenadeArt(scene) {
   const result={
     material:new T.MeshLambertMaterial({map:atlas(),vertexColors:true}),
     cafe:model(props,makeCafe),court:model(props,makeCourt),
-    beachBench:model(props,({prop,solid})=>{prop('Bench',0,0,0);solid(0,0,1.78,.68);}),
+    beachBench:model(props,({prop,solid})=>benchParts(prop,solid)),
     ring:model(props,makeRing),towel:model(props,makeTowel),
   };
   for(const part of Object.values(props))part.dispose();

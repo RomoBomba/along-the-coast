@@ -6,7 +6,7 @@ import {makeStreets} from './streets.js';
 import {wheel} from './wheel.js';
 import {makeBus} from './bus.js';
 import {CINEMA_PERIOD,townOrigin,roadCenter} from '../coastline.js';
-import {bikeHits,walkerHits} from '../collision.js';
+import {bikeHits,walkerHits,walkerSupport,walkingTop} from '../collision.js';
 import {backEdge,nearZ,farZ,motelWalkwayHeight} from './layout.js';
 
 export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial],walkers,contacts){
@@ -28,12 +28,17 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
   const coach=models['city-bus'].packed.clone(),bus=makeBus();
   group.add(coach);scene.add(group);
   const obstacles=city.solids;
+  const pedestrianObstacles=obstacles.flatMap(o=>o.walkParts??o).concat(city.walkOnly);
+  const surfaces=pedestrianObstacles.filter(o=>walkingTop(o)!==undefined);
+  let worldSurfaces=[];
   const viewer=new T.Vector3();
   let origin,seed;
   function prepare(distance,rideSeed){
     const sector=Math.round((distance-124)/CINEMA_PERIOD),next=townOrigin(sector);
     if(origin?.s!==next.s||seed!==rideSeed){
-      origin=next;seed=rideSeed;bus.reset(origin);residents.place(origin.x,origin.s);
+      origin=next;seed=rideSeed;
+      worldSurfaces=surfaces.map(o=>({...o,x:origin.x+o.x,distance:origin.s+o.distance}));
+      bus.reset(origin);residents.place(origin.x,origin.s);
     }
     group.visible=Math.abs(distance-origin.s)<485;
   }
@@ -62,9 +67,13 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
       return group.visible && (bikeHits(x,s,yaw,[bus.pose.body],profile,y) ||
         (local(x,s)&&bikeHits(x-origin.x,s-origin.s,yaw,obstacles,profile,y)));
     },
-    blocksWalk(x,s){
+    jumpBoxes(){return group.visible ? worldSurfaces : [];},
+    walkSupportAt(x,s,y,radius){
+      return local(x,s) ? walkerSupport(x-origin.x,s-origin.s,surfaces,y,radius) : -Infinity;
+    },
+    blocksWalk(x,s,feetY){
       return group.visible && (walkerHits(x,s,[bus.pose.body]) ||
-        (local(x,s)&&walkerHits(x-origin.x,s-origin.s,obstacles)));
+        (local(x,s)&&walkerHits(x-origin.x,s-origin.s,pedestrianObstacles,.24,feetY)));
     },
     walkStop(x,s){
       if(!local(x,s)||x<roadCenter(s)+3.8)return null;

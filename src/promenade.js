@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CHUNK, WATER_LEVEL, districtIndex, landmarkAt, randomFor, roadCenter, shoreOffset } from './coastline.js';
 import { surfaceHeightAt } from './road-surface.js';
+import { propWalkParts } from './prop-surfaces.js';
 import { boxObstacle } from './collision.js';
 import { rideableSurface } from './rideable-props.js';
 import { gardenGeometry, gardenPlants, gardenSite } from './garden-path.js';
@@ -115,7 +116,8 @@ export function furnishBeach(index,path,bench,palms,reservations,obstacles,add) 
       add('boatContact',x,y+.012,start-s,width*.69,1,depth*.69,'#ffffff',yaw,pitch,roll);
       add(key,x,y-.008,start-s,1,1,1,'#ffffff',yaw,pitch,roll);
       reservations.push(bounds);
-      obstacles.push({...boxObstacle(x,s,width,depth,yaw),kind:'fixture'});
+      const walkParts=propWalkParts(key,x,s,y-.008,yaw,1,1,1,pitch,roll);
+      obstacles.push({...boxObstacle(x,s,width,depth,yaw),kind:'fixture',walkParts});
       return;
     }
   }
@@ -157,6 +159,7 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
       const ox=x+part.x*c+part.z*n,os=s+part.x*n-part.z*c;
       const obstacle=boxObstacle(ox,os,part.w,part.d,yaw+part.yaw);
       obstacle.kind='fixture';
+      if(part.walkTop!==undefined)obstacle.walkTop=y+part.walkTop;
       obstacles.push(obstacle);
     }
   }

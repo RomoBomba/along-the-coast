@@ -38,8 +38,8 @@ function boxHitsParts(dx,ds,cos,sin,width,depth,parts) {
   return false;
 }
 
-export function boxObstacle(x,distance,width,depth,yaw = 0) {
-  return {x,distance,halfWidth:width*.5,halfDepth:depth*.5,cos:Math.cos(yaw),sin:Math.sin(yaw)};
+export function boxObstacle(x,distance,width,depth,yaw = 0,walkTop) {
+  return {x,distance,walkTop,halfWidth:width*.5,halfDepth:depth*.5,cos:Math.cos(yaw),sin:Math.sin(yaw)};
 }
 
 // Local dimensions in metres, fitted to the two parked models after scaling.
@@ -98,10 +98,28 @@ function diskHitsBox(x,distance,radiusSquared,obstacle) {
   });
 }
 
-export function walkerHits(x,s,obstacles,radius=.24) {
-  return obstacles.some(o=>!o.overhead && (o.radius!==undefined
+// Static boxes may already carry an absolute top for the motorcycle. An
+// overhang or a car's broad bounding box does not describe a walking surface.
+export function walkingTop(obstacle) {
+  if(obstacle.mobile || obstacle.overhead || obstacle.sections || obstacle.halfWidth===undefined)return undefined;
+  return obstacle.walkTop ?? obstacle.top;
+}
+
+export function walkerHits(x,s,obstacles,radius=.24,feetY=-Infinity) {
+  return obstacles.some(o=>!o.overhead && !(walkingTop(o)<=feetY+1e-5) && (o.radius!==undefined
     ? Math.hypot(x-o.x,s-o.distance)<radius+o.radius
     : diskHitsBox(x,s,radius*radius,o)));
+}
+
+// Only finite walking surfaces can support a pedestrian. Boxes without a
+// measured top keep blocking the full height of the character.
+export function walkerSupport(x,s,obstacles,feetY,radius=.24) {
+  let floor=-Infinity;
+  for(const o of obstacles){
+    const top=walkingTop(o);
+    if(top>floor && top<=feetY+1e-5 && diskHitsBox(x,s,radius*radius,o))floor=top;
+  }
+  return floor;
 }
 
 function diskHitsBikeParts(across,along,radius,parts) {

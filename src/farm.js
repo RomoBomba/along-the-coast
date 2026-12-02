@@ -123,6 +123,7 @@ export function addFarm(index,add,reservations,obstacles,seed=0) {
     const cow=key==='farmCow', angle=heading+(rnd()-.5)*.6;
     const homeX=roadX+x+(rnd()-.5)*.35, homeZ=-t+(rnd()-.5)*.35;
     const obstacle=solid(x,t,cow?.76:.51,cow?2.48:1.20,cow?1.5:.84,angle);
+    obstacle.mobile=true;
     animals.push({key,homeX,homeZ,angle,obstacle,radius:cow?1.10:.76,
       direction:rnd()<.5?-1:1,pace:(cow?.63:.52)*(.90+.20*rnd()),
       rest:12+8*rnd(),steps:3.8+2*rnd(),offset:28*rnd()});

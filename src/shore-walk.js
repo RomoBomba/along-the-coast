@@ -1,5 +1,6 @@
 import { walkerHitsBike } from './collision.js';
 import { makeFootsteps, WALK_SPEED, JOG_SPEED } from './footsteps.js';
+import { obstacleJump } from './obstacle-jump.js';
 
 // Coordinates use the same absolute distance along the coast as parked props.
 const range = (a,b) => Math.hypot(a.x-b.x,a.s-b.s);
@@ -31,11 +32,16 @@ export function beachBench(path,palms) {
 
 export const LANDING_TIME=.16;
 const gravity=13;
-export function makeShoreWalk(blocked,bike,ground=()=>0) {
-  const jump={airborne:false,height:0,y:0,vy:0,vx:0,vs:0,lead:0,landing:0,longStride:0};
+export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,jumpBoxes=()=>[]) {
+  const jump={airborne:false,height:0,y:0,takeoffY:0,vy:0,vx:0,vs:0,lead:0,landing:0,longStride:0};
   const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,velocity:0,turnRate:0,gait:makeFootsteps(),jump};
-  function free(x,s,park=walk.park) {
-    return !blocked(x,s) && !walkerHitsBike(x,s,park,bike?.profile);
+  let onProp=false;
+  let assist=null;
+  function footGround(x,s){
+    return Math.max(ground(x,s),support(x,s,jump.y,.04));
+  }
+  function free(x,s,park=walk.park,feetY=-Infinity) {
+    return !blocked(x,s,feetY) && !walkerHitsBike(x,s,park,bike?.profile);
   }
   function dismountSpot(park,site) {
     const c=Math.cos(park.yaw),n=Math.sin(park.yaw);
@@ -57,20 +63,27 @@ export function makeShoreWalk(blocked,bike,ground=()=>0) {
     const spot=dismountSpot(park,site);
     if(!spot)return false;
     Object.assign(walk,spot,{yaw:park.yaw,park:{...park},site,mode:'foot',velocity:0,turnRate:0});
+    jump.y=ground(walk.x,walk.s);
+    onProp=false;
     walk.gait.reset(walk);
     return true;
   }
-  function leap(forward=0) {
+  function leap(forward=0,running=false) {
     if(walk.mode!=='foot' || jump.airborne || jump.landing>0)return false;
     const speed=Math.abs(walk.velocity)>.15 ? walk.velocity : forward*.9;
     jump.airborne=true;
-    jump.y=ground(walk.x,walk.s);
     jump.height=0;
+    jump.takeoffY=jump.y;
     jump.longStride=Math.min(1,Math.max(0,speed/JOG_SPEED));
     jump.vy=4.1;
     const launchSpeed=speed*1.14+1.8*jump.longStride;
     jump.vx=-Math.sin(walk.yaw)*launchSpeed;
     jump.vs=Math.cos(walk.yaw)*launchSpeed;
+    assist=obstacleJump(walk,forward,running && forward>0,jumpBoxes(walk.s),
+      (x,s,y)=>free(x,s,walk.park,y),gravity);
+    if(assist){
+      jump.vy=assist.vy;jump.vx=assist.vx;jump.vs=assist.vs;
+    }
     jump.lead=walk.gait.feet[0].lift>=walk.gait.feet[1].lift?0:1;
     return true;
   }
@@ -85,26 +98,66 @@ export function makeShoreWalk(blocked,bike,ground=()=>0) {
     if(!forward && Math.abs(walk.velocity)<.025)walk.velocity=0;
     if(!turn && Math.abs(walk.turnRate)<.02)walk.turnRate=0;
     walk.yaw+=walk.turnRate*dt;
+    if(assist && assist.face!==null && !turn){
+      const angle=assist.face-walk.yaw;
+      walk.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*(1-Math.exp(-10*dt));
+    }
     const step=walk.velocity*dt;
     const x=walk.x,s=walk.s;
-    const nx=x+(jump.airborne?jump.vx*dt:-step*Math.sin(walk.yaw));
-    const ns=s+(jump.airborne?jump.vs*dt:step*Math.cos(walk.yaw));
-    if(free(nx,ns)){walk.x=nx;walk.s=ns;}
-    else if(free(nx,s))walk.x=nx;
-    else if(free(x,ns))walk.s=ns;
+    let airTime=dt;
+    if(assist && !assist.vault){
+      const remaining=Math.hypot(assist.x-x,assist.s-s);
+      airTime=Math.min(dt,remaining/Math.hypot(assist.vx,assist.vs));
+    }
+    const nx=x+(jump.airborne?jump.vx*airTime:-step*Math.sin(walk.yaw));
+    const ns=s+(jump.airborne?jump.vs*airTime:step*Math.cos(walk.yaw));
+    const verticalStep=jump.vy*dt-.5*gravity*dt*dt;
+    const clearance=jump.y+(jump.airborne ? Math.max(0,verticalStep) : .14);
+    let risingBesideTarget=false;
+    if(free(nx,ns,walk.park,clearance)){walk.x=nx;walk.s=ns;}
+    else if(assist && jump.vy>0 && clearance<assist.top && free(nx,ns,walk.park,assist.top+.001)){
+      risingBesideTarget=true;
+    }else{
+      assist=null;
+      if(free(nx,s,walk.park,clearance))walk.x=nx;
+      else if(free(x,ns,walk.park,clearance))walk.s=ns;
+    }
+    const terrain=ground(walk.x,walk.s);
+    const propTop=support(walk.x,walk.s,clearance);
+    const floor=Math.max(terrain,propTop);
     jump.landing=Math.max(0,jump.landing-dt);
+    if(!jump.airborne && onProp && floor<jump.y-.04){
+      jump.airborne=true;
+      jump.takeoffY=jump.y;
+      jump.vy=0;
+      jump.vx=(walk.x-x)/dt;
+      jump.vs=(walk.s-s)/dt;
+      jump.longStride=0;
+    }
     if(jump.airborne){
-      if(walk.x!==nx)jump.vx=0;
-      if(walk.s!==ns)jump.vs=0;
+      if(!risingBesideTarget){
+        if(walk.x!==nx)jump.vx=0;
+        if(walk.s!==ns)jump.vs=0;
+      }
       jump.y+=jump.vy*dt-.5*gravity*dt*dt;
       jump.vy-=gravity*dt;
-      jump.height=Math.max(0,jump.y-ground(walk.x,walk.s));
-      if(jump.height===0){
+      // Extend the legs towards the landing surface, including when stepping off a seat.
+      const descent=Math.min(1,Math.max(0,-jump.vy/2));
+      const poseFloor=jump.takeoffY+Math.max(0,floor-jump.takeoffY)*descent;
+      jump.height=Math.max(0,jump.y-poseFloor);
+      if(jump.y<=floor){
         jump.airborne=false;
         jump.landing=LANDING_TIME;
         walk.velocity=-jump.vx*Math.sin(walk.yaw)+jump.vs*Math.cos(walk.yaw);
-        if(jump.longStride>0)walk.velocity=Math.min(JOG_SPEED,walk.velocity);
+        if(jump.longStride>0 || assist?.vault)walk.velocity=Math.min(JOG_SPEED,walk.velocity);
+        if(assist && !assist.vault)walk.velocity=0;
+        assist=null;
       }
+    }
+    if(!jump.airborne){
+      jump.height=0;
+      jump.y=floor;
+      onProp=propTop>terrain;
     }
     walk.gait.update(walk,(walk.x-x)/dt,(walk.s-s)/dt,dt);
   }
@@ -129,6 +182,7 @@ export function makeShoreWalk(blocked,bike,ground=()=>0) {
   function reset(){
     walk.mode='bike';walk.park=walk.site=null;walk.velocity=walk.turnRate=0;
     jump.airborne=false;jump.height=jump.landing=0;
+    assist=null;
   }
-  return Object.assign(walk,{dismountSpot,dismount,move,leap,action,interact,reset});
+  return Object.assign(walk,{dismountSpot,dismount,move,leap,action,interact,reset,footGround});
 }

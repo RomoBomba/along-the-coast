@@ -1,8 +1,8 @@
 // Coordinates in metres relative to the centre of the model, with the same Y rotation as Three.js.
 export function modelRects({x,z,angle,scale=1},block){
   const c=Math.cos(angle),s=Math.sin(angle);
-  return (u,v,width,depth,turn=0)=>{
-    block(x+scale*(u*c+v*s),z+scale*(v*c-u*s),width*scale,depth*scale,angle+turn);
+  return (u,v,width,depth,turn=0,...surface)=>{
+    block(x+scale*(u*c+v*s),z+scale*(v*c-u*s),width*scale,depth*scale,angle+turn,...surface);
   };
 }
 

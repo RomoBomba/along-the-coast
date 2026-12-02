@@ -9,7 +9,7 @@ import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {addBuildingFootprints} from './town/building-footprints.js';
-import { walkerHits, bikeHits, landingHeight, boxObstacle, roadsidePost, ridingMargin } from './collision.js';
+import { walkerHits, walkerSupport, walkingTop, bikeHits, landingHeight, boxObstacle, roadsidePost, ridingMargin } from './collision.js';
 import {makeSignView} from './road-sign.js';
 import {makePostField} from './post-impact.js';
 
@@ -521,6 +521,20 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   variants.farmShade=variants.boatContact;
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
   Object.assign(meshParts,otherModels);
+  const modelBounds=new Map();
+  function boundsOf(key){
+    if(!modelBounds.has(key)){
+      const bounds=new T.Box3();
+      for(const [geometry,,,local] of meshParts[key]){
+        if(!geometry.boundingBox)geometry.computeBoundingBox();
+        const part=geometry.boundingBox.clone();
+        bounds.union(local ? part.applyMatrix4(local) : part);
+      }
+      modelBounds.set(key,bounds);
+    }
+    return modelBounds.get(key);
+  }
+  const looseProps=new Set(['shoreStoneA','shoreStoneB','farmBeds','yardBed','farmBucket','farmCan','campBag','campTrout']);
   const posts=makePostField(scene,makeSignView(meshParts));
   for(const key of ['korean-villa-block','corner-shop-block']){
     meshParts[key]=townModels[key].packed.children.map(part=>[part.geometry,part.material,part.castShadow,part.matrix,false]);
@@ -631,12 +645,17 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const buildings = [];
     const streetFronts = [];
     const palms = [];
-    const rideables = [];
+    const rideables = [], walkOnly=[], terrainTargets=[];
     const promenade=promenadeChunk(index,promenadeArt,group,buildings,obstacles,rideables);
     const clearOfBuildings = (x, s, padding) => !(urban && x>roadCenter(s)+3.8) && !nearDetour(route,x,s,padding) && buildings.every(({left,right,front,back}) =>
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const parked=[],seatPose=new T.Object3D();
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
+      if(looseProps.has(key)){
+        const {min,max}=boundsOf(key),dx=(min.x+max.x)*sx/2,dz=(min.z+max.z)*sz/2;
+        const c=Math.cos(yaw),n=Math.sin(yaw);
+        walkOnly.push(boxObstacle(x+dx*c+dz*n,start-z+dx*n-dz*c,(max.x-min.x)*sx,(max.z-min.z)*sz,yaw,y+max.y*sy));
+      }
       if(key in carUnits){
         seatPose.position.set(x,y,z);seatPose.rotation.set(tilt,yaw,curl,'YXZ');
         seatPose.scale.set(sx,sy,sz);seatPose.updateMatrix();
@@ -647,14 +666,14 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     };
     const solidBox = (key,x,y,z,width,height,depth,hue,yaw = 0) => {
       add(key,x,y,z,width,height,depth,hue,yaw);
-      const obstacle=boxObstacle(x,start-z,width,depth,yaw);
+      const obstacle=boxObstacle(x,start-z,width,depth,yaw,y+height/2);
       if (area?.kind==='cinema' || area?.kind==='station') obstacle.top=y+height/2;
       if (height<=.9) obstacle.kind='low-wall';
       obstacles.push(obstacle);
     };
     if(route?.kind==='highway')addRoadCutting(index,route,otherModels.routeCutting,group,rideables,promenade.meshes);
     if(route)addDetourScenery(index,route,add,obstacles,promenade.stops,markers);
-    const market=hasMarket ? addMarket(index,add,buildings,obstacles,rideSeed) : null;
+    const market=hasMarket ? addMarket(index,add,buildings,obstacles,rideSeed,key=>boundsOf(key).max.y) : null;
     if(market)promenade.stops.push(market);
     let herd,population=market?.population;
     if(hasFarm){
@@ -889,7 +908,18 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         if (localMatrix) dummy.matrix.multiply(localMatrix);
         batch.setMatrixAt(i,dummy.matrix);
         if (tinted) batch.setColorAt(i,color(hue));
-        if (rideable) rideables.push(rideableSurface(geometry,dummy.matrix,towerBase?y+2.02*sy:Infinity));
+        if (rideable){
+          const surface=rideableSurface(geometry,dummy.matrix,towerBase?y+2.02*sy:Infinity);
+          rideables.push(surface);
+          // Keep the triangle probe for the actual slope and the landing height.
+          if(key==='planter' || key==='rock' || key==='slab' || key==='reef'){
+            const {min,max}=geometry.boundingBox;
+            const width=(max.x-min.x)*sx*.48,depth=(max.z-min.z)*sz*.48;
+            const top=surfaceProbe(x,z,-Infinity,[surface]);
+            if(Math.min(width,depth)>.16 && Number.isFinite(top))
+              terrainTargets.push(boxObstacle(x,start-z,width,depth,yaw,top));
+          }
+        }
       }
       batch.castShadow = shadows && !gardenKeys.has(key) && (!(key in streetViewRange) || key==='bakery' || key==='basketHoop');
       batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
@@ -934,10 +964,13 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
 
     posts.attach(group,start,markers,promenade.meshes);
     scene.add(group);
+    const pedestrianObstacles=obstacles.flatMap(o=>o.walkParts??o).concat(walkOnly);
+    const walkSurfaces=pedestrianObstacles.filter(o=>walkingTop(o)!==undefined);
+    const jumpTargets=walkSurfaces.concat(terrainTargets);
     const landingObstacles=obstacles.filter(o=>o.top!==undefined);
     const routes=population?.routes??(city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[]);
     const residents=routes.length?makeResidents(group,routes,people.walkers,contacts,start,population?.canStep):null;
-    chunks.set(index,{group,parked,residents,markers,market,herd,interiorBatches,obstacles,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    chunks.set(index,{group,parked,residents,markers,market,herd,interiorBatches,obstacles,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -1056,12 +1089,29 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
       return null;
     },
-    blocksWalk(x,s) {
-      if(ridingMargin(s,x-roadCenter(s))<0 || posts.blocksWalk(x,s) || town.blocksWalk(x,s))return true;
+    nearbyJumpBoxes(s) {
+      const index=Math.floor(s/CHUNK),boxes=[...town.jumpBoxes()];
+      for(let i=index-1;i<=index+1;i++){
+        const part=chunks.get(i);
+        if(part)boxes.push(...part.jumpTargets);
+      }
+      return boxes;
+    },
+    walkSupportAt(x,s,y,radius) {
+      const index=Math.floor(s/CHUNK);
+      let floor=town.walkSupportAt(x,s,y,radius);
+      for(let i=index-1;i<=index+1;i++){
+        const part=chunks.get(i);
+        if(part)floor=Math.max(floor,walkerSupport(x,s,part.walkSurfaces,y,radius));
+      }
+      return floor;
+    },
+    blocksWalk(x,s,feetY) {
+      if(ridingMargin(s,x-roadCenter(s))<0 || posts.blocksWalk(x,s) || town.blocksWalk(x,s,feetY))return true;
       const index=Math.floor(s/CHUNK);
       for(let i=index-1;i<=index+1;i++){
         const part=chunks.get(i);
-        if(part && walkerHits(x,s,part.obstacles))return true;
+        if(part && walkerHits(x,s,part.pedestrianObstacles,.24,feetY))return true;
       }
       return false;
     },

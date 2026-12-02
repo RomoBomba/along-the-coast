@@ -1,3 +1,4 @@
+import {boxObstacle} from '../collision.js';
 import {modelRects} from './building-footprints.js';
 
 // Local X points inland, local +Z points back along the route. The district
@@ -14,14 +15,27 @@ export function addWheelFootprints(block){
   const rect=modelRects(wheelSite,block);
   for(const u of [-9.5,9.5])for(const v of [-4.4,4.4])rect(u,v,2.4,2);
   rect(-9,8,3,2.6);       // Ticket booth and plinth
-  rect(0,.3,9,7);         // Raised loading deck
-  rect(0,4.7,3.06,1.8);   // Short flight of steps, including handrails
+  const deckTop=.16+wheelSite.scale;
+  rect(0,.3,9,7,0,deckTop);
+  const steps=[];
+  const step=modelRects(wheelSite,(x,z,w,d,a,top)=>steps.push(boxObstacle(x,-z,w,d,a,top)));
+  for(let i=0;i<6;i++)step(0,3.95+i*.30,2.74,.30,0,.16+(6-i)*wheelSite.scale/6);
+  for(const u of [-1.46,1.46])step(u,4.7,.14,1.8,0,deckTop+1);
+  rect(0,4.7,3.06,1.8,0,undefined,steps);
 }
 // The GLB includes the pavement in front of the station, right up to the patrol bays.
 export function addPoliceStationFootprints(block){
   const rect=modelRects(policeStation,block);
   rect(0,-2.7,31.18,24.1); // building and enclosed rear yard, up to the street facade
-  rect(-1.63,10.85,11.92,3.2); // entrance steps, ramp and railing
+  const entrance=[];
+  const surface=modelRects(policeStation,(x,z,w,d,a,top)=>entrance.push(boxObstacle(x,-z,w,d,a,top)));
+  surface(-4.51,10.39,5.95,2.32,0,.15+.30*policeStation.scale);
+  surface(-4.51,11.58,5.95,.38,0,.15+.15*policeStation.scale);
+  // Wall and entrance glazing behind the landing, plus the rails beside the accessible ramp.
+  surface(-4.51,9.42,5.95,.33);
+  for(const v of [11.25,12.37])surface(1.40,v,5.6,.09,0,1.15);
+  for(let i=0;i<8;i++)surface(-1.25+i*.72,11.80,.72,1.04,0,.15+.24*(1-i/7));
+  rect(-1.63,10.85,11.92,3.2,0,undefined,entrance);
   rect(-7.79,12.25,.2,.2); // outer canopy post
   rect(5.31,10.85,.5,.5); // garage intercom
   for(const u of [6.06,10.72,14.77])rect(u,9.85,.17,.20);

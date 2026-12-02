@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {boxObstacle} from '../collision.js';
 import {box,slab,label,compact,pi,half} from './render.js';
 import {hotel,cinema} from './deco.js';
 import {streetLife} from './street-life.js';
@@ -68,7 +69,7 @@ function districtGround(scene){
 export function makeStreets(scene,city,renderer,art,parkVehicle){
   districtGround(scene);const P=(...a)=>city.place(...a),props=new T.Group(),trees=[];
   function old(key,x,z,angle=0,y=.15){const m=new T.Mesh(art[key].geometry,art.material);m.position.set(x,y,z);m.rotation.y=angle;m.castShadow=m.receiveShadow=true;scene.add(m);
-    for(const b of art[key].solids){city.block(x+b.x*Math.cos(angle)+b.z*Math.sin(angle),z-b.x*Math.sin(angle)+b.z*Math.cos(angle),b.w,b.d,angle+(b.yaw||0));}}
+    for(const b of art[key].solids){city.block(x+b.x*Math.cos(angle)+b.z*Math.sin(angle),z-b.x*Math.sin(angle)+b.z*Math.cos(angle),b.w,b.d,angle+(b.yaw||0),b.walkTop===undefined ? undefined : y+b.walkTop);}}
   old('cafe',14.8,55,-half);old('court',34,-92,half);old('court',54,11,-half);  // From north to south along the promenade.
   addWheelFootprints((...args)=>city.block(...args));
   P('hot-dog-cart',9.8,-94,.1);P('waste-bin',8.4,-90);P('telephone-booth',33.7,-110,half);
@@ -82,6 +83,7 @@ export function makeStreets(scene,city,renderer,art,parkVehicle){
   for(const zz of [-68,-64.4,-60.8,-57.2,-53.6,-50]){
     box(props,15.4,.019,zz,5.95,.015,.095,'#e4d3aa');
     box(props,17.97,.09,zz+1.75,.23,.15,1.55,'#c4b8a3');
+    city.walkOnly.push(boxObstacle(17.97,-zz-1.75,.23,1.55,0,.165));
   }
   hotel(scene,city,17,-6,-half);
   P('corner-shop-block',31.2,-17.9,half,.70);
@@ -135,6 +137,7 @@ export function makeStreets(scene,city,renderer,art,parkVehicle){
   for(const [x,z] of [[33,-103],[36,-41],[36,24],[36,59],[24,100],[68,-77],[66,16],[68,57],[67,96]])
     P('acacia',x,z,.2,.68,.15);
   for(const [x,z] of [[10,5.6],[10,-18],[52,-79],[36,-88],[52,11],[51,101]]){
+    city.walkOnly.push(boxObstacle(x,-z,2.48,1.33,0,.40));
     slab(props,x,.15,z,2.5,1.36,.25,.40,'#c9a489');P('flowers',x,z,.58,.74,.40,{solid:false,range:70});
   }
   for(const [x,z] of [[10,48],[9,-19],[19,58],[33,-86],[54,-72],[52,24]])P('banana',x,z,x,.75,.16,{range:85});

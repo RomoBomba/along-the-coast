@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { propWalkParts } from './prop-surfaces.js';
 import { boxObstacle } from './collision.js';
 import { surfaceHeightAt } from './road-surface.js';
 
@@ -101,7 +102,8 @@ function addKeeperYard(start,x,s,add,obstacles){
     [7.48,12.18,.64,1.80],
   ])plant('yardThorn',dx,dz,size,angle,-.035);
   plant('yardBlock',5.90,-6.30,1,.51,-.025);
-  obstacles.push({x:x+5.90,distance:s+6.30,radius:.23});
+  obstacles.push({x:x+5.90,distance:s+6.30,radius:.23,
+    walkParts:propWalkParts('yardBlock',x+5.90,s+6.30,surfaceHeightAt(x+5.90,s+6.30)-.025,.51)});
 }
 
 // Coordinates of openings follow the rebased lighthouse mesh. +Z is the front, toward decreasing road distance.
@@ -151,10 +153,11 @@ export function addKeeperHouse(start,x,s,base,add,obstacles,stops){
   const chairX=X(3.12),chairS=S(.58),chairYaw=-2.23,chairBase=floor+.008;
   const chairDepth=.86;
   add('keeperChair',chairX,chairBase,start-chairS,1,1,chairDepth,'#ffffff',chairYaw);
-  obstacles.push(boxObstacle(chairX,chairS,.72,.84*chairDepth,chairYaw));
+  obstacles.push({...boxObstacle(chairX,chairS,.72,.84*chairDepth,chairYaw),
+    walkParts:propWalkParts('keeperChair',chairX,chairS,chairBase,chairYaw,1,1,chairDepth)});
   const tx=X(2.75),tz=Z(-.86),top=floor+.007+.60;
   prop('keeperTable',2.75,-.86,floor+.007);
-  obstacles.push({x:tx,distance:S(-.86),radius:.36});
+  obstacles.push({x:tx,distance:S(-.86),radius:.36,walkParts:[boxObstacle(tx,S(-.86),.56,.56,0,top)]});
   for(const [key,dx,dz,yaw] of [['keeperBooks',-.19,.08,-.22],['keeperPot',.12,-.10,.48],['keeperMug',.16,.13,-.45]])
     add(key,tx+dx,top,tz+dz,1,1,1,'#ffffff',yaw);
 
@@ -162,15 +165,17 @@ export function addKeeperHouse(start,x,s,base,add,obstacles,stops){
   const wallFacing=-Math.PI/2;
   prop('keeperStand',4.79,1.95,floor,1,1,1,wallFacing);
   prop('keeperCandles',4.79,1.95,floor+.52,.92,.92,.92,wallFacing+.18);
-  obstacles.push(boxObstacle(X(4.79),S(1.95),.47,.39,wallFacing));
+  obstacles.push(boxObstacle(X(4.79),S(1.95),.47,.39,wallFacing,floor+.52));
   prop('keeperBookcase',4.91,-1.58,floor,.78,.64,.80,wallFacing);
   obstacles.push(boxObstacle(X(4.91),S(-1.58),1.26,.38,wallFacing));
 
   const stoneFloor=base+1.45*scale;
   prop('towerTable',-6.33,-2.00,stoneFloor,.93,.96,.93,-.12);
-  obstacles.push(boxObstacle(X(-6.33),S(-2.00),1.66,.82,-.12));
+  obstacles.push({...boxObstacle(X(-6.33),S(-2.00),1.66,.82,-.12),
+    walkParts:propWalkParts('towerTable',X(-6.33),S(-2.00),stoneFloor,-.12,.93,.96,.93)});
   prop('towerChair',-6.91,-.86,stoneFloor,1,1,1,2.94);
-  obstacles.push(boxObstacle(X(-6.91),S(-.86),.44,.49,2.94));
+  obstacles.push({...boxObstacle(X(-6.91),S(-.86),.44,.49,2.94),
+    walkParts:propWalkParts('towerChair',X(-6.91),S(-.86),stoneFloor,2.94)});
   // Hang the moss along the circular masonry ledge, following its tangent.
   for(const [angle,size] of [[-1.94,.65],[-2.36,.42]]){
     const radius=3.06;
