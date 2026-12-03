@@ -243,18 +243,23 @@ export function addBoatyard({add,group,obstacles,buildings,rideables,stops,beach
   part('yardSpeedboat',bx,1.23,bq,1,1,1,white);
   for(const [z,keel,sideHeight,angle] of [[-1.7,.73,.975,.42],[1.65,.944,1.395,.57]]){
     const q=bq-z;
+    const support=(offset,w,d,bottom,top)=>obstacles.push({
+      ...boxObstacle(origin+bx+offset,boatyardStart+q,w,d),bottom,top,
+    });
     timber(bx,.52,q,2.46,.18,.32,wood);
+    support(0,2.46,.32,.43,.61);
     timber(bx,(keel+.61)/2,q,.17,keel-.61,.28,'#66513f');
+    support(0,.17,.28,.61,keel);
     for(const side of [-1,1]){
       timber(bx+side*.86,.31,q,.18,.62,.24,wood,0,0,-side*.19);
+      support(side*.86,.25,.24,0,.62);
       const h=sideHeight-.625;
       timber(bx+side*.68,.61+h/2,q,.15,h,.24,wood);
       timber(bx+side*.68,sideHeight-.012,q,.32,.06,.36,'#635749',0,0,side*angle);
+      support(side*.68,.15,.24,.61,sideHeight);
+      support(side*.68,.30,.36,sideHeight-.11,sideHeight+.09);
     }
   }
-  // Hull narrows towards +Z. The two outboards extend beyond the transom.
-  for(const [z,w,d] of [[-4.02,1.78,1.32],[-2.08,2.51,2.62],[.41,2.57,2.38],[2.12,2.1,1.10],[3.07,1.65,.85],[3.78,.97,.63],[4.18,.38,.26]])
-    body(bx,bq-z,w,d);
 
   // A staggered stack of pallets leads onto the loading platform beside the hull.
   function pallet(x,q,w,d,h) {
@@ -305,8 +310,6 @@ export function addBoatyard({add,group,obstacles,buildings,rideables,stops,beach
   body(fx,fq,1.9,.84,tableFloor+.81,tableYaw);
   const bucketX=-29.48,bucketQ=59.0,bucketFloor=gravelTop(bucketX,bucketQ);
   part('campTrout',bucketX,bucketFloor,bucketQ,1,1,1,white,-.55);
-  // add() already supplies the pedestrian proxy for this shared prop.
-  obstacles.push({...boxObstacle(origin+bucketX,boatyardStart+bucketQ,.32,.30,-.55),walkParts:[]});
 
   part('boatContact',-68,WATER_LEVEL+.006,69.5,4.35,1,14.4,white,-.21);
   part('yardTrawler',-68,WATER_LEVEL,69.5,1,1,1,white,-.21);

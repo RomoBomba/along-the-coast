@@ -7,6 +7,7 @@ import {wheel} from './wheel.js';
 import {makeBus} from './bus.js';
 import {CINEMA_PERIOD,townOrigin,roadCenter} from '../coastline.js';
 import {bikeHits,walkerHits,walkerSupport,walkingTop} from '../collision.js';
+import {cameraSolids,townCameraShells} from '../follow-camera.js';
 import {backEdge,nearZ,farZ,motelWalkwayHeight} from './layout.js';
 
 export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial],walkers,contacts,trackCityBatch){
@@ -22,6 +23,7 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
     vehicles.push({model,driver,pose:new T.Matrix4().makeRotationY(yaw).setPosition(x,y,z)});
   }
   makeStreets(group,city,renderer,art,parkVehicle,trackCityBatch);city.finish(trackCityBatch);
+  const cameraSweep=cameraSolids(city.solids.concat(townCameraShells(group)));
   const residents=makeResidents(group,townResidents,walkers,contacts);
   const cityPose=new T.Matrix4();
   const spin=wheel(group,models['ferris-wheel']);
@@ -71,6 +73,9 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
     jumpBoxes(){return group.visible ? worldSurfaces : [];},
     walkSupportAt(x,s,y,radius){
       return local(x,s) ? walkerSupport(x-origin.x,s-origin.s,surfaces,y,radius) : -Infinity;
+    },
+    cameraFraction(x,y,s,dx,dy,ds,r){
+      return group.visible ? cameraSweep(x-origin.x,y,s-origin.s,dx,dy,ds,r) : 1;
     },
     blocksWalk(x,s,feetY){
       return group.visible && (walkerHits(x,s,[bus.pose.body]) ||

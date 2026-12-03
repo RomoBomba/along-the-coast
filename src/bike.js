@@ -7,9 +7,9 @@ import vintage from './assets/bikes/vintage.glb';
 
 // Cockpit offsets are metres above and behind the midpoint of the rider's wrists.
 export const bikes = [
-  {id:'chopper', name:'Chopper', url:chopper, seat:[.615,.47], peg:[.25,.308,-.46], grip:[.367,.583,.119], cockpitOffset:[.21,.33]},
-  {id:'cruiser', name:'Cruiser Motorcycle', url:cruiser, seat:[.71,.33], peg:[.23,.275,-.21], grip:[.395,.469,-.156], cockpitOffset:[.11,.25]},
-  {id:'vintage', name:'Vintage Motorcycle', url:vintage, seat:[.752,.416], peg:[.205,.22,-.106], grip:[.341,.336,-.142], cockpitOffset:[.19,.32]},
+  {id:'chopper', name:'Chopper', url:chopper, seat:[.615,.47], peg:[.25,.308,-.46], grip:[.367,.583,.119], gripAxis:[.505,.303,-.808], gripRadius:.020, cockpitOffset:[.21,.33]},
+  {id:'cruiser', name:'Cruiser Motorcycle', url:cruiser, seat:[.71,.33], peg:[.23,.275,-.21], grip:[.395,.469,-.156], gripAxis:[.466,.242,-.851], gripRadius:.019, cockpitOffset:[.11,.25]},
+  {id:'vintage', name:'Vintage Motorcycle', url:vintage, seat:[.752,.416], peg:[.205,.22,-.106], grip:[.341,.336,-.142], gripAxis:[.434,.196,-.879], gripRadius:.018, cockpitOffset:[.19,.32]},
 ];
 
 // Slices are measured once per bike. A tyre, a grip and an exhaust can pass
@@ -17,6 +17,7 @@ export const bikes = [
 function footprint(model) {
   const full=new Map(), low=new Map(), body=new Map(), upper=new Map(), mirrors=new Map();
   const postLayers=new Map();
+  const heightLayers=new Map();
   const point=new T.Vector3();
   function include(bins,bin,x,s) {
     let box=bins.get(bin);
@@ -31,6 +32,9 @@ function footprint(model) {
       point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);
       const s=-point.z, bin=Math.floor(s/.12);
       include(full,bin,point.x,s);
+      const band=Math.floor(point.y/.10);
+      if(!heightLayers.has(band))heightLayers.set(band,new Map());
+      include(heightLayers.get(band),bin,point.x,s);
       if (point.y<=.76) {
         include(low,bin,point.x,s);
         const layer=Math.floor(point.y/.10);
@@ -50,7 +54,8 @@ function footprint(model) {
   const reach=Math.max(...fullParts.map(([left,right,rear,front])=>
     Math.hypot(Math.max(-left,right),Math.max(-rear,front))));
   const postBands=Array.from(postLayers,([layer,bins])=>({bottom:layer*.10,parts:slices(bins)}));
-  return {reach,fullParts,postBands,lowParts:slices(low),bodyParts:slices(body),upperParts:slices(upper),mirrorParts:slices(mirrors)};
+  const heightBands=Array.from(heightLayers,([layer,bins])=>({bottom:layer*.10,top:(layer+1)*.10,parts:slices(bins)}));
+  return {reach,fullParts,postBands,heightBands,lowParts:slices(low),bodyParts:slices(body),upperParts:slices(upper),mirrorParts:slices(mirrors)};
 }
 
 async function loadBike(spec,mirrorGlass) {

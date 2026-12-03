@@ -136,13 +136,19 @@ export function addKeeperHouse(start,x,s,base,add,obstacles,stops){
     obstacles.push(boxObstacle(passageX,S(z),depth,lining*scale));
   }
   add('keeperLining',passageX,base+(head+.11)*scale,Z(0),depth,2*(halfOpening+lining)*scale,.22*scale,'#c3b4a2',0,Math.PI/2);
-  // Line the exposed cut edges and fit a knob to each open leaf.
+  // Line the exposed cut edges of both entrances.
   for(const [cx,z,bottom,top] of [[1.26,3.16,1.95,4.20],[-5.985,3.28,1.45,4.03]]){
     for(const side of [-1,1])add('concrete',X(cx+side*.747),base+(bottom+top)*scale/2,Z(z),
       .072,(top-bottom)*scale,.19,'#6f6460');
     add('concrete',X(cx),base+(top+.045)*scale,Z(z),1.59*scale,.085,.22,'#786c61');
-    add('round',X(cx-.72-1.14),base+(bottom+1.08)*scale,Z(z+.58),.066,.063,.066,'#bca06e',0,Math.PI/2);
   }
+  // The cottage leaf swings out over the porch. Its knob and footprint follow the baked hinge.
+  const swing=Math.PI/3,c=Math.cos(swing),n=Math.sin(swing);
+  const hingeX=.615,hingeZ=3.26,width=1.40;
+  add('round',X(hingeX+1.14*c-.061*n),base+3.03*scale,Z(hingeZ+1.14*n+.061*c),
+    .066,.063,.066,'#bca06e',-swing,Math.PI/2);
+  obstacles.push(boxObstacle(X(hingeX+width*c/2),S(hingeZ+width*n/2),width*scale,.052*scale,-swing));
+  add('round',X(-7.845),base+2.53*scale,Z(3.86),.066,.063,.066,'#bca06e',0,Math.PI/2);
   function prop(key,u,v,y,sx=1,sy=sx,sz=sx,yaw=0){
     add(key,X(u),y,Z(v),sx,sy,sz,'#ffffff',yaw);
   }
@@ -199,11 +205,9 @@ export function addHighwayCamp(start,x,s,add,obstacles,stops){
   }
   const tentFloor=place('campTent',-2,-1.6,1.15,.32);
   add('boatContact',x-2,tentFloor+.018,start-s-1.6,1.51,1,1.03,'#ffffff',.32);
-  obstacles.push(boxObstacle(x-2,s+1.6,2.22,1.41,.32));
   const y=place('campRing',1.35,1.1,1.08,-.26);
   add('boatContact',x+1.35,y+.014,start-s+1.1,.72,1,.70,'#ffffff');
   flames(add,'campFlame',x+1.35,y+.09,start-s+1.1,.72,.63);
-  obstacles.push({x:x+1.35,distance:s-1.1,radius:.45});
   place('campBag',-1.0,-.45,1,.51);
   place('campTrout',.55,2.36,1,-.38);
   place('campFilter',.12,2.52,1,.77);

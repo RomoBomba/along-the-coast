@@ -64,40 +64,59 @@ function seatRider(model,bike) {
   const headYawAxis=axisY.clone().applyQuaternion(rotation(head.parent).invert());
   const arms=[];
   // Cover the full fork travel on all bikes, including tight city turns.
-  const poseAngleStep=.08, poseStepsPerSide=7;
+  const poseAngleStep=.025, poseStepsPerSide=22;
   for(const [side,sign] of [['R',1],['L',-1]]) {
     const limb=name=>bone(side+'_'+name);
     const foot=limb('Foot'), footQ=rotation(foot);
     bendLimb(limb('Thigh'),limb('Calf'),foot,new T.Vector3(sign*spec.peg[0],spec.peg[1]+.095,spec.peg[2]+.075),new T.Vector3(sign*.33,.10,-1));
     setWorldRotation(foot,footQ);
 
-    const upper=limb('UpperArm'), lower=limb('Forearm'), hand=limb('Hand');
+    const clavicle=limb('Clavicle'),upper=limb('UpperArm'), lower=limb('Forearm'), hand=limb('Hand');
+    const armReach=point(upper).distanceTo(point(lower))+point(lower).distanceTo(point(hand))-.001;
     const digit=i=>limb('Finger'+i);
-    const palm=point(digit(2)).sub(point(hand)).normalize();
+    const palm=point(digit(1)).lerp(point(digit(4)),.5).sub(point(hand));
     const across=point(digit(1)).sub(point(digit(4))).normalize();
-    const rest=basis(palm,across).invert().multiply(rotation(hand));
-    const joints=[upper,lower,hand], initial=joints.map(j=>j.quaternion.clone()), poses=[];
+    const palmLength=palm.length();
+    const rest=basis(palm.normalize(),across).invert().multiply(rotation(hand));
+    // Work around the actual rubber cylinder. The knuckles sit over its
+    // forward edge and the wrist stays behind them, tangent to the grip.
+    const [gx,gy,gz]=spec.gripAxis;
+    const axis=new T.Vector3(-sign*gx,gy,gz).normalize();
+    const up=axisY.clone().addScaledVector(axis,-axis.y).normalize();
+    const forward=axis.clone().cross(up).multiplyScalar(sign);
+    const wristOffset=up.clone().multiplyScalar(spec.gripRadius+.010).addScaledVector(forward,.015-palmLength);
+    const handRotation=basis(forward,axis).multiply(rest);
+    const joints=[clavicle,upper,lower,hand], initial=joints.map(j=>j.quaternion.clone()), poses=[];
     // Close the fingers towards the palm; their bend direction is set in
     // world space once the hand is resting on the straight handlebar.
     for(let step=-poseStepsPerSide;step<=poseStepsPerSide;step++) {
       const yaw=step*poseAngleStep;
       joints.forEach((j,i)=>j.quaternion.copy(initial[i]));
-      upper.updateWorldMatrix(true,true);
+      clavicle.updateWorldMatrix(true,true);
       const grip=grips.get(sign);
-      const wrist=grip.clone().add(new T.Vector3(-sign*.013,.013,.089)).applyAxisAngle(axisY,yaw).add(fork.position);
+      const wrist=grip.clone().add(wristOffset).applyAxisAngle(axisY,yaw).add(fork.position);
+      // On full lock the far hand also needs the shoulder to reach forward.
+      if(point(upper).distanceTo(wrist)>armReach){
+        const pivot=point(clavicle),shoulder=point(upper).sub(pivot),target=wrist.clone().sub(pivot);
+        const a=shoulder.length(),d=target.length(),angle=shoulder.angleTo(target);
+        const allowed=Math.acos(T.MathUtils.clamp((a*a+d*d-armReach*armReach)/(2*a*d),-1,1));
+        if(angle>allowed){
+          const turn=new T.Quaternion().setFromUnitVectors(shoulder.normalize(),target.normalize());
+          const reach=new T.Quaternion().slerp(turn,1-allowed/angle);
+          setWorldRotation(clavicle,reach.multiply(rotation(clavicle)));
+        }
+      }
       bendLimb(upper,lower,hand,wrist,new T.Vector3(sign*.7,-1,.33));
-      const alongBar=new T.Vector3(-sign,.13,-.39).normalize().applyAxisAngle(axisY,yaw);
-      const fingers=new T.Vector3(sign*.20,.17,-1).normalize().applyAxisAngle(axisY,yaw);
-      setWorldRotation(hand,basis(fingers,alongBar).multiply(rest));
+      setWorldRotation(hand,new T.Quaternion().setFromAxisAngle(axisY,yaw).multiply(handRotation));
       if(step===0) {
         for(let i=1;i<=4;i++) {
           const base=digit(i), mid=digit(i+'1'), tip=digit(i+'2');
-          aim(base,mid,point(base).add(new T.Vector3(sign*.08,-.50,-.86)));
-          aim(mid,tip,point(mid).add(new T.Vector3(-sign*.1,-1,.30)));
+          aim(base,mid,point(base).addScaledVector(forward,.56).addScaledVector(up,-.83));
+          aim(mid,tip,point(mid).addScaledVector(forward,-.62).addScaledVector(up,-.78));
         }
         const thumb=digit(0),mid=digit('01'),tip=digit('02');
-        aim(thumb,mid,point(thumb).add(new T.Vector3(-sign*.62,-.76,-.20)));
-        aim(mid,tip,point(mid).add(new T.Vector3(sign*.27,-.70,-.63)));
+        aim(thumb,mid,point(thumb).addScaledVector(axis,.50).addScaledVector(up,-.86));
+        aim(mid,tip,point(mid).addScaledVector(forward,.80).addScaledVector(up,-.60));
       }
       poses.push(joints.map(j=>j.quaternion.clone()));
     }
@@ -108,7 +127,7 @@ function seatRider(model,bike) {
     const last=2*poseStepsPerSide;
     const t=T.MathUtils.clamp(yaw/poseAngleStep+poseStepsPerSide,0,last);
     const i=Math.min(last-1,Math.floor(t));
-    for(const {joints,poses} of arms)for(let j=0;j<3;j++)
+    for(const {joints,poses} of arms)for(let j=0;j<joints.length;j++)
       joints[j].quaternion.slerpQuaternions(poses[i][j],poses[i+1][j],t-i);
     head.quaternion.copy(yawQ.setFromAxisAngle(headYawAxis,look)).multiply(headRest);
   };
@@ -277,10 +296,10 @@ function prepareCockpitMesh(mesh) {
     armCount=arms.length;
   }
   mesh.onBeforeRender=(_renderer,_scene,camera)=>{
-    if(camera.userData.cockpit) geometry.setDrawRange(0,armCount);
+    if(camera.userData.cockpit || camera.userData.closeToRider) geometry.setDrawRange(0,armCount);
   };
   mesh.onAfterRender=(_renderer,_scene,camera)=>{
-    if(camera.userData.cockpit) geometry.setDrawRange(0,Infinity);
+    if(camera.userData.cockpit || camera.userData.closeToRider) geometry.setDrawRange(0,Infinity);
   };
 }
 

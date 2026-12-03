@@ -226,6 +226,8 @@ function run(sceneryModels,townModels) {
   const drivingKeys = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD']);
   const key = (first,second) => pressed.has(first) || pressed.has(second);
   const camAim = new T.Vector3();
+  const followAnchor=new T.Vector3();
+  let followFraction=1;
 
   function updateProjection(width=Math.max(1,stage.clientWidth),height=Math.max(1,stage.clientHeight)) {
     camera.clearViewOffset();
@@ -881,6 +883,21 @@ function run(sceneryModels,townModels) {
     }
     if(state!=='intro' && walk.mode==='bike' && !camera.userData.cockpit && Math.abs(lateral)>ROAD)
       camera.position.y=Math.max(camera.position.y,surfaceHeightAt(camera.position.x,distance-camera.position.z)+.85);
+    const externalView=walk.mode==='bike' ? !camera.userData.cockpit : walker.visible;
+    camera.userData.closeToRider=false;
+    if(state!=='intro' && externalView){
+      const height=walk.mode==='bike'?y+1.48:walker.position.y+(walk.mode==='seated'?.90:1.55);
+      followAnchor.set(viewerX,height,0);
+      const nearHalfHeight=camera.near*Math.tan(T.MathUtils.degToRad(camera.fov/2));
+      const clearance=.04+Math.hypot(camera.near,nearHalfHeight,nearHalfHeight*camera.aspect);
+      const limit=world.cameraFraction(viewerX,height,viewerS,camera.position.x-viewerX,camera.position.y-height,-camera.position.z,clearance);
+      followFraction=Math.min(limit,damp(followFraction,limit,7,dt));
+      camera.position.lerp(followAnchor,1-followFraction);
+      if(camera.position.distanceToSquared(followAnchor)<.32**2){
+        if(walk.mode==='bike')camera.userData.closeToRider=true;
+        else walker.visible=false;
+      }
+    }else followFraction=1;
     camera.lookAt(camAim);
     if(camera.userData.cockpit) camera.rotateZ(bike.lean.rotation.z*.22);
     world.drawRoadUsers(traffic.cars,viewerS,rideTime,camera);

@@ -106,7 +106,10 @@ export function walkingTop(obstacle) {
 }
 
 export function walkerHits(x,s,obstacles,radius=.24,feetY=-Infinity) {
-  return obstacles.some(o=>!o.overhead && !(walkingTop(o)<=feetY+1e-5) && (o.radius!==undefined
+  return obstacles.some(o=>o.pieces
+    ? Math.abs(x-o.x)<o.reach+radius && Math.abs(s-o.distance)<o.reach+radius && o.pieces.some(p=>
+      feetY<p.top && (!Number.isFinite(feetY) || feetY+1.75>p.bottom) && diskHitsBox(x,s,radius*radius,p))
+    : !o.overhead && !(walkingTop(o)<=feetY+1e-5) && (o.radius!==undefined
     ? Math.hypot(x-o.x,s-o.distance)<radius+o.radius
     : diskHitsBox(x,s,radius*radius,o)));
 }
@@ -139,6 +142,11 @@ export function walkerHitsBike(x,s,park,profile,radius=.20) {
 function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
   const reach=profile?.reach ?? 1.7;
   const full=profile?.fullParts ?? fallbackFullParts;
+  if(obstacle.pieces){
+    if(Math.abs(x-obstacle.x)>reach+obstacle.reach || Math.abs(distance-obstacle.distance)>reach+obstacle.reach)return false;
+    return obstacle.pieces.some(p=>(baseY===undefined || (baseY<p.top && baseY+1.75>p.bottom)) &&
+      overlapsBike(x,distance,cos,sin,p,profile,baseY));
+  }
   if (obstacle.sections) {
     return carHitsBike(x,distance,cos,sin,obstacle,profile);
   }
@@ -147,11 +155,21 @@ function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
     const radius=obstacle.radius;
     if (Math.abs(dx)>reach+radius || Math.abs(ds)>reach+radius) return false;
     const across=dx*cos+ds*sin, along=ds*cos-dx*sin;
+    if(obstacle.bottom!==undefined && baseY!==undefined && profile?.heightBands)
+      return profile.heightBands.some(({bottom,top,parts})=>baseY+bottom<obstacle.top && baseY+top>obstacle.bottom &&
+        diskHitsBikeParts(across,along,radius,parts));
     return diskHitsBikeParts(across,along,radius,full);
   }
   const oc=obstacle.cos??1, os=obstacle.sin??0;
   const across=dx*oc+ds*os, along=ds*oc-dx*os;
   if (Math.abs(across)>obstacle.halfWidth+reach || Math.abs(along)>obstacle.halfDepth+reach) return false;
+  if(obstacle.bottom!==undefined && !obstacle.overhead && baseY!==undefined && profile?.heightBands){
+    const c=cos*oc+sin*os,n=sin*oc-cos*os;
+    return profile.heightBands.some(({bottom,top,parts})=>baseY+bottom<obstacle.top && baseY+top>obstacle.bottom &&
+      boxHitsParts(across,along,c,n,obstacle.halfWidth,obstacle.halfDepth,parts)) ||
+      (baseY+1.75>obstacle.bottom && baseY+.72<obstacle.top &&
+        boxHitsParts(across,along,c,n,obstacle.halfWidth,obstacle.halfDepth,seatedRider));
+  }
   if(obstacle.kind==='roadside-post' && profile?.postBands && baseY!==undefined){
     return profile.postBands.some(({bottom,parts})=>baseY+bottom<obstacle.top &&
       boxHitsParts(across,along,cos*oc+sin*os,sin*oc-cos*os,obstacle.halfWidth,obstacle.halfDepth,parts));

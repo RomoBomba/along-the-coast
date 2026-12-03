@@ -145,7 +145,7 @@ export function makeStreets(scene,city,renderer,art,parkVehicle,trackCityBatch){
   for(const [x,z] of [[10,48],[9,-19],[19,58],[33,-86],[54,-72],[52,24]])P('banana',x,z,x,.75,.16,{range:85});
   // A planted garden boundary behind the last houses, then rolling coastal scrub.
   for(const [a,b] of [[-125,-84],[-78,115]]){
-    box(props,75,.65,(a+b)/2,.36,1.45,b-a,'#c9b995');city.block(75,(a+b)/2,.36,b-a);
+    box(props,75,.65,(a+b)/2,.36,1.45,b-a,'#c9b995');city.block(75,(a+b)/2,.36,b-a,0,.65+1.45/2);
   }
   const grove=[];
   for(let z=-120.5;z<=113;z+=9.5){

@@ -12,6 +12,8 @@ import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {addBuildingFootprints} from './town/building-footprints.js';
 import { walkerHits, walkerSupport, walkingTop, bikeHits, landingHeight, boxObstacle, roadsidePost, ridingMargin } from './collision.js';
+import {fitContact,placeContact} from './fitted-contact.js';
+import {cameraShell,cameraSolids} from './follow-camera.js';
 import {makeSignView} from './road-sign.js';
 import {makePostField} from './post-impact.js';
 
@@ -551,7 +553,13 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     }
     return modelBounds.get(key);
   }
-  const looseProps=new Set(['shoreStoneA','shoreStoneB','farmBeds','yardBed','farmBucket','farmCan','campBag','campTrout']);
+  const looseProps=new Set(['shoreStoneA','shoreStoneB','farmBeds','yardBed','farmBucket','farmCan','campBag']);
+  const fitted={
+    yardSpeedboat:fitContact(meshParts.yardSpeedboat,.18),
+    campTent:fitContact(meshParts.campTent,.10),
+  };
+  const buildingShells=new Set(['routeTower','farmBarn','marketHall','marketPartition','yardRoof','buildingSite',
+    'korean-villa-block','corner-shop-block','bakery','gasKiosk','pumpRoof']);
   const posts=makePostField(scene,makeSignView(meshParts));
   for(const key of ['korean-villa-block','corner-shop-block']){
     meshParts[key]=townModels[key].packed.children.map(part=>[part.geometry,part.material,part.castShadow,part.matrix,false]);
@@ -561,7 +569,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   const contactTransform=new T.Matrix4().makeScale(.80,1,1.96).setPosition(0,.040,0);
   meshParts.watercraft=[...otherModels.watercraft,[...variants.boatContact,contactTransform,false]];
   const gardenKeys=new Set(['acacia','cypress','floweringShrub']);
-  const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef','courtFloor','keeperFloor']);
+  const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef','courtFloor','keeperFloor','campRing']);
   const pavement=asphaltTexture();
   const beach = beachMaterial(travel,pavement);
   const lotMaterials={};
@@ -599,6 +607,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const inlandStop=inlandRoute || hasFarm || hasMarket || area?.kind==='station' || area?.kind==='cinema';
     const group = new T.Group();
     const obstacles=[], markers=[];
+    const shells=[];
     const urban=townFirstChunk(index),origin=urban?townOrigin(Math.floor(index/36)):null;
     const ground = new T.Mesh(strips(
       [SAND_STRIP.columns],start,CHUNK,SAND_STRIP.maxStep,groundHeight,
@@ -669,6 +678,12 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const parked=[],seatPose=new T.Object3D();
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
+      if(fitted[key])obstacles.push(placeContact(fitted[key],x,start-z,y,sx,yaw));
+      if(key==='campTrout'){
+        const {max}=boundsOf(key);
+        obstacles.push({x,distance:start-z,radius:.15*sx,bottom:y,top:y+max.y*sy,
+          walkParts:[boxObstacle(x,start-z,.30*sx,.30*sz,yaw,y+max.y*sy)]});
+      }
       if(looseProps.has(key)){
         const {min,max}=boundsOf(key),dx=(min.x+max.x)*sx/2,dz=(min.z+max.z)*sz/2;
         const c=Math.cos(yaw),n=Math.sin(yaw);
@@ -943,6 +958,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         dummy.scale.set(sx,sy,sz);
         dummy.updateMatrix();
         if (localMatrix) dummy.matrix.multiply(localMatrix);
+        if(buildingShells.has(key))shells.push(cameraShell(geometry,dummy.matrix,start));
         batch.setMatrixAt(i,dummy.matrix);
         if (tinted) batch.setColorAt(i,color(hue));
         if (rideable){
@@ -1012,7 +1028,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const landingObstacles=obstacles.filter(o=>o.top!==undefined);
     const routes=population?.routes??(city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[]);
     const residents=routes.length?makeResidents(group,routes,people.walkers,contacts,start,population?.canStep):null;
-    chunks.set(index,{group,parked,residents,markers,market,herd,interiorBatches,obstacles,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    const cameraSweep=cameraSolids(obstacles.concat(shells));
+    chunks.set(index,{group,parked,residents,markers,market,herd,interiorBatches,obstacles,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -1148,6 +1165,15 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         if(part)floor=Math.max(floor,walkerSupport(x,s,part.walkSurfaces,y,radius));
       }
       return floor;
+    },
+    cameraFraction(x,y,s,dx,dy,ds,r){
+      let limit=town.cameraFraction(x,y,s,dx,dy,ds,r);
+      const current=Math.floor(s/CHUNK);
+      for(let i=current-1;i<=current+1;i++){
+        const chunk=chunks.get(i);
+        if(chunk)limit=chunk.cameraSweep(x,y,s,dx,dy,ds,r,limit);
+      }
+      return limit;
     },
     blocksWalk(x,s,feetY) {
       if(ridingMargin(s,x-roadCenter(s))<0 || posts.blocksWalk(x,s) || town.blocksWalk(x,s,feetY))return true;
