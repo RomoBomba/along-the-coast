@@ -1,7 +1,7 @@
 import {loadTownModels} from './town/render.js';
 import { makeTraffic } from './traffic.js';
 import * as T from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { loadCoastalLight, coastalLooks, radianceScale } from './coastal-light.js';
 import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
@@ -52,7 +52,7 @@ musicButton.addEventListener('click',() => showMusic(music.hidden));
 byId('close-music').addEventListener('click',() => { showMusic(false); musicButton.focus(); });
 const radio=initRadio(() => showMusic(true));
 
-function run(sceneryModels,townModels) {
+function run(sceneryModels,townModels,coastalMaps) {
   const renderer = new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -96,13 +96,6 @@ function run(sceneryModels,townModels) {
   const hemisphere = new T.HemisphereLight();
   scene.add(hemisphere);
 
-  const envMap = new T.PMREMGenerator(renderer);
-  const environment = new RoomEnvironment();
-  scene.environment = envMap.fromScene(environment,.045).texture;
-  scene.environmentIntensity = .31;
-  environment.dispose();
-  envMap.dispose();
-
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(1024,1024);
   sunLight.shadow.camera.left = -28;
@@ -115,31 +108,35 @@ function run(sceneryModels,townModels) {
   sunLight.shadow.camera.updateProjectionMatrix();
   sunLight.shadow.bias = -.00018;
   sunLight.shadow.normalBias = .036;
-  sunLight.shadow.radius = 1.2;
+  sunLight.shadow.radius = 1.65;
   scene.add(sunLight,sunLight.target);
 
   const sunVector = new T.Vector3();
+  const shadowRight=new T.Vector3(),shadowUp=new T.Vector3(),absoluteTarget=new T.Vector3();
+  const shadowCamera=sunLight.shadow.camera;
+  const texelX=(shadowCamera.right-shadowCamera.left)/sunLight.shadow.mapSize.x;
+  const texelY=(shadowCamera.top-shadowCamera.bottom)/sunLight.shadow.mapSize.y;
+  function placeSun(x,z,viewerS){
+    // Snap to the shadow texels in absolute coordinates as the coast scrolls past.
+    absoluteTarget.set(x,0,z-viewerS);
+    const u=absoluteTarget.dot(shadowRight),v=absoluteTarget.dot(shadowUp);
+    const target=sunLight.target.position.set(x,0,z);
+    target.addScaledVector(shadowRight,Math.round(u/texelX)*texelX-u);
+    target.addScaledVector(shadowUp,Math.round(v/texelY)*texelY-v);
+    sunLight.position.copy(target).add(sunVector);
+  }
   const fill = new T.DirectionalLight();
-  fill.position.set(8,5,4);
+  fill.position.set(-8,6,3);
   scene.add(fill);
-  const looks = {
-    gold: {
-      index:0, sunY:.041, sky:'#e3d2d8', ground:'#a16d57', key:'#ffc381', fill:'#e6c3a3',
-      hemiPower:.88, keyPower:2.80, fillPower:.21, fog:'#dfac8f', density:.0046, exposure:1.02, environment:.25,
-      water:{deep:'#397e85', shallows:'#75a499', farWater:'#ab9790', beachGlow:'#987b6b', foam:'#f6dbc1', gold:'#ffcc73', mist:'#eeb181'},
-    },
-    arcade: {
-      index:1, sunY:.032, sky:'#b2a4e5', ground:'#735a80', key:'#ffabaf', fill:'#a4a6ff',
-      hemiPower:.85, keyPower:1.42, fillPower:.51, fog:'#bd829f', density:.0058, exposure:.91, environment:.18,
-      water:{deep:'#283d64', shallows:'#6d7292', farWater:'#82759e', beachGlow:'#675174', foam:'#d9c8da', gold:'#ff8b93', mist:'#b378a4'},
-    },
-  };
   const lookInputs = document.querySelectorAll('input[name="sunset-look"]');
   function selectLook(id) {
-    const preset = looks[id];
+    const preset = coastalLooks[id];
     sky.material.uniforms.dome.value = sky.userData.maps[preset.index];
+    sky.material.uniforms.pinkSky.value = preset.index;
     sunset.set(-.46947,preset.sunY,-.88295).normalize();
     sunVector.copy(sunset).multiplyScalar(95);
+    shadowRight.set(sunset.z,0,-sunset.x).normalize();
+    shadowUp.crossVectors(sunset,shadowRight).normalize();
     hemisphere.color.set(preset.sky);
     hemisphere.groundColor.set(preset.ground);
     hemisphere.intensity = preset.hemiPower;
@@ -150,7 +147,8 @@ function run(sceneryModels,townModels) {
     scene.fog.color.set(preset.fog);
     scene.fog.density = preset.density;
     renderer.toneMappingExposure = preset.exposure;
-    scene.environmentIntensity = preset.environment;
+    scene.environment = coastalMaps[preset.index];
+    scene.environmentIntensity = preset.environment*radianceScale;
     for (const [key,value] of Object.entries(preset.water)) water.material.uniforms[key].value.set(value);
     for (const input of lookInputs) input.checked = input.value === id;
     document.body.dataset.sunset = id;
@@ -792,6 +790,7 @@ function run(sceneryModels,townModels) {
     previousTime=Math.max(ms,previousTime);
     const dt=Math.min(frameDt,.2);
     timeUniform.value+=dt;
+    sky.material.uniforms.cloudDrift.value=.014*Math.sin(timeUniform.value*.009);
     if(state==='ride' && !document.hidden){
       rideClock.advance(frameDt,stepRide);
       if(walk.mode==='bike'){
@@ -903,9 +902,8 @@ function run(sceneryModels,townModels) {
     if(camera.userData.cockpit) camera.rotateZ(bike.lean.rotation.z*.22);
     world.drawRoadUsers(traffic.cars,viewerS,rideTime,camera);
     sky.position.copy(camera.position);
-    if(walk.mode!=='bike' || (viewerX>center+ROAD && townAt(viewerS)))sunLight.target.position.set(viewerX,0,0);
-    else sunLight.target.position.set(center,0,-9);
-    sunLight.position.copy(sunLight.target.position).add(sunVector);
+    if(walk.mode!=='bike' || (viewerX>center+ROAD && townAt(viewerS)))placeSun(viewerX,0,viewerS);
+    else placeSun(center,-9,viewerS);
     renderer.render(scene,camera);
 
     if(state==='ride' && !document.hidden && frameDt>0 && frameDt<.25 && driveTime>2){
@@ -936,7 +934,7 @@ function run(sceneryModels,townModels) {
   requestAnimationFrame(frame);
 }
 
-Promise.all([loadSceneryModels(),loadTownModels()]).then(([scenery,town])=>run(scenery,town)).catch(error=>{
+Promise.all([loadSceneryModels(),loadTownModels(),loadCoastalLight()]).then(([scenery,town,light])=>run(scenery,town,light)).catch(error=>{
   console.error(error);
   byId('go').disabled=true;
   byId('fault').hidden=false;

@@ -19,6 +19,7 @@ import {makePostField} from './post-impact.js';
 
 import goldSkyURL from './assets/gold-sky.jpg';
 import arcadeSkyURL from './assets/arcade-sky.jpg';
+import { coastalSkyGLSL } from './coastal-sky.js';
 import ripplesURL from './assets/water-ripples.png';
 import asphaltURL from './assets/asphalt.jpg';
 import { makePromenadeArt } from './promenade-art.js';
@@ -75,26 +76,25 @@ export function makeSky() {
     side: T.BackSide,
     depthWrite: false,
     toneMapped: false,
-    uniforms: { dome:{value:maps[0]} },
+    uniforms: { dome:{value:maps[0]},cloudDrift:{value:0},pinkSky:{value:0} },
     vertexShader: `
-      varying vec3 ray;
+      varying vec2 domeUv;
       void main() {
-        ray = position;
+        domeUv=vec2(.25-uv.x,(3.14159265*(uv.y-.5)+.08)/1.65079633);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
       }
     `,
     fragmentShader: `
-      varying vec3 ray;
-      uniform sampler2D dome;
-      ${skyUvGLSL}
+      varying vec2 domeUv;
+      ${coastalSkyGLSL}
       void main() {
-        gl_FragColor=vec4(texture2D(dome,skyUv(normalize(ray))).rgb,1.);
+        gl_FragColor=vec4(sampleCoastalSky(domeUv),1.);
       }
     `,
   });
   const sky = new T.Mesh(new T.SphereGeometry(1450,32,16),material);
   sky.frustumCulled = false;
-  sky.renderOrder = -10;
+  sky.renderOrder = 9;
   sky.userData.maps = maps;
   return sky;
 }
@@ -102,7 +102,7 @@ export function makeSky() {
 // The mirrors share the active sunset panorama, with no second scene render.
 export function makeMirrorGlass(sky) {
   return new T.ShaderMaterial({
-    uniforms:{dome:sky.material.uniforms.dome},toneMapped:false,side:T.BackSide,
+    uniforms:sky.material.uniforms,toneMapped:false,side:T.BackSide,
     vertexShader:`
       varying vec3 eyeRay,glassNormal;
       void main(){
@@ -115,15 +115,15 @@ export function makeMirrorGlass(sky) {
       }`,
     fragmentShader:`
       #include <common>
-      uniform sampler2D dome;
       varying vec3 eyeRay,glassNormal;
       ${skyUvGLSL}
+      ${coastalSkyGLSL}
       void main(){
         vec3 eye=normalize(eyeRay),n=normalize(glassNormal);
         vec3 up=(viewMatrix*vec4(0.,1.,0.,0.)).xyz;
         n=normalize(faceforward(n,eye,n)+.15*up);
         vec3 r=inverseTransformDirection(reflect(eye,n),viewMatrix);
-        vec3 colour=texture2D(dome,skyUv(r)).rgb;
+        vec3 colour=sampleCoastalSky(skyUv(r));
         float sky=smoothstep(-.15,.04,r.y);
         gl_FragColor=vec4(colour*mix(.46,.88,sky)*vec3(.91,.97,1.)+.035,1.);
       }`,
@@ -141,7 +141,7 @@ export function makeWater(travel, clock, sky) {
   const material = new T.ShaderMaterial({
     toneMapped: false, transparent: true,
     uniforms: {
-      travel, clock, yardStart:yardStartUniform, ripples:{value:ripples}, dome:sky.material.uniforms.dome,
+      travel, clock, yardStart:yardStartUniform, ripples:{value:ripples}, ...sky.material.uniforms,
       sun: { value: sunset },
       deep: { value: color('#356b76') },
       shallows: { value: color('#66877a') },
@@ -149,7 +149,6 @@ export function makeWater(travel, clock, sky) {
       beachGlow: { value: color('#7d6b60') },
       foam: { value: color('#e2d2be') },
       gold: { value: color('#ffcf8c') },
-      mist: { value: color('#e7b39e') },
     },
     vertexShader: `
       varying vec3 pos;
@@ -158,10 +157,11 @@ export function makeWater(travel, clock, sky) {
     `,
     fragmentShader: `
       uniform float travel, clock, yardStart;
-      uniform sampler2D ripples,dome;
-      uniform vec3 sun, deep, shallows, farWater, beachGlow, foam, gold, mist;
+      uniform sampler2D ripples;
+      uniform vec3 sun, deep, shallows, farWater, beachGlow, foam, gold;
       varying vec3 pos;
       ${skyUvGLSL}
+      ${coastalSkyGLSL}
       void main(){
         float s=travel-pos.z;
         float center=${roadGLSL("s")};
@@ -191,25 +191,27 @@ export function makeWater(travel, clock, sky) {
         vec2 slope=(swell.rg-.5)*.49+transpose(crossing)*(chop.rg-.5)*.25;
         slope.x+=.048*cos(phase)*(1.-smoothstep(35.,110.,d));
         slope*=mix(1.,.43,lagoon);
+        float distant=smoothstep(65.,420.,d);
+        slope*=1.-.85*distant;
         vec3 normal=normalize(vec3(-slope.x,1.,slope.y));
         vec3 reflected=reflect(ray,normal);
-        vec3 skyColor=sRGBTransferEOTF(texture2D(dome,skyUv(reflected))).rgb;
+        vec3 skySample=sampleCoastalSky(skyUv(reflected));
+        vec3 skyColor=sRGBTransferEOTF(vec4(skySample,1.)).rgb;
 
         float shallow=max(smoothstep(-13.,1.6,waterline),.80*shelf);
         vec3 base=mix(deep,shallows,shallow);
         base=mix(base,beachGlow,smoothstep(-1.65,edge,waterline)*.68);
         base*=1.+slope.x*.92;
         float grazing=1.-clamp(dot(-ray,normal),0.,1.);
-        float fresnel=.08+.55*grazing*grazing*grazing;
+        float fresnel=.055+.79*grazing*grazing*grazing;
         base=mix(base,skyColor,fresnel*(1.-.51*shallow));
 
         // Broaden the low sun across unresolved wavelets towards the horizon.
         float across=dot(ray.xz,vec2(sun.z,-sun.x));
         float downSun=smoothstep(.45,.94,dot(ray.xz,sun.xz));
-        float path=exp(-across*across*55.)*downSun;
-        float sunGap=(reflected.y-sun.y)*8.5;
+        float path=exp(-across*across*90.)*downSun;
+        float sunGap=(reflected.y-sun.y)*11.;
         float glint=exp(-sunGap*sunGap);
-        float distant=smoothstep(65.,420.,d);
         float facets=mix(smoothstep(.28,.77,swell.r*.53+chop.r*.47),.44,distant);
         vec3 light=mix(gold,vec3(1.,.91,.74),.25);
         base=mix(base,light,path*(.065+glint*(.19+.71*facets)));
@@ -226,7 +228,7 @@ export function makeWater(travel, clock, sky) {
           opacity=mix(min(opacity,1.),1.,smoothstep(80.,260.,d));
           base=mix(base,foam,clamp((rim+surf)*(1.-.91*lagoon)*(1.-smoothstep(80.,260.,d)),0.,.93));
         }
-        base=mix(base,mix(farWater,mist,.4),.46*smoothstep(200.,1380.,d));
+        base=mix(base,mix(farWater,skyColor,.87),.86*smoothstep(180.,1180.,d));
         opacity*=1.-.36*shelf*(1.-grazing*grazing)*(1.-smoothstep(50.,125.,d));
         gl_FragColor=vec4(base,opacity);
         #include <colorspace_fragment>
@@ -243,7 +245,7 @@ export function makeWater(travel, clock, sky) {
   return water;
 }
 
-function beachMaterial(travel, pavement) {
+function beachMaterial(travel, pavement, roadTint) {
   const loader = new T.TextureLoader();
   const texture = (url, colorSpace) => {
     const image = loader.load(url);
@@ -255,7 +257,7 @@ function beachMaterial(travel, pavement) {
   const material = new T.MeshStandardMaterial({
     map: texture(sandColorURL,T.SRGBColorSpace),
     normalMap: texture(sandNormalURL,T.NoColorSpace),
-    normalScale: new T.Vector2(.44,.44),
+    normalScale: new T.Vector2(.58,.58),
     roughness: .91,
   });
   material.customProgramCacheKey = function(){return this.defines?.COAST_TRACK ? 'coastal-track' : 'coastal-sand';};
@@ -263,7 +265,10 @@ function beachMaterial(travel, pavement) {
     shader.uniforms.coastLotKind={value:this.userData.lotKind??0};
     shader.uniforms.travel = travel;
     shader.uniforms.yardStart = yardStartUniform;
-    if(this.defines?.PAVED_TURN)shader.uniforms.pavement={value:pavement};
+    if(this.defines?.PAVED_TURN){
+      shader.uniforms.pavement={value:pavement};
+      shader.uniforms.roadTint={value:roadTint};
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         varying vec3 coastPosition;
@@ -289,6 +294,7 @@ function beachMaterial(travel, pavement) {
         }
         #ifdef PAVED_TURN
           uniform sampler2D pavement;
+          uniform vec3 roadTint;
         #endif
         #ifdef COAST_TRACK
           varying vec2 track;
@@ -306,7 +312,7 @@ function beachMaterial(travel, pavement) {
           vec2 roadUV=vec2((lateral*.93+distanceAlong*.37)/2.1+.08*sin(distanceAlong*.072),
             (distanceAlong*.93-lateral*.37)/2.1);
           float wear=.98+.037*sin(distanceAlong*.061+lateral*.63)+.024*sin(distanceAlong*.123-lateral*.83);
-          vec3 asphaltColor=texture2D(pavement,roadUV).rgb*wear;
+          vec3 asphaltColor=texture2D(pavement,roadUV).rgb*wear*roadTint;
         #endif
         float shore = ${shoreGLSL("distanceAlong")};
         float wetSand = 1. - smoothstep(1.75,5.3,lateral-shore+(noise2(coastalPoint*.57)-.5)*.56);
@@ -575,7 +581,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   const rideableKeys = new Set(['studioFloor','planter','planterSoil','rock','slab','reef','courtFloor','keeperFloor','campRing']);
   const rugSurface=new T.PlaneGeometry(2.30,1.62).rotateX(-Math.PI/2);
   const pavement=asphaltTexture();
-  const beach = beachMaterial(travel,pavement);
+  const roadTint=new T.Color('#dae2e8');
+  const beach = beachMaterial(travel,pavement,roadTint);
   const lotMaterials={};
   for(const [kind,code] of [['cinema',1],['station',2],['market',3],['quarry',4],['highway',5],['lighthouse',6]]){
     const material=beach.clone();
@@ -590,7 +597,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   farmGround.vertexColors=true;
   farmGround.onBeforeCompile=beach.onBeforeCompile;
   farmGround.customProgramCacheKey=beach.customProgramCacheKey;
-  const asphalt = new T.MeshStandardMaterial({ map: pavement, vertexColors: true, roughness: .96 });
+  const asphalt = new T.MeshStandardMaterial({ map: pavement, color:roadTint, vertexColors: true, roughness: .84 });
   const whitePaint = new T.MeshStandardMaterial({ color: '#d4c5ab', roughness: .98 });
   const yellowPaint = new T.MeshStandardMaterial({ color: '#cca663', roughness: .98 });
 
