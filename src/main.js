@@ -6,7 +6,7 @@ import { bikes, makeBike, makeContactShadow } from './bike.js';
 import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
-import { ROAD, roadCenter, roadHeading, shoreOffset, townAt, districtAt, cinemaStation, cinemaLot } from './coastline.js';
+import { ROAD, WATER_LEVEL, roadCenter, roadHeading, shoreOffset, townAt, districtAt, cinemaStation, cinemaLot } from './coastline.js';
 import { edgeSpeedLimit, moveBike, steeringAfterTravel } from './collision.js';
 import { turnGain, updateSteering } from './steering.js';
 import { makeEngine } from './engine.js';
@@ -942,6 +942,7 @@ function run(sceneryModels,townModels,coastalMaps) {
     showMusic(false);showHelp(false);pressed.clear();seatView.release();
     engine.setRiding(false);
   }
+  const photoEye=new T.Vector3();
   photo=makePostcards({
     renderer,resize,suspend:suspendForPhoto,
     prepare(view){
@@ -949,20 +950,42 @@ function run(sceneryModels,townModels,coastalMaps) {
       suspendForPhoto();
       view.position.copy(camera.position);
       view.quaternion.copy(camera.quaternion);
-      view.userData.cockpit=camera.userData.cockpit;
-      view.userData.closeToRider=camera.userData.closeToRider;
-      if(walk.mode!=='bike'){
+      if(walk.mode==='bike'){
+        bike.lean.localToWorld(photoEye.copy(seat.cockpitEye));
+      }else{
         const sitting=walk.mode==='seated';
         view.position.set(walk.x,walker.position.y+(sitting?1.13:1.61),0);
         view.rotation.set(sitting?seatView.pitch:headView.pitch-.14,sitting?seatView.yaw:walk.yaw+headView.yaw,0,'YXZ');
-        walker.visible=false;
+        photoEye.copy(view.position);
       }
       const place=walk.mode==='bike'?districtAt(distance,lateral):districtAt(walk.s,walk.x-roadCenter(walk.s));
       const light=document.body.dataset.sunset==='arcade'?'Малиновый закат':'Золотой час';
       return {place,light};
     },
+    moveCamera(position,offset){
+      const originS=walk.mode==='bike'?distance:walk.s;
+      const steps=Math.max(1,Math.ceil(offset.length()/.4));
+      const dx=offset.x/steps,dz=offset.z/steps;
+      // Short sweeps follow the terrain and catch thin walls even during a fast dolly.
+      for(let i=0;i<steps;i++){
+        const s=originS-position.z;
+        const floor=Math.max(WATER_LEVEL,world.rideHeightAt(position.x+dx,s-dz));
+        const dy=Math.max(offset.y/steps,floor+.16-position.y);
+        const fraction=world.cameraFraction(position.x,position.y,s,dx,dy,-dz,.12);
+        // Stop just outside the contact so the next input can slide along the wall.
+        const travel=fraction===1?1:Math.max(0,fraction-.002/Math.max(.002,Math.hypot(dx,dy,dz)));
+        position.x+=dx*travel;position.y+=dy*travel;position.z+=dz*travel;
+        if(fraction<1)break;
+      }
+    },
     draw(view){
-      world.drawRoadUsers(traffic.cars,walk.mode==='bike'?distance:walk.s,rideTime,view);
+      const originS=walk.mode==='bike'?distance:walk.s;
+      const closeToHead=view.position.distanceToSquared(photoEye)<.55**2;
+      view.userData.cockpit=camera.userData.cockpit && closeToHead;
+      view.userData.closeToRider=walk.mode==='bike' && closeToHead;
+      if(walk.mode!=='bike')walker.visible=!closeToHead;
+      world.update(originS,rideSeed,view.position.x,rideTime,originS-view.position.z);
+      world.drawRoadUsers(traffic.cars,originS,rideTime,view);
       sky.position.copy(view.position);
       renderer.render(scene,view);
     },

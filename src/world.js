@@ -1143,23 +1143,23 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     stepTown:town.step,
     trafficSpawnBlocked:town.nearSpawn,
     trafficClearance:car=>Math.min(signalClearance(car),town.clearance(car)),
-    update(distance,rideSeed,viewerX=roadCenter(distance),animalTime=0) {
+    update(distance,rideSeed,viewerX=roadCenter(distance),animalTime=0,viewerS=distance) {
       prepareSimulation(distance,rideSeed,animalTime);
       posts.draw(distance);
-      town.update(distance,viewerX,distance,animalTime);
+      town.update(distance,viewerX,viewerS,animalTime);
       for (const [index,{group,market,herd,operator,interiorBatches,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;
-        operator?.update(animalTime,viewerX,distance);
-        if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,distance-index*CHUNK-58));
+        operator?.update(animalTime,viewerX,viewerS);
+        if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,viewerS-index*CHUNK-58));
         // Skip detailed cars in distant, fog-covered chunks in either direction.
-        const near = Math.abs(group.position.z-CHUNK/2) < 320+CHUNK/2;
+        const near = Math.abs(viewerS-(index+.5)*CHUNK) < 320+CHUNK/2;
         if(market){
-          const visible=Math.abs(viewerX-market.door.x)<17 && Math.abs(distance-market.door.s)<25;
+          const visible=Math.abs(viewerX-market.door.x)<17 && Math.abs(viewerS-market.door.s)<25;
           for(const mesh of interiorBatches)mesh.visible=visible;
         }
         for (const mesh of carBatches) mesh.visible=near;
         for (const {mesh,x,s,range} of decor) mesh.visible=x===undefined
-          ? Math.abs(distance-s)<range : (viewerX-x)**2+(distance-s)**2<range*range;
+          ? Math.abs(viewerS-s)<range : (viewerX-x)**2+(viewerS-s)**2<range*range;
       }
     },
     rideHeightAt(x,distance) {

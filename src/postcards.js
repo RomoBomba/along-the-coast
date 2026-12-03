@@ -1,8 +1,9 @@
-import {PerspectiveCamera, MathUtils} from 'three';
+import {PerspectiveCamera, MathUtils, Vector3, Quaternion} from 'three';
 import {makeAlbum,printName} from './postcard-album.js';
 import {addCard} from './postcard-storage.js';
 
 const width=1376, height=774;
+const cameraSpeed=4;
 const byId=id=>document.getElementById(id);
 
 function makePrint(frame,place,light) {
@@ -45,20 +46,22 @@ function makePrint(frame,place,light) {
   return paper;
 }
 
-export function makePostcards({renderer,prepare,suspend,draw,resize,leave}){
+export function makePostcards({renderer,prepare,suspend,draw,moveCamera,resize,leave}){
   const app=byId('app'), dialog=byId('photo-dialog'), canvas=renderer.domElement;
   const shutter=byId('photo-shoot'), print=byId('photo-print'), save=byId('photo-save');
   const keep=byId('photo-keep');
+  const cameraButton=byId('photo-open');
   const zooms=[...dialog.querySelectorAll('[data-zoom]')];
   const view=new PerspectiveCamera(52,16/9,.065,2200);
   view.rotation.order='YXZ';
-  const arrows=new Set();
-  const arrowCodes=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'];
+  const keys=new Set();
+  const cameraKeys=new Set(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE']);
+  const origin=new Vector3(), initialRotation=new Quaternion(), offset=new Vector3();
   let phase='', dirty=true, busy=false, serial=0, url='', place='', light='';
-  let pointer=null, pointerX=0, pointerY=0;
+  let pointer=null, pointerX=0, pointerY=0, panning=false;
   let original=null, savedId=null, albumLink=false, capturedAt=0;
   const album=makeAlbum({
-    onOpen(){release();if(!phase)suspend();},
+    onOpen(){release();if(!phase)suspend();updateCameraButton();},
     onClose(){
       if(!phase){
         leave();
@@ -66,9 +69,19 @@ export function makePostcards({renderer,prepare,suspend,draw,resize,leave}){
       }
       else if(phase==='review' && savedId===null){resetKeep();notice('');}
     },
-    onDeleted(id){if(savedId===id)savedId=null;}
+    onDeleted(id){
+      if(savedId===id){savedId=null;updateCameraButton();}
+    }
   });
 
+  function updateCameraButton(){
+    let reason='';
+    if(app.dataset.mode==='intro')reason='Начни поездку, чтобы снять открытку';
+    else if(app.dataset.mode==='pause')reason='Продолжи поездку, чтобы снять открытку';
+    else if(phase==='review' && savedId===null)reason='Закрой коллекцию, чтобы вернуться к текущему снимку';
+    cameraButton.disabled=Boolean(reason);
+    cameraButton.title=reason || 'Снять открытку (P)';
+  }
   function resetKeep(){
     keep.disabled=false;
     albumLink=savedId!==null;
@@ -102,7 +115,10 @@ export function makePostcards({renderer,prepare,suspend,draw,resize,leave}){
     byId('photo-notice').hidden=!message;
   }
   function release(){
-    arrows.clear();
+    keys.clear();
+    releasePointer();
+  }
+  function releasePointer(){
     if(pointer!==null && canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
     pointer=null;
   }
@@ -125,14 +141,19 @@ export function makePostcards({renderer,prepare,suspend,draw,resize,leave}){
     view.zoom=factor;view.updateProjectionMatrix();dirty=true;
     for(const button of zooms)button.setAttribute('aria-pressed',String(Number(button.dataset.zoom)===factor));
   }
+  function compose(){
+    show('compose');
+    album.close();
+    shutter.focus({preventScroll:true});
+  }
   function open(){
     if(phase)return;
     const info=prepare(view);
     if(!info)return;
+    origin.copy(view.position);initialRotation.copy(view.quaternion);
     place=info.place;light=info.light;
     byId('photo-place').textContent=place;
-    zoom(1);show('compose');resize();
-    shutter.focus({preventScroll:true});
+    zoom(1);compose();resize();
   }
   function close(){
     album.close();
@@ -142,7 +163,7 @@ export function makePostcards({renderer,prepare,suspend,draw,resize,leave}){
   }
   function retake(){
     serial++;
-    discard();show('compose');shutter.focus({preventScroll:true});
+    discard();compose();
   }
   async function shoot(){
     if(phase!=='compose' || busy)return;
@@ -178,21 +199,42 @@ export function makePostcards({renderer,prepare,suspend,draw,resize,leave}){
     view.rotation.x=MathUtils.clamp(view.rotation.x+dy/view.zoom,-1.45,1.45);
     dirty=true;
   }
+  function translate(right,up,forward){
+    const yaw=view.rotation.y, sin=Math.sin(yaw), cos=Math.cos(yaw);
+    offset.set(right*cos-forward*sin,up,-right*sin-forward*cos);
+    // Keep the camera inside the scenery loaded around the frozen ride.
+    offset.add(view.position).sub(origin).clampLength(0,100).add(origin).sub(view.position);
+    moveCamera(view.position,offset);
+    dirty=true;
+  }
+  function axis(positive,negative){return Number(keys.has(positive))-Number(keys.has(negative));}
   canvas.addEventListener('pointerdown',event=>{
-    if(phase!=='compose' || pointer!==null || event.button!==0)return;
+    if(phase!=='compose' || pointer!==null || (event.button!==0 && event.button!==2))return;
+    panning=event.button===2;
     pointer=event.pointerId;pointerX=event.clientX;pointerY=event.clientY;
     canvas.setPointerCapture(pointer);event.preventDefault();
   });
   canvas.addEventListener('pointermove',event=>{
     if(event.pointerId!==pointer)return;
-    const scale=1.5/Math.max(1,canvas.clientHeight);
-    turn((event.clientX-pointerX)*scale,(pointerY-event.clientY)*scale);
+    const dx=(event.clientX-pointerX)/Math.max(1,canvas.clientHeight);
+    const dy=(event.clientY-pointerY)/Math.max(1,canvas.clientHeight);
+    if(panning)translate(-dx*6/view.zoom,dy*6/view.zoom,0);
+    else turn(dx*1.5,-dy*1.5);
     pointerX=event.clientX;pointerY=event.clientY;
   });
   canvas.addEventListener('lostpointercapture',event=>{if(pointer===event.pointerId)pointer=null;});
-  for(const name of ['pointerup','pointercancel'])canvas.addEventListener(name,event=>{if(pointer===event.pointerId)release();});
+  canvas.addEventListener('contextmenu',event=>{if(phase==='compose')event.preventDefault();});
+  for(const name of ['pointerup','pointercancel'])canvas.addEventListener(name,event=>{if(pointer===event.pointerId)releasePointer();});
+  canvas.addEventListener('wheel',event=>{
+    if(phase!=='compose' || event.ctrlKey)return;
+    event.preventDefault();
+    const unit=event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1;
+    const distance=MathUtils.clamp(-event.deltaY*unit*.018,-5,5);
+    translate(0,Math.sin(view.rotation.x)*distance,Math.cos(view.rotation.x)*distance);
+  },{passive:false});
   window.addEventListener('blur',release);
-  byId('photo-open').onclick=open;
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
+  cameraButton.onclick=()=>{if(phase==='review')retake();else open();};
   byId('photo-close').onclick=close;
   byId('photo-retake').onclick=retake;
   keep.onclick=keepPrint;
@@ -204,11 +246,15 @@ export function makePostcards({renderer,prepare,suspend,draw,resize,leave}){
 
   return {
     open,close,get active(){return !!phase || album.active;},invalidate(){dirty=true;},
-    keyup(code){arrows.delete(code);},
+    keyup(code){keys.delete(code);},
     keydown(event){
       if(album.active)return;
       if(event.code==='Escape' || event.code==='KeyP'){event.preventDefault();if(!event.repeat)close();}
-      else if(phase==='compose' && arrowCodes.includes(event.code)){event.preventDefault();arrows.add(event.code);}
+      else if(phase==='compose' && cameraKeys.has(event.code)){event.preventDefault();keys.add(event.code);}
+      else if(phase==='compose' && event.code==='KeyR'){
+        event.preventDefault();
+        if(!event.repeat){release();view.position.copy(origin);view.quaternion.copy(initialRotation);zoom(1);}
+      }
       else if(phase==='compose' && event.code==='Enter' && ![byId('photo-close'),...zooms].includes(event.target)){
         event.preventDefault();if(!event.repeat)shoot();
       }else if(event.code==='Tab'){
@@ -221,9 +267,13 @@ export function makePostcards({renderer,prepare,suspend,draw,resize,leave}){
     },
     frame(dt){
       if(phase!=='compose' || album.active)return;
-      const dx=Number(arrows.has('ArrowLeft'))-Number(arrows.has('ArrowRight'));
-      const dy=Number(arrows.has('ArrowUp'))-Number(arrows.has('ArrowDown'));
+      const dx=axis('ArrowLeft','ArrowRight'), dy=axis('ArrowUp','ArrowDown');
       if(dx || dy)turn(dx*dt*1.5,dy*dt*1.1);
+      const right=axis('KeyD','KeyA'), up=axis('KeyE','KeyQ'), forward=axis('KeyW','KeyS');
+      if(right || up || forward){
+        const step=cameraSpeed*dt/Math.hypot(right,up,forward);
+        translate(right*step,up*step,forward*step);
+      }
       if(dirty){draw(view);dirty=false;}
     }
   };
