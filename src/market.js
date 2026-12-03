@@ -13,14 +13,20 @@ export function addMarket(index,add,reservations,obstacles,seed,modelHeight=()=>
   const put=(key,u,v,y,sx,sy,sz,hue,angle=0)=>
     add(key,x+v,y,start-s-u,sx,sy,sz,hue,yaw+angle);
   function solid(u,v,w,d,angle=0,walkTop,walkParts){
-    obstacles.push({...boxObstacle(x+v,s+u,w,d,yaw+angle,walkTop),kind:'fixture',walkParts});
+    const obstacle={...boxObstacle(x+v,s+u,w,d,yaw+angle,walkTop),kind:'fixture',walkParts};
+    obstacles.push(obstacle);
+    return obstacle;
   }
   function fixture(key,u,v,w,d,angle=0,offsetU=0,offsetV=0,baseY=tileY){
     put(key,u,v,baseY,1,1,1,'#ffffff',angle);
     const c=Math.cos(angle),n=Math.sin(angle);
     const height=modelHeight(key);
-    solid(u+c*offsetU+n*offsetV,v-n*offsetU+c*offsetV,w,d,angle,
+    const obstacle=solid(u+c*offsetU+n*offsetV,v-n*offsetU+c*offsetV,w,d,angle,
       height===undefined ? undefined : baseY+height,propWalkParts(key,x+v,s+u,baseY,yaw+angle));
+    if(key==='marketCart' || key==='marketNested'){
+      // Both trolley models have a 1.018 m handle when no model bounds are supplied.
+      obstacle.top=obstacle.walkTop ?? baseY+1.018;
+    }
   }
   put('marketHall',0,0,floor-1.21,1.28,1,1.30,'#ffffff');
   // The original central double doors open onto a level, two-metre passage.

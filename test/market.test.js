@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { addMarket } from '../src/market.js';
 import { CHUNK, MARKET_START, CINEMA_PERIOD, roadCenter, districtAt } from '../src/coastline.js';
 import { surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
-import { bikeHits, walkerHits } from '../src/collision.js';
+import { bikeHits, landingHeight, walkerHits, walkerSupport } from '../src/collision.js';
 import { isAtWalkStop, makeShoreWalk } from '../src/shore-walk.js';
 
-function build(start,seed){
+function build(start,seed,modelHeight){
   const objects=[], obstacles=[];
-  const site=addMarket(start/CHUNK,(...part)=>objects.push(part),[],obstacles,seed);
+  const site=addMarket(start/CHUNK,(...part)=>objects.push(part),[],obstacles,seed,modelHeight);
   return {objects,obstacles,site};
 }
 
@@ -28,6 +28,28 @@ test('the paved turning connects the road to the two-car lot on repeat visits',(
       }
       assert.ok(isAtWalkStop(site.entry,site));
       assert.ok(!isAtWalkStop({x:roadCenter(site.entry.s),s:site.entry.s},site));
+    }
+  }
+});
+
+test('bikes clear the market trolleys above their handles and land on them from above',()=>{
+  for(const modelHeight of [undefined,()=>1.0175]){
+    const {objects,obstacles}=build(MARKET_START,42,modelHeight);
+    const carts=objects.filter(([key])=>key==='marketCart' || key==='marketNested');
+    assert.equal(carts.length,3);
+    for(const [key,x,baseY,z,,,,,yaw] of carts){
+      const s=MARKET_START-z;
+      const obstacle=obstacles.find(o=>o.x===x && o.distance===s && o.kind==='fixture');
+      assert.ok(obstacle,key);
+      const top=baseY+(modelHeight?.(key)??1.018);
+      for(const heading of [yaw,yaw+Math.PI/2]){
+        assert.ok(bikeHits(x,s,heading,[obstacle],undefined,baseY));
+        assert.ok(bikeHits(x,s,heading,[obstacle],undefined,top-.02));
+        assert.equal(bikeHits(x,s,heading,[obstacle],undefined,top),false);
+        assert.equal(landingHeight(x,s,heading,undefined,[obstacle],top+.1,baseY),top);
+        assert.equal(landingHeight(x,s,heading,undefined,[obstacle],top-.1,baseY),baseY);
+      }
+      assert.equal(walkerSupport(x,s,[obstacle],top+.1),top);
     }
   }
 });
