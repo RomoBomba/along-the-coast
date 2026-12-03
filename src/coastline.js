@@ -18,19 +18,21 @@ export const ROAD_WAVES = [[4.8, .0033], [1.42, .0107]];
 const waveOffset = (waves, s) => waves[0][0] * Math.sin(s * waves[0][1]) + waves[1][0] * Math.sin(s * waves[1][1]);
 export const roadCenter = (s) => waveOffset(ROAD_WAVES, s);
 export const roadHeading = (s) => Math.atan2(roadCenter(s+.5)-roadCenter(s-.5),1);
-export const YARD_START = 18*CHUNK;
-const yardShelfWidth = 13;
-const yardShelf = [YARD_START-8,YARD_START+21,YARD_START+66,YARD_START+94];
-function yardShoreWidth(s) {
-  const [start,near,far,end]=yardShelf;
-  if(s<=start || s>=end)return 0;
-  return yardShelfWidth*smooth((s-start)/(near-start))*smooth((end-s)/(end-far));
+const defaultBoatyardStart = 18*CHUNK;
+export let boatyardStart = defaultBoatyardStart;
+const yardWaterline = -39.5;
+const yardShelf = [-8,21,66,94];
+export function shoreOffset(s) {
+  const natural=SHORE_CENTER+waveOffset(SHORE_WAVES,s);
+  const q=s-boatyardStart,[start,near,far,end]=yardShelf;
+  if(q<=start || q>=end)return natural;
+  const blend=smooth((q-start)/(near-start))*smooth((end-q)/(end-far));
+  return natural+(yardWaterline-natural)*blend;
 }
-export const shoreOffset = (s) => SHORE_CENTER + waveOffset(SHORE_WAVES, s)-yardShoreWidth(s);
 // Both riders and walkers can reach ankle-deep water along the open beach.
 export function shallowWaterLimit(s) {
   const shore=shoreOffset(s)+.85, section=detourAt(s);
-  if (Math.abs(s-YARD_START-56)<1.76) return Math.min(shore,roadCenter(YARD_START+42)-roadCenter(s)-45.15);
+  if (Math.abs(s-boatyardStart-56)<1.76) return Math.min(shore,roadCenter(boatyardStart+42)-roadCenter(s)-45.15);
   if(section?.route.kind!=='lighthouse')return shore;
   return shore-(shore+39)*smooth((.17-Math.abs(section.u-.5))/.09);
 }
@@ -38,7 +40,8 @@ export const roadGLSL = (s) => ROAD_WAVES.map(([height, frequency]) => `${height
 export function shoreGLSL(s) {
   const shore=[SHORE_CENTER,...SHORE_WAVES.map(([h,f])=>`${h.toFixed(2)}*sin(${s}*${f})`)].join('+');
   const [start,near,far,end]=yardShelf.map(x=>x.toFixed(1));
-  return shore+`-${yardShelfWidth.toFixed(1)}*smoothstep(${start},${near},${s})*(1.0-smoothstep(${far},${end},${s}))`;
+  const q=`(${s}-yardStart)`;
+  return `mix(${shore},${yardWaterline},smoothstep(${start},${near},${q})*(1.0-smoothstep(${far},${end},${q})))`;
 }
 
 const smooth = (t) => {
@@ -66,8 +69,12 @@ export const lagoonStation = s => wrap(s, LAGOON_PERIOD) - LAGOON_CENTER;
 
 // Each 3 km sector has four buildable stretches, clear of bridges and coastal landmarks.
 const bands=[[4,5,6],[12,13,14,15,16,17],[19,20,21,22,23,24],[27,28,29,30]];
+// The first sector has an extra stop. Each of its five bands has a clear road approach.
+const firstSectorBands=[[5],[12,15,16],[18],[21,22,23,24],[29,30]];
+const boatyardSites=firstSectorBands.flat().filter(i=>districtIndex(i)>=4 && districtIndex(i)<=9);
+const pick=(list,rnd)=>list[Math.floor(rnd()*list.length)];
 // Leave an approach chunk between the workshop and randomized roadside attractions.
-const nearBoatyard = index => Math.abs(index*CHUNK-YARD_START)<=CHUNK;
+const nearBoatyard = index => Math.abs(index*CHUNK-boatyardStart)<=CHUNK;
 let routeSeed;
 const sectorCache=new Map();
 let lastSectionS=NaN, lastSection;
@@ -76,6 +83,8 @@ let lastSectionS=NaN, lastSection;
 export function selectRoute(seed){
   if(seed===routeSeed)return;
   routeSeed=seed;
+  boatyardStart=seed===undefined?defaultBoatyardStart:
+    CHUNK*pick(boatyardSites,randomFor(Math.imul(seed,0x85ebca6b)^0x598bd1e5));
   sectorCache.clear();
   lastSectionS=NaN;
 }
@@ -87,18 +96,22 @@ function sectorPlan(lap){
     plan={market:MARKET_START,cinema:CINEMA_START,station:STATION_START,farm:[19,28,20][wrap(lap,3)]*CHUNK};
   }else{
     const rnd=randomFor(Math.imul(lap,0x9e3779b1)^Math.imul(routeSeed,0x85ebca6b));
-    const kinds=['market','station','farm','cinema'];
-    // Opposite bands keep the farm and the shop far apart, including across sector boundaries.
-    const rotation=Math.floor(rnd()*4),direction=rnd()<.5?1:-1;
-    plan={};
-    for(const [i,band] of bands.entries()){
+    const stopBands=lap===0?firstSectorBands.filter(b=>!b.includes(boatyardStart/CHUNK)):bands;
+    const sites=stopBands.map(band=>{
       const candidates=band.filter(slot=>{
         const index=lap*36+slot;
         return !nearBoatyard(index) && !coastalLandmarkAt(index) && Math.abs(lagoonStation((index+.5)*CHUNK))>=1.5*CHUNK;
       });
-      const slot=candidates[Math.floor(rnd()*candidates.length)];
-      plan[kinds[wrap(rotation+i*direction,4)]]=slot*CHUNK;
-    }
+      return pick(candidates,rnd)*CHUNK;
+    });
+    // Choose from all orders that leave at least 840 m between farm and market.
+    const pairs=sites.flatMap(farm=>sites.filter(market=>Math.abs(farm-market)>=10*CHUNK)
+      .map(market=>({farm,market})));
+    const {farm,market}=pick(pairs,rnd);
+    const remaining=sites.filter(site=>site!==farm && site!==market);
+    if(rnd()<.5)remaining.reverse();
+    const [station,cinema]=remaining;
+    plan={farm,market,station,cinema};
   }
   const detourRandom=randomFor(Math.imul(lap,0x045d9f3b)^Math.imul(routeSeed??0,0x27d4eb2d)^0xb31a6d09);
   plan.detours=planDetours(lap,CHUNK,plan,detourRandom,coastalLandmarkAt,
@@ -198,7 +211,7 @@ export function landmarkAt(index) {
 }
 
 function coastalLandmarkAt(index) {
-  if(index*CHUNK===YARD_START)return {kind:'boatyard',part:0};
+  if(index*CHUNK===boatyardStart)return {kind:'boatyard',part:0};
   const lap=Math.floor(index/12), phase=districtIndex(index);
   if (lap%2===0 && (phase===9 || phase===10)) return {kind:'lagoon',part:phase-9};
   if (hasRescueBeach(index)) return {kind:'rescue',part:0};
@@ -326,8 +339,8 @@ export function groundHeight(lateral, s) {
   }
   const section=detourAt(s);
   terrain=section?shapeDetour(section,lateral,terrain):terrain;
-  if (s>YARD_START && s<YARD_START+CHUNK && lateral<0) {
-    const apron=smooth((s-YARD_START)/7)*smooth((YARD_START+CHUNK-s)/7)
+  if (s>boatyardStart && s<boatyardStart+CHUNK && lateral<0) {
+    const apron=smooth((s-boatyardStart)/7)*smooth((boatyardStart+CHUNK-s)/7)
       *smooth((-lateral-ROAD-.16)/3)*smooth((lateral-shore-1)/5);
     terrain+=(.015-terrain)*apron;
   }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START, YARD_START,
+import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START, boatyardStart,
   groundHeight, roadCenter, shoreOffset, shallowWaterLimit, selectRoute, landmarkAt, bridgeLift, districtAt, districtIndex,
   farmDistance,marketDistance,stationDistance,cinemaStation,detourForChunk} from '../src/coastline.js';
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
@@ -19,28 +19,34 @@ function fixtures(index,rideSeed=0) {
 
 test('the boatyard has its own roadside district, clear approaches and access to the pier',t=>{
   t.after(()=>selectRoute(undefined));
-  for(const seed of [0,1,7,52,187,1904]){
+  const sites=new Set();
+  for(let seed=0;seed<64;seed++){
     selectRoute(seed);
-    assert.equal(landmarkAt(YARD_START/CHUNK)?.kind,'boatyard');
-    assert.equal(detourForChunk(YARD_START/CHUNK),null);
+    sites.add(boatyardStart);
+    assert.equal(landmarkAt(boatyardStart/CHUNK)?.kind,'boatyard');
+    assert.equal(detourForChunk(boatyardStart/CHUNK),null);
     for(const offset of [-CHUNK,0,CHUNK]){
       for(const stop of [farmDistance,marketDistance,stationDistance,cinemaStation])
-        assert.notEqual(stop(YARD_START+offset),0);
+        assert.notEqual(stop(boatyardStart+offset),0);
     }
     for(const offset of [11,75]){
-      const s=YARD_START+offset;
+      const s=boatyardStart+offset;
       assert.equal(surfaceAt(-3.7,s),'Асфальт');
       assert.equal(surfaceAt(-5,s),'Гравий');
       assert.ok(Math.abs(surfaceHeightAt(roadCenter(s)-3.7,s)-.013)<.0001);
     }
-    const pier=YARD_START+56;
-    const tip=roadCenter(YARD_START+42)-45.15;
+    const pier=boatyardStart+56;
+    const tip=roadCenter(boatyardStart+42)-45.15;
+    const heightAtProp=(x,q)=>surfaceHeightAt(roadCenter(boatyardStart+42)+x,boatyardStart+q);
+    assert.ok(heightAtProp(-35.6,40)>WATER_LEVEL,'beached rowboat on dry land');
+    assert.ok(heightAtProp(-40.9,51.25)<WATER_LEVEL-.12,'moored rowboat in water');
     assert.ok(roadCenter(pier)+shallowWaterLimit(pier)<=tip+.001);
     assert.ok(roadCenter(pier+3)+shallowWaterLimit(pier+3)>tip+1);
     assert.equal(districtAt(pier,-24),'Лодочная мастерская');
     assert.equal(districtAt(pier,0),'Лодочная мастерская');
     assert.equal(districtAt(pier,16),'Лодочная мастерская');
   }
+  assert.equal(sites.size,6);
 });
 
 test('tidal crossings line up with the road in both directions and have solid rails',()=>{

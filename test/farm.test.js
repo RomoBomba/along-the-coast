@@ -149,17 +149,18 @@ test('a seeded ride varies the order of four stops and regenerates the same safe
     for(const seed of [0,1,187,31415,0xffffffff]){
       selectRoute(seed);
       const origin=route(0);
-      orders.add(origin.farm<origin.market);
       let previous;
       for(let lap=-15;lap<=15;lap++){
         const plan=route(lap);
+        orders.add(Object.keys(plan).sort((a,b)=>plan[a]-plan[b]).join(','));
         assert.ok(Math.abs(plan.farm-plan.market)>=10*CHUNK);
         if(previous)assert.ok(Math.min(plan.farm-previous.market,plan.market-previous.farm)>=10*CHUNK);
         previous=plan;
       }
       assert.deepEqual(route(0),origin);
     }
-    assert.equal(orders.size,2);
+    // A rotation or reversal of four fixed stops permits only eight orders.
+    assert.ok(orders.size>8);
   }finally{selectRoute(undefined);}
 });
 

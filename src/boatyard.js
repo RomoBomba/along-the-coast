@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {YARD_START,roadCenter,groundHeight,randomFor,WATER_LEVEL} from './coastline.js';
+import {boatyardStart,roadCenter,groundHeight,randomFor,WATER_LEVEL} from './coastline.js';
 import {boxObstacle} from './collision.js';
 import {surfaceHeightAt} from './road-surface.js';
 import {yardBanks} from './boatyard-ground.js';
@@ -116,18 +116,18 @@ export function yardMaterials() {
 
 export function addBoatyard({add,group,obstacles,buildings,rideables,stops,beach}) {
   group.name='BoatyardSection';
-  const origin=roadCenter(YARD_START+42);
+  const origin=roadCenter(boatyardStart+42);
   // x runs inland, q follows the highway. All proxies use the same local datum.
   const part=(key,x,y,q,w,h,d,color,yaw=0,tilt=0,roll=0)=>
     add(key,origin+x,y,-q,w,h,d,color,yaw,tilt,roll);
   const timber=(...args)=>part('yardTimber',...args);
   const steel=(...args)=>part('yardSteel',...args);
-  const body=(x,q,w,d,top,yaw=0)=>obstacles.push(boxObstacle(origin+x,YARD_START+q,w,d,yaw,top));
+  const body=(x,q,w,d,top,yaw=0)=>obstacles.push(boxObstacle(origin+x,boatyardStart+q,w,d,yaw,top));
   const white='#fbfaf3', iron='#39494b', wood='#987555', trim='#ebe1c3', green='#49827b';
-  const gravelTop=(x,q)=>groundHeight(origin+x-roadCenter(YARD_START+q),YARD_START+q)+.029;
+  const gravelTop=(x,q)=>groundHeight(origin+x-roadCenter(boatyardStart+q),boatyardStart+q)+.029;
   const planks=['#557f78','#467771','#69918a','#4c827f','#517771','#71938b'];
   const browns=['#9d8264','#ae9170','#997b63','#a98b6f','#aa9275'];
-  buildings.push({left:origin-51,right:origin-3.1,front:YARD_START+1,back:YARD_START+82});
+  buildings.push({left:origin-51,right:origin-3.1,front:boatyardStart+1,back:boatyardStart+82});
 
   // Gravel follows the existing sand and opens onto the highway at both ends.
   const banks=yardBanks;
@@ -137,7 +137,7 @@ export function addBoatyard({add,group,obstacles,buildings,rideables,stops,beach
     const rows=Math.ceil((q1-q0)/1.4);
     for(let row=0;row<rows;row++){
       for(const f of [row/rows,(row+1)/rows]){
-        const q=q0+(q1-q0)*f,s=YARD_START+q;
+        const q=q0+(q1-q0)*f,s=boatyardStart+q;
         const left=origin+T.MathUtils.lerp(left0,left1,f);
         const right=roadCenter(s)+T.MathUtils.lerp(right0,right1,f);
         for(let j=0;j<=8;j++){
@@ -294,7 +294,7 @@ export function addBoatyard({add,group,obstacles,buildings,rideables,stops,beach
   part('lagoonRowboat',-40.9,WATER_LEVEL-.11,51.25,.95,.95,.95,white,-1.34);
   // The second rowboat rests on the dry sand alongside the shed.
   const shoreX=-35.6,shoreQ=40,boatYaw=-.32;
-  const sand=surfaceHeightAt(origin+shoreX,YARD_START+shoreQ)-.025;
+  const sand=surfaceHeightAt(origin+shoreX,boatyardStart+shoreQ)-.025;
   part('yardShoreBoat',shoreX,sand,shoreQ,1,1,1,white,boatYaw);
   for(const [z,width,depth] of [[-1.53,.81,.72],[-.65,1.31,1.07],[.48,1.36,1.20],[1.40,.85,.67],[1.79,.35,.21]]){
     body(shoreX+z*Math.sin(boatYaw),shoreQ-z*Math.cos(boatYaw),width,depth,undefined,boatYaw);
@@ -306,7 +306,7 @@ export function addBoatyard({add,group,obstacles,buildings,rideables,stops,beach
   const bucketX=-29.48,bucketQ=59.0,bucketFloor=gravelTop(bucketX,bucketQ);
   part('campTrout',bucketX,bucketFloor,bucketQ,1,1,1,white,-.55);
   // add() already supplies the pedestrian proxy for this shared prop.
-  obstacles.push({...boxObstacle(origin+bucketX,YARD_START+bucketQ,.32,.30,-.55),walkParts:[]});
+  obstacles.push({...boxObstacle(origin+bucketX,boatyardStart+bucketQ,.32,.30,-.55),walkParts:[]});
 
   part('boatContact',-68,WATER_LEVEL+.006,69.5,4.35,1,14.4,white,-.21);
   part('yardTrawler',-68,WATER_LEVEL,69.5,1,1,1,white,-.21);
@@ -349,6 +349,6 @@ export function addBoatyard({add,group,obstacles,buildings,rideables,stops,beach
   timber(sx,1.65,sq,2.58,1.02,.16,green);
   part('yardDirections',sx,1.65,sq-.087,2.55,.99,1,white);
   body(sx,sq,2.58,.16);
-  stops.push({entry:{x:origin-20,s:YARD_START+42},parking:{left:origin-30,right:origin-12,front:YARD_START+35,back:YARD_START+59},
-    interior:{left:origin+cx-side+.22,right:origin+cx+side-.22,front:YARD_START+near,back:YARD_START+far}});
+  stops.push({entry:{x:origin-20,s:boatyardStart+42},parking:{left:origin-30,right:origin-12,front:boatyardStart+35,back:boatyardStart+59},
+    interior:{left:origin+cx-side+.22,right:origin+cx+side-.22,front:boatyardStart+near,back:boatyardStart+far}});
 }

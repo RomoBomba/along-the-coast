@@ -4,7 +4,7 @@ import {makeDriverView} from './drivers.js';
 import {makeResidents,promenadeResidents} from './residents.js';
 import {makeTown} from './town/district.js';
 import {backEdge,nearZ,farZ,streetMouth,townFirstChunk,motelSpaces,motelCarX} from './town/layout.js';
-import {townOrigin} from './coastline.js';
+import {townOrigin,boatyardStart} from './coastline.js';
 import {parkCar} from './parking.js';
 import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
@@ -125,6 +125,9 @@ export function makeMirrorGlass(sky) {
   });
 }
 
+// Both shaders follow the active route, including when a new ride starts in the same scene.
+const yardStartUniform={get value(){return boatyardStart;}};
+
 export function makeWater(travel, clock, sky) {
   // RG stores the slopes of a tileable wave field. B stores broken foam ridges.
   // Mipmaps average the small waves before they reach subpixel size.
@@ -133,7 +136,7 @@ export function makeWater(travel, clock, sky) {
   const material = new T.ShaderMaterial({
     toneMapped: false, transparent: true,
     uniforms: {
-      travel, clock, ripples:{value:ripples}, dome:sky.material.uniforms.dome,
+      travel, clock, yardStart:yardStartUniform, ripples:{value:ripples}, dome:sky.material.uniforms.dome,
       sun: { value: sunset },
       deep: { value: color('#356b76') },
       shallows: { value: color('#66877a') },
@@ -149,7 +152,7 @@ export function makeWater(travel, clock, sky) {
         gl_Position=projectionMatrix*viewMatrix*world; }
     `,
     fragmentShader: `
-      uniform float travel, clock;
+      uniform float travel, clock, yardStart;
       uniform sampler2D ripples,dome;
       uniform vec3 sun, deep, shallows, farWater, beachGlow, foam, gold, mist;
       varying vec3 pos;
@@ -254,6 +257,7 @@ function beachMaterial(travel, pavement) {
   material.onBeforeCompile = function(shader) {
     shader.uniforms.coastLotKind={value:this.userData.lotKind??0};
     shader.uniforms.travel = travel;
+    shader.uniforms.yardStart = yardStartUniform;
     if(this.defines?.PAVED_TURN)shader.uniforms.pavement={value:pavement};
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -272,7 +276,7 @@ function beachMaterial(travel, pavement) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `
         #include <common>
-        uniform float travel;
+        uniform float travel, yardStart;
         uniform float coastLotKind;
         float turnFlare(float lateral) {
           float x=clamp(lateral-${ROAD.toFixed(1)},0.,4.);

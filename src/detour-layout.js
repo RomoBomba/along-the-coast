@@ -12,6 +12,16 @@ export function planDetours(sector,chunk,stops,random,coast,inlandReserved) {
   }
   const occupied=new Set(Object.values(stops).map(s=>s/chunk));
   const base=36*sector;
+  const available=sections.map((_,i)=>!occupied.has(i) && !inlandReserved(base+i));
+  // An inland loop needs two consecutive chunks. The lighthouse uses the cape instead.
+  const narrowBand=kinds.findIndex((_,band)=>{
+    const start=band*12;
+    return !available.slice(start,start+11).some((free,i)=>free && available[start+i+1]);
+  });
+  if(narrowBand>=0){
+    const lighthouse=kinds.indexOf('lighthouse');
+    [kinds[narrowBand],kinds[lighthouse]]=[kinds[lighthouse],kinds[narrowBand]];
+  }
   for(let band=0;band<3;band++){
     const kind=kinds[band], first=band*12;
     let slot=first, count=2;
@@ -24,7 +34,7 @@ export function planDetours(sector,chunk,stops,random,coast,inlandReserved) {
         for(let i=first;i<=first+12-count;i++){
           let clear=true;
           for(let j=i;j<i+count;j++){
-            if(occupied.has(j) || inlandReserved(base+j)){clear=false;break;}
+            if(!available[j]){clear=false;break;}
           }
           if(clear)candidates.push(i);
         }
