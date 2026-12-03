@@ -311,6 +311,7 @@ function beachMaterial(travel, pavement) {
         vec3 tint = mix(vec3(1.04,.90,.73),vec3(.44,.38,.33),wetSand*.77);
         tint = mix(tint,vec3(.57,.56,.33),scrub*.37);
         diffuseColor.rgb *= tint * (.87 + .24*mottling);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.205,.245),.68*smoothstep(175.,220.,lateral));
         float localLot=mod(distanceAlong,${CHUNK.toFixed(1)});
         bool atCinema=coastLotKind==1.;
         float lotWidth=atCinema?43.:27.;
@@ -333,6 +334,13 @@ function beachMaterial(travel, pavement) {
           #endif
         }
         #ifdef COAST_TRACK
+          if(coastLotKind==4. && lateral>124.){
+            // The quarry track curves away from the highway between its two entrances.
+            float cut=smoothstep(2.25,13.,lateral-track.x);
+            float face=smoothstep(124.,142.,lateral)*(1.-smoothstep(158.,180.,lateral))*cut;
+            float layers=.5+.5*sin(coastPosition.y*4.7+.6*sin(distanceAlong*.08)+mottling*1.4);
+            diffuseColor.rgb*=mix(vec3(1.),vec3(1.05,.87,.74)*(.88+.22*layers),face);
+          }
           float trackWidth=coastLotKind==5.?${detourHalfWidth.highway}:coastLotKind==4.?${detourHalfWidth.quarry.toFixed(1)}:${detourHalfWidth.lighthouse};
           float shoulder=trackWidth-abs(track.x);
           if(coastLotKind==4.) shoulder=max(shoulder,2.-abs(track.y));
@@ -521,6 +529,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
   Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock),yardMaterials());
+  variants.ridgeLedge=[variants.slab[0],stone,false];
   const contacts=new ResidentContacts();
   const cityCulling=makeCityCulling();
   const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow,people.walkers,contacts,cityCulling.track);
@@ -872,6 +881,23 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         const size = .27 + .86*rnd()**1.4;
         add('grass',x,groundHeight(lateral,s)-.035,start-s,size,size*(.57+.54*rnd()),size,
           plants[(i+j)%plants.length],rnd()*6.28);
+      }
+    }
+    // Keep the ridge decoration independent of the existing per-chunk placements.
+    const hillside=randomFor(17081+start*11);
+    for(let patch=0;patch<3;patch++){
+      const station=start+6+hillside()*(CHUNK-12),offset=(urban?118:107)+39*hillside();
+      for(let tuft=0;tuft<5;tuft++){
+        const s=station+(hillside()-.5)*6,x=roadCenter(s)+offset+(hillside()-.5)*5;
+        const size=.5+.65*hillside();
+        add('grass',x,surfaceHeightAt(x,s)-.04,start-s,size,size*.76,size,'#c9d2a5',hillside()*Math.PI);
+      }
+      if(route?.kind==='quarry' && detourSection(route,station).envelope>.35){
+        for(let slab=0;slab<3;slab++){
+          const s=station+(slab-1)*2.6,x=roadCenter(s)+151+patch*2.8;
+          add('ridgeLedge',x,surfaceHeightAt(x,s)-.20,start-s,1.8+hillside(),1.1+hillside()*.6,
+            3.1+hillside(),'#d1b18e',hillside()*.4);
+        }
       }
     }
     function rock(lateral,s,radius,large) {

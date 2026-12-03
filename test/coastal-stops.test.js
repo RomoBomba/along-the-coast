@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START, boatyardStart,
   groundHeight, roadCenter, shoreOffset, shallowWaterLimit, selectRoute, landmarkAt, bridgeLift, districtAt, districtIndex,
-  farmDistance,marketDistance,stationDistance,cinemaStation,detourForChunk} from '../src/coastline.js';
+  farmDistance,marketDistance,stationDistance,cinemaStation,detourForChunk,townOrigin} from '../src/coastline.js';
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
 import {addHotelParking} from '../src/parking.js';
 import {addLandmark} from '../src/landmarks.js';
@@ -16,6 +16,33 @@ function fixtures(index,rideSeed=0) {
   addLandmark(index,landmarkAt(index),add,solid,[],obstacles,rideSeed);
   return {obstacles,parts};
 }
+
+test('inland ridges join across chunks and return after their route sectors leave the cache',t=>{
+  t.after(()=>selectRoute(undefined));
+  selectRoute(15);
+  const height=(x,s)=>surfaceHeightAt(roadCenter(s)+x,s);
+  const samples=[];
+  for(let sector=-5;sector<=5;sector++){
+    for(let i=0;i<36;i++){
+      const s=sector*CINEMA_PERIOD+i*CHUNK;
+      assert.ok(height(224,s)>2,'a distant ridge continues in both directions');
+      for(const x of [112,145,160,224]){
+        assert.ok(Math.abs(height(x,s-.001)-height(x,s+.001))<.005,'continuous across a chunk boundary');
+        samples.push([x,s,height(x,s)]);
+      }
+    }
+  }
+  for(const [x,s,y] of samples.reverse()) assert.equal(height(x,s),y);
+});
+
+test('the inland slope stays below the playable surface of the landward town court',()=>{
+  for(const sector of [-4,-2,0,2,4]){
+    const town=townOrigin(sector);
+    for(let ds=-16;ds<=16;ds+=2) for(let dx=-9.5;dx<=9.5;dx++){
+      assert.ok(surfaceHeightAt(town.x+86.8+dx,town.s+81+ds)<.18);
+    }
+  }
+});
 
 test('the boatyard has its own roadside district, clear approaches and access to the pier',t=>{
   t.after(()=>selectRoute(undefined));

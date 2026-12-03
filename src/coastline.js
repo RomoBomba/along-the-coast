@@ -140,11 +140,12 @@ function stopDistance(s,kind){
   return s-lap*CINEMA_PERIOD-sectorPlan(lap)[kind];
 }
 // Keep the buildings on straight streets and stitch only the shoulder to the curved highway.
+const townCenterOffset=124;
 const townOrigins=new Map();
 export function townOrigin(sector){
   let origin=townOrigins.get(sector);
   if(!origin){
-    const s=sector*CINEMA_PERIOD+124;
+    const s=sector*CINEMA_PERIOD+townCenterOffset;
     let edge=-Infinity;
     for(let z=nearZ-1;z<=farZ+1;z++)edge=Math.max(edge,roadCenter(s-z));
     origin={s,x:edge+ROAD-5.3+.20};
@@ -264,6 +265,30 @@ function duneBlend(s) {
   return smooth((phase - 3.48) / 1.28) * smooth((10.50 - phase) / 1.15);
 }
 
+// Two overlapping ridges across the landward margin. Absolute station keeps
+// their silhouettes continuous when a chunk unloads or the rider turns back.
+function inlandHills(x,s,section,lagoonOffset) {
+  const fromTown=s-townCenterOffset;
+  const townDistance=fromTown-Math.round(fromTown/CINEMA_PERIOD)*CINEMA_PERIOD;
+  const town=smooth((180-Math.abs(townDistance))/45);
+  const foot=smooth((x-94-16*town)/18); // Leave room behind the town sports court.
+  const lagoon=smooth(1-Math.abs(lagoonOffset)/170);
+  const farm=smooth(1-Math.abs(farmDistance(s)-CHUNK/2)/120);
+  const quarry=section?.route.kind==='quarry' ? section.envelope : 0;
+  const mound=t=>Math.exp(-t*t);
+
+  const nearCrest=158+8*Math.sin(s*.021)+6*Math.cos(s*.038);
+  const saddle=smooth((.07+.45*Math.cos(s*.016+.44)+.21*Math.sin(s*.033+.12))/.55);
+  const nearHeight=(10.5+3.2*Math.sin(s*.031)+2.4*Math.cos(s*.057))*(1-.64*saddle);
+  const near=nearHeight*mound((x-nearCrest)/(x<nearCrest?28:20));
+  const toe=(3.6+1.1*Math.sin(s*.041))*mound((x-123-4*Math.cos(s*.025))/19);
+  const ledges=quarry*(3.2*smooth((x-118-4*Math.sin(s*.045))/8)
+    +3*smooth((x-150-3*Math.cos(s*.031))/5))*smooth((186-x)/25);
+  const farCrest=224+11*Math.sin(s*.013+1);
+  const far=(16+6.2*Math.sin(s*.017+.7)+3.8*Math.cos(s*.031))*mound((x-farCrest)/37);
+  return foot*smooth((270-x)/17)*((near+toe)*(1-.48*lagoon-.17*farm)+ledges+far*(1-.32*lagoon));
+}
+
 export function groundHeight(lateral, s) {
   const shore = shoreOffset(s);
   // Keep the wet beach below the swash plane as it curves between terrain vertices.
@@ -344,7 +369,7 @@ export function groundHeight(lateral, s) {
       *smooth((-lateral-ROAD-.16)/3)*smooth((lateral-shore-1)/5);
     terrain+=(.015-terrain)*apron;
   }
-  return terrain;
+  return lateral>94 ? terrain+inlandHills(lateral,s,section,t) : terrain;
 }
 
 export function roadHeight(lateral,s) {

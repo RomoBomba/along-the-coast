@@ -6,7 +6,8 @@ import { CHUNK, ROAD, townAt, detourAt, detourForChunk, districtIndex, groundHei
 export const SAND_STRIP = {
   // Sample both asphalt edges so rising shoulder triangles stay outside the carriageway.
   columns: [-58,-38,-33,-30,-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-8,-6,-4,-ROAD,0,ROAD,4,6,8,8.7,10,10.9,12,13.3,14,16,
-    18,20,22,24,27,30,33,36,40,45,50,56,64,72,82,94,112,145,190,270],
+    18,20,22,24,27,30,33,36,40,45,50,56,64,72,82,94,99,104,108,112,118,124,130,136,140,145,
+    150,155,160,166,173,182,192,204,216,228,240,253,262,270],
   maxStep: 2.1,
   lift: 0,
 };
