@@ -131,9 +131,11 @@ body{margin:0}button,input{font:inherit;color:inherit}button{cursor:pointer;bord
 .neon{background:linear-gradient(#342b78,#9d4ba4 44%,#ff768f 70%,#ffb675)}
 @media(max-height:650px){.look-picker{margin-bottom:9px}.look-picker legend{margin-bottom:4px}.look-options label{min-height:32px}.menu .cover-title{padding-block:8px}}
 @media(max-width:480px){.look-picker{grid-column:1/-1;grid-row:3;margin:0}.look-options label{min-height:30px}.look-picker legend{margin-bottom:3px}}
-#music-control{height:39px;min-width:129px;gap:10px;position:relative;padding:0 11px 2px 12px;border:1px solid #a49e84;border-bottom:2px solid #101d1b;border-radius:5px;background:linear-gradient(175deg,#37483e,#182c28 85%);box-shadow:inset 0 1px #768075,0 2px 3px #10201a65;color:#f5e2b6;font:bold italic 18px/1 Georgia,serif}
-#music-control:hover,#music-control[aria-expanded=true]{background:linear-gradient(170deg,#415449,#243b35)}
-.mini-dial{display:block;width:33px;height:17px;position:relative;overflow:hidden;background:linear-gradient(#d4b776,#f4dfac 50%,#c7b781);border:1px solid #172321;border-radius:2px;box-shadow:0 1px #6b7362}
+#music-control,#album-open{height:39px;border:1px solid #a49e84;border-bottom:2px solid #101d1b;border-radius:5px;background:linear-gradient(175deg,#37483e,#182c28 85%);box-shadow:inset 0 1px #768075,0 2px 3px #10201a65;color:#f5e2b6}
+#music-control{min-width:129px;gap:10px;position:relative;padding:0 11px 2px 12px;font:bold italic 18px/1 Georgia,serif}
+#music-control:hover,#album-open:hover,#music-control[aria-expanded=true]{background:linear-gradient(170deg,#415449,#243b35)}
+.mini-dial,.album-icon{display:block;position:relative;overflow:hidden;background:linear-gradient(#d4b776,#f4dfac 50%,#c7b781);border:1px solid #172321;border-radius:2px;box-shadow:0 1px #6b7362}
+.mini-dial{width:33px;height:17px}
 .mini-dial:before{content:"";position:absolute;inset:4px 2px 4px;background:repeating-linear-gradient(to right,#344540 0 1px,transparent 1px 4px);border-bottom:1px solid #46534b}
 .mini-dial:after{content:"";position:absolute;left:61%;top:1px;bottom:1px;width:2px;background:#b13a21}
 .pilot{width:6px;height:6px;border-radius:50%;background:#946e50;box-shadow:0 0 0 1px #17231d}
@@ -180,7 +182,7 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
 .deck-key:disabled{opacity:.6;cursor:default}
 .load{display:flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;border:1px solid #84907c;background:linear-gradient(#445b4f,#35483e);color:#f7e8c8;font-size:12px;font-weight:650}
 .load i{width:13px;height:11px;background:currentColor;clip-path:polygon(50% 0,100% 70%,0 70%,50% 0,0 85%,100% 85%,100% 100%,0 100%,0 85%)}
-.receiver button:focus-visible,#music-control:focus-visible{outline:2px solid #ffc57f;outline-offset:2px}
+.receiver button:focus-visible,#music-control:focus-visible,#album-open:focus-visible{outline:2px solid #ffc57f;outline-offset:2px}
 @media(max-width:560px){.receiver{right:12px;width:min(364px,calc(100% - 24px));padding-inline:13px}.face{grid-template-columns:minmax(0,1fr) 58px;gap:7px}}
 .radio-message{margin:9px 0 0;color:#ffdfab;font-size:12px}
 .garage-row,.motor-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
@@ -199,12 +201,69 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
 @media(max-width:480px){.garage-row,.motor-row{grid-column:1/-1}}
 .stage canvas.look-view{cursor:grab;touch-action:none}.stage canvas.look-view.dragging{cursor:grabbing}
 #shore-action{position:absolute;z-index:2;left:50%;bottom:var(--rim);transform:translateX(-50%);background:#1d3631ed;border:1px solid #aeab87;border-radius:4px;color:#f4ebd2;padding:7px 12px;font:600 13px/1.25 system-ui,sans-serif}
+#photo-open{display:none}#app[data-mode=ride] #photo-open{display:inline-flex}
+#app[data-photo]{min-height:0;background:#152623;color:#f5efdf}
+#app[data-photo] > :not(.stage):not(#photo-dialog):not(#album-dialog){visibility:hidden}
+#app[data-photo] .stage{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(calc(100% - 32px),calc((100dvh - 154px)*16/9));height:auto;aspect-ratio:16/9}
+#app[data-photo] .stage canvas{position:absolute;inset:0;cursor:grab;touch-action:none}
+#app[data-photo] .stage canvas:active{cursor:grabbing}#app[data-photo] .stage::after{display:none}
+#photo-dialog{position:absolute;inset:0;z-index:10;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(12px,2.4vmin,26px);color:#f5efdf}
+.photo-header,.photo-actions{display:flex;align-items:center;gap:8px}
+.photo-header{justify-content:space-between}
+.photo-tools{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+.photo-zoom{grid-column:2;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;font-variant-numeric:tabular-nums}
+#photo-shoot{grid-column:3;justify-self:end}
+.photo-header strong{display:block;font:italic 600 clamp(18px,3.8vmin,29px)/1.1 Georgia,serif}
+.photo-header small{display:block;color:#cebf9e;font:600 10px/1.5 system-ui;letter-spacing:.15em;text-transform:uppercase}
+#photo-dialog button,#photo-dialog a{pointer-events:auto;font:600 14px/1 system-ui;text-decoration:none;padding:11px 15px;border:1px solid #71817a;border-radius:4px;color:#f5efdf;background:#213731;white-space:nowrap;cursor:pointer}
+#photo-dialog :is(button,a):focus-visible{outline:2px solid #ffbc80;outline-offset:3px}
+#photo-dialog .photo-primary{background:#ffbc80;color:#252e25;border-color:#ffbc80}
+#photo-dialog .photo-zoom button{padding:9px 10px}#photo-dialog [aria-pressed=true]{color:#17342c;background:#dfdaca;border-color:#dfdaca}
+.photo-tools small,#photo-notice{font:13px/1.35 system-ui;color:#d4d7c8}
+.photo-review{position:absolute;inset:66px 16px 70px;display:grid;place-items:center}
+.photo-review img{display:block;width:min(100%,calc((100dvh - 148px)*1.5));height:auto;box-shadow:0 6px 26px #0006}
+#app[data-photo=review] .stage{visibility:hidden}.photo-actions{justify-content:center}
+#photo-notice{position:absolute;bottom:60px;align-self:center;background:#152623;padding:4px}
+@media(max-width:600px){.photo-tools small{grid-column:1/-1;text-align:center}.photo-header{gap:4px}#photo-dialog button,#photo-dialog a{padding:10px 12px}}
+.album-icon{width:22px;height:17px;border-radius:3px}
+.album-icon::before{content:"";position:absolute;left:3px;top:2px;width:4px;height:4px;border-radius:50%;background:#9e4b28}
+.album-icon::after{content:"";position:absolute;inset:5px 2px 2px;background:#344540;clip-path:polygon(0 100%,32% 35%,47% 65%,67% 12%,100% 100%)}
+#album-dialog{position:fixed;inset:0;width:min(912px,calc(100% - 32px));height:min(704px,calc(100dvh - 40px));max-width:none;max-height:none;margin:auto;padding:0;border:1px solid #718076;border-radius:6px;color:#213b33;background:#ede7d7;box-shadow:0 18px 80px #040d0ab3;font:15px/1.35 "Segoe UI",sans-serif;overflow:hidden}
+#album-dialog[open]{display:flex;flex-direction:column}#album-dialog::backdrop{background:#10231ed9}
+.album-head{display:flex;align-items:center;gap:14px;padding:18px 24px;color:#f6efd9;background:#213b34;border-bottom:3px solid #c6925f}
+.album-head h2{flex:1;margin:0;font:italic 600 clamp(21px,4vw,36px)/1.13 Georgia,serif}
+#album-count{font:600 14px/1.2 "Segoe UI",sans-serif;color:#e5cda9;white-space:nowrap;font-variant-numeric:tabular-nums}
+#album-close{font:26px/1 Georgia,serif;color:#f6efd9;width:36px;height:36px;border:1px solid #748479;border-radius:3px}
+.album-page{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background-image:radial-gradient(#65513b14 .7px,transparent .9px);background-size:4px 4px}
+.album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(204px,100%),1fr));gap:18px;padding:22px}
+.album-tile{min-width:0;padding:7px 7px 10px;text-align:left;background:#fff9e9;border:1px solid #c8bfa9;border-radius:1px;box-shadow:1px 3px 4px #392e1826}
+.album-tile:hover{border-color:#677d68;box-shadow:1px 3px 8px #392e1836}
+.album-tile img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#d9d4c3}
+.album-tile strong,.album-tile time{display:block;margin:7px 4px 0}
+.album-tile strong{font:italic 600 clamp(16px,2.4vw,22px)/1.1 Georgia,serif}
+.album-tile time{font:12px/1.3 "Segoe UI",sans-serif;color:#596453}
+.album-page:has(#album-message:not([hidden])){display:grid;place-items:center}
+#album-message{text-align:center;padding:18px 24px;color:#526455}
+#album-message strong{display:block;color:#2c473e;font:italic 600 26px/1.2 Georgia,serif;margin-bottom:8px}
+#album-detail{min-height:0;flex:1;display:flex;flex-direction:column}
+.album-print{display:grid;place-items:center;min-height:0;flex:1;padding:14px}
+.album-print img{display:block;max-width:100%;max-height:100%;min-height:0;object-fit:contain;filter:drop-shadow(0 3px 4px #3a2f2033)}
+.album-bar{border-top:1px solid #cabfa6;padding:12px 18px;background:#f8f2e3;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.album-bar button,.album-bar a{font:600 14px/1.15 "Segoe UI",sans-serif;color:#29463e;text-decoration:none;padding:9px 13px;border:1px solid #aaa995;border-radius:3px;background:#fff9eb}
+.album-bar .album-download,#album-dialog .album-accept{background:#2b493e;border-color:#2b493e;color:#fff4db}
+.album-bar #album-delete{margin-left:auto;color:#864739}#album-question{flex:1}
+#album-error{margin:0;padding:10px 18px;color:#763323;background:#fae3cf}
+#album-dialog :is(a,button):focus-visible{outline:3px solid #b75e2f;outline-offset:1px}
+#album-dialog button:disabled,#photo-dialog button:disabled{opacity:.68}
+#photo-actions{flex-wrap:wrap;gap:6px}
+@media(max-width:600px){#app[data-mode=ride] .road-place{top:calc(var(--rim) + 47px)}}
+@media(max-width:540px){#album-dialog{width:calc(100% - 14px);height:calc(100dvh - 20px)}.album-head{gap:9px;padding:13px}.album-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:12px}.album-bar{gap:6px;padding:9px}.album-bar button,.album-bar a{padding:9px}.album-print{padding:6px}#photo-actions :is(a,button){padding:9px;font-size:13px}}
 </style></head>
-<body><main id="app" data-mode="intro">
+<body><main id="app" data-mode="intro" tabindex="-1">
 <div class="stage" id="game" aria-hidden="true"></div>
 <aside class="menu" id="menu">
   <header class="mast"><span aria-hidden="true" class="sunmark"></span><button type="button" class="text-btn" id="help" aria-expanded="false" aria-controls="keys"><span class="keyboard" aria-hidden="true"></span>Управление</button></header>
-  <section class="sheet keys" id="keys" aria-labelledby="keys-title" hidden><header><h2 id="keys-title">Управление</h2><button type="button" class="close" aria-label="Закрыть управление">×</button></header><dl><div><dt>Газ и тормоз</dt><dd><kbd>W / S</kbd></dd></div><div><dt>Повороты</dt><dd><kbd>A / D</kbd></dd></div><div><dt>Круиз-контроль</dt><dd><kbd>C</kbd></dd></div><div><dt>Музыка</dt><dd><kbd>M</kbd></dd></div><div><dt>Сменить камеру</dt><dd><kbd>V</kbd></dd></div><div><dt>Сойти с мотоцикла / сесть</dt><dd><kbd>E</kbd></dd></div><div><dt>Осмотреться сидя</dt><dd>Мышь / <kbd>← ↑ ↓ →</kbd></dd></div><div><dt>Шаг и поворот пешком</dt><dd><kbd>W S / A D</kbd></dd></div><div><dt>Лёгкий бег</dt><dd><kbd>Shift + W</kbd></dd></div><div><dt>Прыжок / запрыгнуть на предмет</dt><dd><kbd>Пробел</kbd></dd></div><div><dt>Перепрыгнуть с разбега</dt><dd><kbd>W + Shift + Пробел</kbd></dd></div><div><dt>Повернуть голову пешком</dt><dd>Зажать ЛКМ или <kbd>I J K L</kbd></dd></div><div><dt>Вернуться на дорогу</dt><dd><kbd>R</kbd></dd></div><div><dt>Пауза</dt><dd><kbd>Esc</kbd></dd></div></dl></section>
+  <section class="sheet keys" id="keys" aria-labelledby="keys-title" hidden><header><h2 id="keys-title">Управление</h2><button type="button" class="close" aria-label="Закрыть управление">×</button></header><dl><div><dt>Газ и тормоз</dt><dd><kbd>W / S</kbd></dd></div><div><dt>Повороты</dt><dd><kbd>A / D</kbd></dd></div><div><dt>Круиз-контроль</dt><dd><kbd>C</kbd></dd></div><div><dt>Музыка</dt><dd><kbd>M</kbd></dd></div><div><dt>Сменить камеру</dt><dd><kbd>V</kbd></dd></div><div><dt>Сойти с мотоцикла / сесть</dt><dd><kbd>E</kbd></dd></div><div><dt>Осмотреться сидя</dt><dd>Мышь / <kbd>← ↑ ↓ →</kbd></dd></div><div><dt>Шаг и поворот пешком</dt><dd><kbd>W S / A D</kbd></dd></div><div><dt>Лёгкий бег</dt><dd><kbd>Shift + W</kbd></dd></div><div><dt>Прыжок / запрыгнуть на предмет</dt><dd><kbd>Пробел</kbd></dd></div><div><dt>Перепрыгнуть с разбега</dt><dd><kbd>W + Shift + Пробел</kbd></dd></div><div><dt>Повернуть голову пешком</dt><dd>Зажать ЛКМ или <kbd>I J K L</kbd></dd></div><div><dt>Вернуться на дорогу</dt><dd><kbd>R</kbd></dd></div><div><dt>Фотооткрытка</dt><dd><kbd>P</kbd></dd></div><div><dt>Пауза</dt><dd><kbd>Esc</kbd></dd></div></dl></section>
   <div class="cover-title"><h1 id="title" aria-label="Вдоль берега"><svg class="race-logo" viewBox="0 0 360 188" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
 <defs>
   <g id="first-line" fill-rule="evenodd">
@@ -295,7 +354,26 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
   <button type="button" class="minor" id="home" hidden><span class="return-mark" aria-hidden="true"><svg viewBox="0 0 24 16" focusable="false">
 <path d="M20 2v6H4m5-5L4 8l5 5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><span>На главный экран</span></button>
 </aside>
-<div class="corner"><button type="button" class="utility" id="music-control" title="Музыка (M)" aria-controls="music" aria-expanded="false"><span class="mini-dial" aria-hidden="true"></span>Музыка<span class="pilot" aria-hidden="true"></span></button><button type="button" class="utility icon" aria-label="Пауза" title="Пауза (Esc)" id="pause" hidden><b class="pause-bars" aria-hidden="true"></b></button></div>
+<div class="corner"><button type="button" class="utility" id="photo-open" title="Фотооткрытка (P)" aria-haspopup="dialog">Открытка</button><button type="button" class="utility icon" id="album-open" aria-label="Коллекция открыток" aria-haspopup="dialog" title="Коллекция открыток" disabled><span class="album-icon" aria-hidden="true"></span></button><button type="button" class="utility" id="music-control" title="Музыка (M)" aria-controls="music" aria-expanded="false"><span class="mini-dial" aria-hidden="true"></span>Музыка<span class="pilot" aria-hidden="true"></span></button><button type="button" class="utility icon" aria-label="Пауза" title="Пауза (Esc)" id="pause" hidden><b class="pause-bars" aria-hidden="true"></b></button></div>
+<section id="photo-dialog" role="dialog" aria-modal="true" aria-label="Фотооткрытка из поездки" hidden>
+  <header class="photo-header"><div><small>Фотооткрытка</small><strong id="photo-place"></strong></div><button type="button" id="photo-close">В поездку ×</button></header>
+  <div class="photo-review" id="photo-review" hidden><img id="photo-print" alt=""></div>
+  <output id="photo-notice" hidden></output>
+  <div class="photo-tools" id="photo-tools"><small>Потяни кадр или поверни камеру стрелками</small>
+    <div class="photo-zoom" role="group" aria-label="Приближение"><button data-zoom="1" aria-pressed="true">1×</button><button data-zoom="1.5" aria-pressed="false">1,5×</button><button data-zoom="2" aria-pressed="false">2×</button></div>
+    <button class="photo-primary" id="photo-shoot" title="Снять (Enter)">Снять</button></div>
+  <div class="photo-actions" id="photo-actions" hidden><button type="button" id="photo-retake">Снять ещё</button><button type="button" class="photo-primary" id="photo-keep">В коллекцию</button><a id="photo-save" download>Сохранить PNG</a></div>
+</section>
+<dialog id="album-dialog" aria-labelledby="album-title">
+  <header class="album-head"><h2 id="album-title">Коллекция открыток</h2><span id="album-count" aria-live="polite"></span><button id="album-close" aria-label="Закрыть коллекцию" autofocus>×</button></header>
+  <div class="album-page" id="album-page"><div id="album-message" role="status"><strong></strong><span></span></div><div class="album-grid" id="album-grid" hidden></div></div>
+  <div id="album-detail" hidden>
+    <div class="album-print"><img id="album-print" alt=""></div>
+    <div class="album-bar" id="album-tools"><button id="album-back">← К открыткам</button><button id="album-delete">Удалить</button><a class="album-download" id="album-download" download>Сохранить PNG</a></div>
+    <div class="album-bar" id="album-confirm" hidden><strong id="album-question">Удалить эту открытку?</strong><button id="album-cancel">Оставить</button><button id="album-accept" class="album-accept">Удалить</button></div>
+  </div>
+  <p id="album-error" role="alert" hidden></p>
+</dialog>
 <button type="button" id="shore-action" hidden></button>
 <div id="ride-status" role="status" hidden></div>
 <div class="credit micro" id="credit"><span class="pin" aria-hidden="true"></span>Городской пляж</div>

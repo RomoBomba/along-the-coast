@@ -17,6 +17,7 @@ import { initRadio } from './radio.js';
 import { surfaceAt, surfaceHeightAt } from './road-surface.js';
 import { BikeSuspension } from './bike-suspension.js';
 import { RideClock } from './ride-clock.js';
+import { makePostcards } from './postcards.js';
 
 const byId = (id) => document.getElementById(id);
 const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -172,8 +173,9 @@ function run(sceneryModels,townModels,coastalMaps) {
   const statusLabel = byId('ride-status');
 
   let state = 'intro';
-  const seatView=makeSeatView(renderer.domElement,()=>state==='ride' && walk.mode==='seated' && music.hidden);
-  const canLookOnFoot=()=>state==='ride' && walk.mode==='foot' && music.hidden && helpSheet.hidden && !document.hidden;
+  let photo;
+  const seatView=makeSeatView(renderer.domElement,()=>state==='ride' && !photo?.active && walk.mode==='seated' && music.hidden);
+  const canLookOnFoot=()=>state==='ride' && !photo?.active && walk.mode==='foot' && music.hidden && helpSheet.hidden && !document.hidden;
   const headView=makeHeadView(renderer.domElement,canLookOnFoot);
   const headKeys=new Set(['KeyI','KeyJ','KeyK','KeyL']);
   const cameraInputs = [...document.querySelectorAll('input[name="ride-camera"]')];
@@ -246,6 +248,7 @@ function run(sceneryModels,townModels,coastalMaps) {
     updateProjection(width,height);
     renderer.setPixelRatio(quality);
     renderer.setSize(width,height,false);
+    photo?.invalidate();
   }
   window.addEventListener('resize',resize);
   new ResizeObserver(resize).observe(stage);
@@ -380,6 +383,7 @@ function run(sceneryModels,townModels,coastalMaps) {
     rideClock.reset();
   }
   function setState(value) {
+    if(photo?.active)photo.close();
     resetFrameTime();
     previousFrame?.remove();
     previousFrame=null;
@@ -423,7 +427,7 @@ function run(sceneryModels,townModels,coastalMaps) {
     syncShoreMode();
   }
   function shoreAction(){
-    if(state!=='ride' || !mounted || !music.hidden)return;
+    if(state!=='ride' || photo?.active || !mounted || !music.hidden)return;
     if(walk.mode==='bike'){
       if(jump.airborne)return;
       const park={x:roadCenter(distance)+lateral,s:distance,yaw:bike.root.rotation.y};
@@ -535,6 +539,8 @@ function run(sceneryModels,townModels,coastalMaps) {
   });
   window.addEventListener('keydown',(event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if(photo.active){photo.keydown(event);return;}
+    if(state==='ride' && event.code==='KeyP' && !event.repeat){photo.open();event.preventDefault();return;}
     if (event.code === 'Escape' && !event.repeat) {
       if (!music.hidden) {
         showMusic(false);
@@ -583,7 +589,7 @@ function run(sceneryModels,townModels,coastalMaps) {
       event.preventDefault();
     }
   });
-  window.addEventListener('keyup',(event) => pressed.delete(event.code));
+  window.addEventListener('keyup',event=>{pressed.delete(event.code);photo.keyup(event.code);});
 
   function physics(dt) {
     if (dt<=0) return;
@@ -789,6 +795,11 @@ function run(sceneryModels,townModels,coastalMaps) {
     const frameDt=Math.max(0,(ms-previousTime)/1000);
     previousTime=Math.max(ms,previousTime);
     const dt=Math.min(frameDt,.2);
+    if(photo.active){
+      photo.frame(dt);
+      requestAnimationFrame(frame);
+      return;
+    }
     timeUniform.value+=dt;
     sky.material.uniforms.cloudDrift.value=.014*Math.sin(timeUniform.value*.009);
     if(state==='ride' && !document.hidden){
@@ -927,6 +938,36 @@ function run(sceneryModels,townModels,coastalMaps) {
     byId('fault').hidden=false;
   });
   renderer.domElement.addEventListener('webglcontextrestored',() => { byId('fault').hidden=true; });
+  function suspendForPhoto(){
+    showMusic(false);showHelp(false);pressed.clear();seatView.release();
+    engine.setRiding(false);
+  }
+  photo=makePostcards({
+    renderer,resize,suspend:suspendForPhoto,
+    prepare(view){
+      if(state!=='ride' || !mounted)return null;
+      suspendForPhoto();
+      view.position.copy(camera.position);
+      view.quaternion.copy(camera.quaternion);
+      view.userData.cockpit=camera.userData.cockpit;
+      view.userData.closeToRider=camera.userData.closeToRider;
+      if(walk.mode!=='bike'){
+        const sitting=walk.mode==='seated';
+        view.position.set(walk.x,walker.position.y+(sitting?1.13:1.61),0);
+        view.rotation.set(sitting?seatView.pitch:headView.pitch-.14,sitting?seatView.yaw:walk.yaw+headView.yaw,0,'YXZ');
+        walker.visible=false;
+      }
+      const place=walk.mode==='bike'?districtAt(distance,lateral):districtAt(walk.s,walk.x-roadCenter(walk.s));
+      const light=document.body.dataset.sunset==='arcade'?'Малиновый закат':'Золотой час';
+      return {place,light};
+    },
+    draw(view){
+      world.drawRoadUsers(traffic.cars,walk.mode==='bike'?distance:walk.s,rideTime,view);
+      sky.position.copy(view.position);
+      renderer.render(scene,view);
+    },
+    leave(){pressed.clear();resetFrameTime();syncShoreMode();}
+  });
   camYaw=bike.root.rotation.y=-roadHeading(distance);
   setState('intro');
   world.update(distance,rideSeed);
