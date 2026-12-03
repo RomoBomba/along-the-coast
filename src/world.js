@@ -1,4 +1,5 @@
 import {ResidentContacts} from './resident-contact.js';
+import {makeCityCulling} from './city-culling.js';
 import {yardMaterials, addBoatyard, yardViewRange} from './boatyard.js';
 import {makeDriverView} from './drivers.js';
 import {makeResidents,promenadeResidents} from './residents.js';
@@ -490,7 +491,7 @@ function stoneGeometry(phase) {
   return mesh;
 }
 
-export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModels) {
+export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModels,sunLight) {
   const chunks = new Map();
   const {promenadeModels,livestock,people,carUnits,...otherModels}=sceneryModels;
   const promenadeArt=makePromenadeArt(promenadeModels);
@@ -521,7 +522,9 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   };
   Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock),yardMaterials());
   const contacts=new ResidentContacts();
-  const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow,people.walkers,contacts);
+  const cityCulling=makeCityCulling();
+  const town=makeTown(scene,renderer,townModels,promenadeArt,variants.carShadow,people.walkers,contacts,cityCulling.track);
+  cityCulling.install(scene,sunLight,()=>town.visible);
   const drivers=makeDriverView(scene,people.drivers,carUnits);
   variants.farmShade=variants.boatContact;
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
@@ -932,6 +935,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       batch.castShadow = shadows && !gardenKeys.has(key) && (!(key in streetViewRange) || key==='bakery' || key==='basketHoop');
       batch.receiveShadow = key === 'concrete' || key === 'trunk' || rideable || Boolean(localMatrix);
       batch.computeBoundingSphere();
+      if (['trunk','frond','parkedSedan','parkedWagon','carShadow'].includes(key)) cityCulling.track(batch);
       group.add(batch);
       if(key in yardViewRange){
         const [x,,z]=instances[0];

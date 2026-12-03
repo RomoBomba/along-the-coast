@@ -100,7 +100,7 @@ export class CityObjects{
   place(key,x,z,angle=0,scale=1,y=.15,{solid=true,range=0}={}){
     const {packed,size,foot}=this.models[key];
     const cell=Math.floor(x/62)+','+Math.floor(z/62),id=key+'@'+cell;
-    if(!this.instances.has(id))this.instances.set(id,{packed,poses:[],range,cell});
+    if(!this.instances.has(id))this.instances.set(id,{packed,poses:[],range,cell,key});
     dummy.position.set(x,y,z);dummy.rotation.set(0,angle,0);dummy.scale.setScalar(scale);dummy.updateMatrix();
     this.instances.get(id).poses.push(dummy.matrix.clone());
     if(!solid)return;
@@ -114,12 +114,13 @@ export class CityObjects{
       propWalkParts(key,x,-z,y,angle,scale,scale,scale));
   }
   block(x,z,w,d,yaw=0,walkTop,walkParts){this.solids.push({...boxObstacle(x,-z,w,d,yaw,walkTop),walkParts});}
-  finish(){
-    for(const {packed,poses,range} of this.instances.values()){
+  finish(trackCityBatch){
+    for(const {packed,poses,range,key} of this.instances.values()){
       const group=new T.Group();this.scene.add(group);
       for(const p of packed.children){
         const m=new T.InstancedMesh(p.geometry,p.material,poses.length);
         poses.forEach((pose,i)=>m.setMatrixAt(i,pose));m.computeBoundingSphere();m.castShadow=p.castShadow;m.receiveShadow=p.receiveShadow;group.add(m);
+        if (['police-car','fire-engine','city-bus'].includes(key)) trackCityBatch(m);
       }
       if(range){const bounds=new T.Box3().setFromObject(group),s=bounds.getBoundingSphere(new T.Sphere());this.nearby.push({group,s,range});}
     }

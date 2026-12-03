@@ -70,7 +70,8 @@ function run(sceneryModels,townModels) {
   const sky = makeSky();
   const water = makeWater(travel,timeUniform,sky);
   scene.add(sky,water);
-  const world = makeWorld(scene,travel,timeUniform,sceneryModels,renderer,townModels);
+  const sunLight = new T.DirectionalLight('#ffd3ac',2.44);
+  const world = makeWorld(scene,travel,timeUniform,sceneryModels,renderer,townModels,sunLight);
   const bike = makeBike(makeMirrorGlass(sky));
   const seat = makeRiderSeat(bike);
   const walker=new T.Group();
@@ -102,7 +103,6 @@ function run(sceneryModels,townModels) {
   environment.dispose();
   envMap.dispose();
 
-  const sunLight = new T.DirectionalLight('#ffd3ac',2.44);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(1024,1024);
   sunLight.shadow.camera.left = -28;
@@ -111,6 +111,8 @@ function run(sceneryModels,townModels) {
   sunLight.shadow.camera.bottom = -19;
   sunLight.shadow.camera.near = 53;
   sunLight.shadow.camera.far = 149;
+  // The city tests shadow casters before Three.js allocates the first shadow map.
+  sunLight.shadow.camera.updateProjectionMatrix();
   sunLight.shadow.bias = -.00018;
   sunLight.shadow.normalBias = .036;
   sunLight.shadow.radius = 1.2;

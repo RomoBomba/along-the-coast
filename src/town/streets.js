@@ -18,7 +18,7 @@ function paving(){
   const map=new T.CanvasTexture(c);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
   return new T.MeshStandardMaterial({map,roughness:1});
 }
-function palms(scene,city,points){
+function palms(scene,city,points,trackCityBatch){
   const trunk=makeTrunk(), leaf=frondGeometry(),wood=new T.MeshLambertMaterial({map:barkTexture(),color:'#e5cba8'});
   const green=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,color:'#d9e7bd'});
   const cells=new Map();
@@ -34,6 +34,8 @@ function palms(scene,city,points){
         o.rotation.set((j%3)*.07,yaw+j*2.399,j<3?.37:-.18,'YXZ');o.updateMatrix();leaves.setMatrixAt(i*10+j,o.matrix);}
     }
     trunks.castShadow=leaves.castShadow=true;scene.add(trunks,leaves);
+    trackCityBatch(trunks);
+    trackCityBatch(leaves);
   }
 }
 // A kerb follows the same outline as the paving, including the returns into each forecourt.
@@ -66,7 +68,7 @@ function districtGround(scene){
   scene.add(compact(marks));
 }
 
-export function makeStreets(scene,city,renderer,art,parkVehicle){
+export function makeStreets(scene,city,renderer,art,parkVehicle,trackCityBatch){
   districtGround(scene);const P=(...a)=>city.place(...a),props=new T.Group(),trees=[];
   function old(key,x,z,angle=0,y=.15){const m=new T.Mesh(art[key].geometry,art.material);m.position.set(x,y,z);m.rotation.y=angle;m.castShadow=m.receiveShadow=true;scene.add(m);
     for(const b of art[key].solids){city.block(x+b.x*Math.cos(angle)+b.z*Math.sin(angle),z-b.x*Math.sin(angle)+b.z*Math.cos(angle),b.w,b.d,angle+(b.yaw||0),b.walkTop===undefined ? undefined : y+b.walkTop);}}
@@ -150,5 +152,5 @@ export function makeStreets(scene,city,renderer,art,parkVehicle){
     if(Math.abs(z+81)>18)grove.push([79+1.4*Math.sin(z*.16),z,z*.17,.71+.17*Math.cos(z),-.025]);
   }
   coastalGrove(renderer,scene,city.models.acacia,grove);
-  streetLife(scene,city);palms(scene,city,trees);scene.add(compact(props));
+  streetLife(scene,city);palms(scene,city,trees,trackCityBatch);scene.add(compact(props));
 }

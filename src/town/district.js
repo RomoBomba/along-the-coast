@@ -9,7 +9,7 @@ import {CINEMA_PERIOD,townOrigin,roadCenter} from '../coastline.js';
 import {bikeHits,walkerHits,walkerSupport,walkingTop} from '../collision.js';
 import {backEdge,nearZ,farZ,motelWalkwayHeight} from './layout.js';
 
-export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial],walkers,contacts){
+export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMaterial],walkers,contacts,trackCityBatch){
   const group=new T.Group(),city=new CityObjects(group,models);
   for(const name of ['fire-engine','police-car','city-bus']){
     const {packed,size}=models[name];
@@ -21,7 +21,7 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
     city.place(model,x,z,yaw,1,y);
     vehicles.push({model,driver,pose:new T.Matrix4().makeRotationY(yaw).setPosition(x,y,z)});
   }
-  makeStreets(group,city,renderer,art,parkVehicle);city.finish();
+  makeStreets(group,city,renderer,art,parkVehicle,trackCityBatch);city.finish(trackCityBatch);
   const residents=makeResidents(group,townResidents,walkers,contacts);
   const cityPose=new T.Matrix4();
   const spin=wheel(group,models['ferris-wheel']);
@@ -44,6 +44,7 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
   }
   function local(x,s){return group.visible&&x>origin.x+2&&x<origin.x+backEdge+3&&s>=origin.s-farZ-3&&s<=origin.s-nearZ+3;}
   return {
+    get visible(){return group.visible;},
     prepare,
     step(dt,rider,walker,cars,signal){if(group.visible)bus.step(dt,origin,rider,walker,cars,signal);},
     nearSpawn(x,s){return group.visible && bus.nearSpawn(x,s);},
