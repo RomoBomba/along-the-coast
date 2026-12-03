@@ -438,7 +438,7 @@ function run(sceneryModels,townModels) {
       if(action==='mount')seat.remount(bike.fork.rotation.y,look);
       if(action==='sit'){
         const seat=walk.site.seat;
-        seatView.reset(seat.room?seat.yaw+Math.PI+.4:undefined);
+        seatView.reset(seat.viewYaw ?? (seat.room?seat.yaw+Math.PI+.4:undefined));
       }
     }
     pressed.clear();
@@ -799,7 +799,7 @@ function run(sceneryModels,townModels) {
         engine.update(reversing?reverseSpeed:speed,key('KeyW','ArrowUp'));
         seat.pose(bike.fork.rotation.y,look);
       }else{
-        radio.distance(Math.hypot(walk.x-walk.park.x,walk.s-distance));
+        radio.distance(Math.min(Math.hypot(walk.x-walk.park.x,walk.s-distance),world.radioWindowDistance(walk.x,walk.s)));
         surf.update(walk.x-roadCenter(walk.s)-shoreOffset(walk.s));
         setText(district,districtAt(walk.s,walk.x-roadCenter(walk.s)));
       }
@@ -886,7 +886,8 @@ function run(sceneryModels,townModels) {
     const externalView=walk.mode==='bike' ? !camera.userData.cockpit : walker.visible;
     camera.userData.closeToRider=false;
     if(state!=='intro' && externalView){
-      const height=walk.mode==='bike'?y+1.48:walker.position.y+(walk.mode==='seated'?.90:1.55);
+      const height=walk.mode==='bike'?y+1.48:
+        walker.position.y+(walk.mode==='seated'?(walk.site.seat.cameraAnchorHeight??.90):1.55);
       followAnchor.set(viewerX,height,0);
       const nearHalfHeight=camera.near*Math.tan(T.MathUtils.degToRad(camera.fov/2));
       const clearance=.04+Math.hypot(camera.near,nearHalfHeight,nearHalfHeight*camera.aspect);

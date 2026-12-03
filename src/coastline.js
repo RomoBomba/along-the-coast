@@ -114,8 +114,20 @@ function sectorPlan(lap){
     plan={farm,market,station,cinema};
   }
   const detourRandom=randomFor(Math.imul(lap,0x045d9f3b)^Math.imul(routeSeed??0,0x27d4eb2d)^0xb31a6d09);
-  plan.detours=planDetours(lap,CHUNK,plan,detourRandom,coastalLandmarkAt,
-    i=>nearBoatyard(i) || townFirstChunk(i) || hasSportsCourt(i) || hasBuildingSite(i) || Math.abs(lagoonStation((i+.5)*CHUNK))<1.6*CHUNK);
+  const reserved=i=>nearBoatyard(i) || townFirstChunk(i) || hasSportsCourt(i) || hasBuildingSite(i)
+    || Math.abs(lagoonStation((i+.5)*CHUNK))<1.6*CHUNK;
+  const detours=planDetours(lap,CHUNK,plan,detourRandom,coastalLandmarkAt,reserved);
+  const stops=Object.values(plan);
+  const radioSites=[];
+  for(let slot=0;slot<36;slot++){
+    const index=lap*36+slot;
+    if(!detours[slot] && !reserved(index) && !coastalLandmarkAt(index) && !stops.includes(slot*CHUNK))
+      radioSites.push(slot*CHUNK);
+  }
+  // Prefer a free approach on both sides of the radio station.
+  const spaced=radioSites.filter(site=>stops.every(stop=>Math.abs(site-stop)>CHUNK));
+  plan.radio=pick(spaced.length?spaced:radioSites,detourRandom);
+  plan.detours=detours;
   if(sectorCache.size>=4)sectorCache.delete(sectorCache.keys().next().value);
   sectorCache.set(lap,plan);
   return plan;
@@ -160,6 +172,13 @@ export function townAt(s){
   return z>=nearZ && z<=farZ ? origin : null;
 }
 export const marketDistance=s=>stopDistance(s,'market');
+export const radioStationDistance=s=>stopDistance(s,'radio');
+// Both stops use the same paved forecourt and driveway.
+export function pavedLotDistance(s){
+  const lap=Math.floor(s/CINEMA_PERIOD), local=s-lap*CINEMA_PERIOD, plan=sectorPlan(lap);
+  const market=local-plan.market;
+  return market>=0 && market<CHUNK ? market : local-plan.radio;
+}
 export const cinemaStation=s=>stopDistance(s,'cinema');
 export const stationDistance=s=>stopDistance(s,'station');
 export const farmDistance=s=>stopDistance(s,'farm');
@@ -240,6 +259,8 @@ export function districtAt(distance,lateral=0) {
   }
   const market=marketDistance(distance);
   if(lateral>=8 && market>10 && market<74)return 'Магазин «Бриз»';
+  const radio=radioStationDistance(distance);
+  if(lateral>=8 && radio>10 && radio<74)return 'Радиостанция «Прибой»';
   const farm=farmDistance(distance);
   if(lateral>0 && farm>6 && farm<77)return 'Прибрежная ферма';
   const detour=detourAt(distance);
@@ -337,9 +358,9 @@ export function groundHeight(lateral, s) {
       const flat=smooth((lateral-4)/4)*smooth((54-lateral)/8)*smooth((farm-1)/8)*smooth((83-farm)/9);
       terrain+=(.055-terrain)*flat;
     }
-    const market=marketDistance(s);
-    if(market>0 && market<CHUNK){
-      const level=smooth((lateral-3.82)/3)*smooth((48-lateral)/5)*smooth((market-1)/9)*smooth((82-market)/8);
+    const paved=pavedLotDistance(s);
+    if(paved>0 && paved<CHUNK){
+      const level=smooth((lateral-3.82)/3)*smooth((48-lateral)/5)*smooth((paved-1)/9)*smooth((82-paved)/8);
       terrain+=(.045-terrain)*level;
     }
     const film=cinemaStation(s), gas=stationDistance(s);

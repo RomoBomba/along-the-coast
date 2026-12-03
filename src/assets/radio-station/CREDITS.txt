@@ -1,0 +1,18 @@
+Studio Control Room and Podcast Mic Arm by Vinish.
+https://vinish.dev/free-3d-models/recording-studio
+Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+Adapted for the browser with texture resizing, mesh compression and a relocated wall absorber.
+
+Lattice TV Tower by Tevy.
+https://tevy.dev/models/lattice-tv-tower
+CC0 1.0 Universal. https://creativecommons.org/publicdomain/zero/1.0/
+Adapted from LOD1, with repacked textures, mesh compression and scene scaling.
+
+Instruments and rug by Tevy, CC0 1.0 Universal.
+Drum Kit (LOD1) — https://tevy.dev/models/drum-kit
+Tube Combo Guitar Amp (LOD0) — https://tevy.dev/models/tube-combo-guitar-amp
+Folding Guitar Stand (LOD0) — https://tevy.dev/models/folding-guitar-stand
+Sunburst Electric Guitar (LOD0) — https://tevy.dev/models/sunburst-electric-guitar
+Shaggy Area Rug (LOD1) — https://tevy.dev/models/shaggy-area-rug
+Repacked textures and geometry for offline playback. Guitar fitted to the stand.

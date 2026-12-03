@@ -31,11 +31,13 @@ import { detourHalfWidth, detourSection } from './detour-layout.js';
 import { makeFarmHerd } from './livestock.js';
 import { addFarm, barnApproach, farmViewRange, tintFarmGround } from './farm.js';
 import { addMarket, marketSignMaterial, marketFloorMaterial } from './market.js';
+import { addRadioStation, stationMaterials } from './radio-station.js';
+import { makeStudioOperator } from './studio-operator.js';
 import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
-  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, marketDistance, farmDistance, detourForChunk } from './coastline.js';
+  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
@@ -513,6 +515,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   const stone = new T.MeshStandardMaterial({ vertexColors: true, roughness: .91 });
   const surfaceProbe=makeSurfaceProbe();
   const variants = {
+    ...stationMaterials(),
     concrete: [new T.BoxGeometry(), roadside, true],
     marketPartition:[new T.BoxGeometry(),roadside,false],
     marketFloor:[new T.PlaneGeometry().rotateX(-Math.PI/2),marketFloorMaterial(),false],
@@ -558,7 +561,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     yardSpeedboat:fitContact(meshParts.yardSpeedboat,.18),
     campTent:fitContact(meshParts.campTent,.10),
   };
-  const buildingShells=new Set(['routeTower','farmBarn','marketHall','marketPartition','yardRoof','buildingSite',
+  const buildingShells=new Set(['studioWall','routeTower','farmBarn','marketHall','marketPartition','yardRoof','buildingSite',
     'korean-villa-block','corner-shop-block','bakery','gasKiosk','pumpRoof']);
   const posts=makePostField(scene,makeSignView(meshParts));
   for(const key of ['korean-villa-block','corner-shop-block']){
@@ -569,7 +572,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   const contactTransform=new T.Matrix4().makeScale(.80,1,1.96).setPosition(0,.040,0);
   meshParts.watercraft=[...otherModels.watercraft,[...variants.boatContact,contactTransform,false]];
   const gardenKeys=new Set(['acacia','cypress','floweringShrub']);
-  const rideableKeys = new Set(['planter','planterSoil','rock','slab','reef','courtFloor','keeperFloor','campRing']);
+  const rideableKeys = new Set(['studioFloor','planter','planterSoil','rock','slab','reef','courtFloor','keeperFloor','campRing']);
+  const rugSurface=new T.PlaneGeometry(2.30,1.62).rotateX(-Math.PI/2);
   const pavement=asphaltTexture();
   const beach = beachMaterial(travel,pavement);
   const lotMaterials={};
@@ -603,8 +607,10 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const transition = !lagoon && (phase === 3 || phase === 10);
     const hasFarm=farmDistance(start)===0;
     const hasMarket=marketDistance(start)===0;
+    const hasRadio=radioStationDistance(start)===0;
+    const pavedLot=hasMarket || hasRadio;
     const greenery = phase === 4 || phase === 5 || phase === 9;
-    const inlandStop=inlandRoute || hasFarm || hasMarket || area?.kind==='station' || area?.kind==='cinema';
+    const inlandStop=inlandRoute || hasFarm || pavedLot || area?.kind==='station' || area?.kind==='cinema';
     const group = new T.Group();
     const obstacles=[], markers=[];
     const shells=[];
@@ -612,7 +618,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const ground = new T.Mesh(strips(
       [SAND_STRIP.columns],start,CHUNK,SAND_STRIP.maxStep,groundHeight,
       (x,s)=>[(roadCenter(s)+x)/3.4,s/3.4],
-    ), hasFarm?farmGround:(lotMaterials[route?.kind??(hasMarket?'market':area?.kind)]??beach));
+    ), hasFarm?farmGround:(lotMaterials[route?.kind??(pavedLot?'market':area?.kind)]??beach));
     if(route){
       const position=ground.geometry.getAttribute('position'),offsets=[];
       let previousS,center,section;
@@ -678,6 +684,11 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       x + padding < left || x - padding > right || s + padding < front || s - padding > back);
     const parked=[],seatPose=new T.Object3D();
     const add = (key, x, y, z, sx, sy, sz, hue, yaw = 0, tilt = 0, curl = 0) => {
+      if(key==='radioRug'){
+        // A two-triangle walking surface follows the pile without testing individual strands.
+        const pose=new T.Matrix4().makeRotationY(yaw).scale(new T.Vector3(sx,sy,sz)).setPosition(x,y+.024*sy,z);
+        rideables.push(rideableSurface(rugSurface,pose));
+      }
       if(fitted[key])obstacles.push(placeContact(fitted[key],x,start-z,y,sx,yaw));
       if(key==='campTrout'){
         const {max}=boundsOf(key);
@@ -707,6 +718,13 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     if(route?.kind==='highway')addRoadCutting(index,route,otherModels.routeCutting,group,rideables,promenade.meshes);
     if(route)addDetourScenery(index,route,add,obstacles,promenade.stops,markers);
     const market=hasMarket ? addMarket(index,add,buildings,obstacles,rideSeed,key=>boundsOf(key).max.y) : null;
+    const station=hasRadio ? addRadioStation(index,add,buildings,obstacles) : null;
+    let operator;
+    if(station){
+      promenade.stops.push(station);
+      operator=makeStudioOperator(people.walkers[1],station.operator,start);
+      group.add(operator.root);
+    }
     if(market)promenade.stops.push(market);
     let herd,population=market?.population;
     if(hasFarm){
@@ -938,7 +956,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         for(let j=0;j<5;j++) rock(lateral+(rnd()-.5)*2.55,s+(rnd()-.5)*3.25,.15+rnd()*.49,j%2===0);
       }
     }
-    for (let i = 0; i < 2 && !route && !market && !hasFarm && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
+    for (let i = 0; i < 2 && !route && !pavedLot && !hasFarm && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
       const s = start + 13 + i * 42;
       const x = roadCenter(s)+(city ? -4.60 : 4.64);
       if(crossing!==null && Math.abs(s-crossing)<4.2)continue;
@@ -979,6 +997,10 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       batch.computeBoundingSphere();
       if (['trunk','frond','parkedSedan','parkedWagon','carShadow'].includes(key)) cityCulling.track(batch);
       group.add(batch);
+      if(key.startsWith('radio') && key!=='radioPoster'){
+        batch.castShadow=false;
+        promenade.meshes.push({mesh:batch,x:instances[0][0],s:start-instances[0][2],range:key==='radioTower'?380:66});
+      }
       if(key in yardViewRange){
         const [x,,z]=instances[0];
         promenade.meshes.push({mesh:batch,x,s:start-z,range:yardViewRange[key]});
@@ -1029,7 +1051,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const routes=population?.routes??(city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[]);
     const residents=routes.length?makeResidents(group,routes,people.walkers,contacts,start,population?.canStep):null;
     const cameraSweep=cameraSolids(obstacles.concat(shells));
-    chunks.set(index,{group,parked,residents,markers,market,herd,interiorBatches,obstacles,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    chunks.set(index,{group,parked,residents,markers,market,herd,station,operator,interiorBatches,obstacles,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -1052,10 +1074,10 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     if (current !== lastChunk || rideSeed !== previousSeed) {
       selectRoute(rideSeed);
       if(rideSeed!==previousSeed)posts.reset();
-      for (const [index, {group,herd,markers,residents}] of chunks) {
+      for (const [index, {group,herd,operator,markers,residents}] of chunks) {
         if (index >= current - 2 && index <= current + 6 && rideSeed===previousSeed) continue;
         posts.detach(markers);
-        herd?.dispose();residents?.dispose();
+        herd?.dispose();residents?.dispose();operator?.dispose();
         for (const mesh of group.children) {
           mesh.userData.yardMaterial?.dispose();
           if (mesh.isInstancedMesh) mesh.dispose();
@@ -1089,6 +1111,13 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   const drawTraffic=makeTrafficView(scene,meshParts,drivers),frustum=new T.Frustum(),projectionView=new T.Matrix4();
   return {
     posts,contacts,
+    radioWindowDistance(x,s){
+      let nearest=Infinity;
+      for(const {station} of chunks.values()){
+        if(station)nearest=Math.min(nearest,Math.hypot(x-station.studioWindow.x,s-station.studioWindow.s));
+      }
+      return nearest;
+    },
     drawRoadUsers(cars,distance,time,camera){
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -1111,8 +1140,9 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       prepareSimulation(distance,rideSeed,animalTime);
       posts.draw(distance);
       town.update(distance,viewerX,distance,animalTime);
-      for (const [index,{group,market,herd,interiorBatches,carBatches,decor}] of chunks) {
+      for (const [index,{group,market,herd,operator,interiorBatches,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;
+        operator?.update(animalTime,viewerX,distance);
         if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,distance-index*CHUNK-58));
         // Skip detailed cars in distant, fog-covered chunks in either direction.
         const near = Math.abs(group.position.z-CHUNK/2) < 320+CHUNK/2;

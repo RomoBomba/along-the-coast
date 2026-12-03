@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LANDING_TIME } from './shore-walk.js';
+import { point, rotation, setWorldRotation, aim, bendLimb, basis } from './rig-pose.js';
 import alexModel from './assets/riders/alex.glb';
 import maxModel from './assets/riders/max.glb';
 import alexPortrait from './assets/riders/alex.jpg';
@@ -11,41 +12,8 @@ export const riders = [
   {id:'max', name:'Макс', portrait:maxPortrait, model:maxModel},
 ];
 
-const point = bone => bone.getWorldPosition(new T.Vector3());
-const rotation = bone => bone.getWorldQuaternion(new T.Quaternion());
 const axisX = new T.Vector3(1,0,0);
 const axisY = new T.Vector3(0,1,0);
-
-function setWorldRotation(bone,q) {
-  bone.quaternion.copy(rotation(bone.parent).invert().multiply(q));
-  bone.updateWorldMatrix(false,true);
-}
-
-function aim(bone,child,target) {
-  const pivot=point(bone);
-  const current=point(child).sub(pivot).normalize();
-  const wanted=target.clone().sub(pivot).normalize();
-  const turn=new T.Quaternion().setFromUnitVectors(current,wanted);
-  setWorldRotation(bone,turn.multiply(rotation(bone)));
-}
-
-// Two rigid bone lengths and a bend direction determine the elbow (or knee).
-function bendLimb(upper,lower,end,target,bend) {
-  const origin=point(upper), joint=point(lower);
-  const a=origin.distanceTo(joint), b=joint.distanceTo(point(end));
-  const forward=target.clone().sub(origin).normalize();
-  const d=T.MathUtils.clamp(target.distanceTo(origin),Math.abs(a-b)+.0001,a+b-.0001);
-  const along=(a*a-b*b+d*d)/(2*d);
-  const out=bend.clone().addScaledVector(forward,-forward.dot(bend)).normalize();
-  const middle=origin.addScaledVector(forward,along).addScaledVector(out,Math.sqrt(Math.max(0,a*a-along*along)));
-  aim(upper,lower,middle);
-  aim(lower,end,target);
-}
-
-function basis(forward,across) {
-  const x=across.clone().addScaledVector(forward,-across.dot(forward)).normalize();
-  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,forward,x.clone().cross(forward)));
-}
 
 // Pose in bike-local space before mounting the model. Precompute small steering
 // intervals so the moving hands follow the grips without solving IK every frame.

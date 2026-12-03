@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHUNK, CINEMA_PERIOD, MARKET_START, districtAt, farmDistance, landmarkAt, roadCenter, selectRoute, marketDistance, cinemaStation, stationDistance, lagoonStation } from '../src/coastline.js';
+import { CHUNK, CINEMA_PERIOD, MARKET_START, districtAt, farmDistance, landmarkAt, roadCenter, selectRoute, marketDistance, radioStationDistance, detourForChunk, cinemaStation, stationDistance, lagoonStation } from '../src/coastline.js';
 import { sampleAnimal } from '../src/livestock.js';
 import { addFarm, barnApproach } from '../src/farm.js';
 import { bikeHits, steeringAfterTravel, walkerHits } from '../src/collision.js';
@@ -126,8 +126,8 @@ test('the barn deck and both sloping shoulders meet the yard and support the rid
   }
 });
 
-test('a seeded ride varies the order of four stops and regenerates the same safe turnoffs when backtracking',()=>{
-  const kinds={market:marketDistance,cinema:cinemaStation,farm:farmDistance,station:stationDistance};
+test('a seeded ride varies the order of five stops and regenerates the same safe turnoffs when backtracking',()=>{
+  const kinds={radio:radioStationDistance,market:marketDistance,cinema:cinemaStation,farm:farmDistance,station:stationDistance};
   function route(lap){
     const plan={};
     for(let i=0;i<36;i++){
@@ -137,18 +137,25 @@ test('a seeded ride varies the order of four stops and regenerates the same safe
         assert.ok(Math.abs(lagoonStation(start+CHUNK/2))>=1.5*CHUNK);
         if(kind==='cinema' || kind==='station')assert.equal(landmarkAt(start/CHUNK)?.kind,kind);
         if(kind==='market')assert.equal(surfaceAt(18,start+44),'Асфальт');
+        if(kind==='radio'){
+          assert.equal(detourForChunk(start/CHUNK),null);
+          assert.equal(landmarkAt(start/CHUNK),null);
+          assert.equal(districtAt(start+40,24),'Радиостанция «Прибой»');
+          assert.equal(surfaceAt(18,start+44),'Асфальт');
+        }
         if(kind==='farm')assert.equal(districtAt(start+42,20),'Прибрежная ферма');
         plan[kind]=start;
       }
     }
-    assert.equal(new Set(Object.values(plan)).size,4);
+    assert.equal(new Set(Object.values(plan)).size,5);
     return plan;
   }
-  const orders=new Set();
+  const orders=new Set(),firstRadioSites=new Set();
   try{
     for(const seed of [0,1,187,31415,0xffffffff]){
       selectRoute(seed);
       const origin=route(0);
+      firstRadioSites.add(origin.radio);
       let previous;
       for(let lap=-15;lap<=15;lap++){
         const plan=route(lap);
@@ -159,8 +166,9 @@ test('a seeded ride varies the order of four stops and regenerates the same safe
       }
       assert.deepEqual(route(0),origin);
     }
-    // A rotation or reversal of four fixed stops permits only eight orders.
-    assert.ok(orders.size>8);
+    assert.ok(firstRadioSites.size>1);
+    // Rotations and reversals of five fixed stops permit only ten orders.
+    assert.ok(orders.size>10);
   }finally{selectRoute(undefined);}
 });
 

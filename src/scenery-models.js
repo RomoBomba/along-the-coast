@@ -7,6 +7,14 @@ import wagonURL from './assets/cars/classic-station-wagon.glb';
 import promenadeURL from './assets/promenade.glb';
 import rowboatURL from './assets/rowboat.glb';
 import yardSpeedboat from './assets/boatyard/speedboat.glb';
+import radioRoom from './assets/radio-station/control-room.glb';
+import radioDesk from './assets/radio-station/mic-desk.glb';
+import radioTower from './assets/radio-station/tower.glb';
+import radioDrums from './assets/radio-station/drum-kit.glb';
+import radioAmp from './assets/radio-station/tube-combo-guitar-amp.glb';
+import radioStand from './assets/radio-station/folding-guitar-stand.glb';
+import radioGuitar from './assets/radio-station/sunburst-electric-guitar.glb';
+import radioRug from './assets/radio-station/shaggy-area-rug.glb';
 import yardTrawler from './assets/boatyard/fishing-trawler.glb';
 import yardShoreBoat from './assets/boatyard/rowboat.glb';
 import yardDrumTeal from './assets/boatyard/steel-drum.glb';
@@ -167,6 +175,7 @@ export async function loadSceneryModels() {
     return meshes;
   }
   const objects={
+    radioRoom,radioDesk,radioTower,radioDrums,radioAmp,radioStand,radioGuitar,radioRug,
     yardSpeedboat,yardTrawler,yardBuoy,yardShoreBoat,yardDrumTeal,yardDrumRed,yardDrumYellow,yardKeg,yardFishTable,
     routeTower,routeLoader,routeCutting,
     keeperFireplace, keeperChair, keeperTable, keeperBooks, keeperPot, keeperMug, keeperRug,

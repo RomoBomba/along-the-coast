@@ -1,7 +1,7 @@
 import {townFirstChunk,pavedIsland,streetMouth,backEdge} from './town/layout.js';
 import {onYardGravel} from './boatyard-ground.js';
 import { detourHalfWidth, detourMargin, detourSection } from './detour-layout.js';
-import { CHUNK, ROAD, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, marketDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
+import { CHUNK, ROAD, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, pavedLotDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
   // Sample both asphalt edges so rising shoulder triangles stay outside the carriageway.
@@ -24,7 +24,7 @@ export function walkwaySpan(index) {
   if(townFirstChunk(index))return null;
   const start = index*CHUNK;
   const route=detourForChunk(index);
-  if ((route && route.kind!=='lighthouse') || marketDistance(start)===0 || farmDistance(start)===0 ||
+  if ((route && route.kind!=='lighthouse') || pavedLotDistance(start)===0 || farmDistance(start)===0 ||
       ['cinema','station','lagoon'].includes(landmarkAt(index)?.kind)) return null;
   switch (districtIndex(index)) {
     case 3: return {start,length:WALKWAY_TRANSITION};
@@ -82,7 +82,7 @@ export function inlandEdgeSpans(index) {
   let margin;
   if(townFirstChunk(index))margin=s=>{const o=townAt(s);return o && streetMouth(o.s-s)?1:-1;};
   else if (route?.kind==='highway') margin=s=>ROAD+detourHalfWidth.highway-detourSection(route,s).center;
-  else if (marketDistance(start)===0) margin=s=>marketLot(ROAD,s-start);
+  else if (pavedLotDistance(start)===0) margin=s=>marketLot(ROAD,s-start);
   else if (stationDistance(start)===0) margin=s=>stationLot(ROAD,s-start);
   else return [[start,end]];
 
@@ -115,7 +115,7 @@ export function surfaceAt(lateral,distance) {
   if(section && detourMargin(section,lateral)>=0){
     return section.route.kind==='highway'?'Асфальт':section.route.kind==='quarry'?'Песок':'Гравий';
   }
-  if (marketLot(lateral,marketDistance(distance))>=0) return 'Асфальт';
+  if (marketLot(lateral,pavedLotDistance(distance))>=0) return 'Асфальт';
   const farm=farmDistance(distance);
   if(farm>32 && farm<44 && lateral<28 && Math.abs(farm-37.8)<3+.1*Math.max(0,lateral-10) && lateral>ROAD)return 'Гравий';
   const t=lagoonStation(distance);

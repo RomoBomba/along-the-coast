@@ -4,3 +4,4 @@ Copyright (c) 2020 Microsoft. MIT, see ../rocketbox-LICENSE.txt.
 Pedestrians: Female_Adult_01 and 03, Male_Adult_01 and 17. Neutral walk and idle animations.
 Drivers: Female_Adult_02 and 05, Male_Adult_03, 09, 12 and 20. Seated pose fitted to the steering wheel.
 Adaptations: reduced polygon counts, combined body and face textures, compressed animation, static seated drivers.
+The striped pedestrian used for the studio engineer uses the painted scalp without the overlaid hair strips.
