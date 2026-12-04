@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 const path = (relative) => new URL(relative, import.meta.url);
 const template = await readFile(path('../src/template.html'), 'utf8');
 const license = await readFile(path('../node_modules/three/LICENSE'), 'utf8');
+const ammo = await readFile(path('../node_modules/three/examples/jsm/libs/ammo.wasm.js'), 'utf8');
 const meshopt = await readFile(path('../src/assets/bikes/meshoptimizer-LICENSE.txt'), 'utf8');
 const motorcycles = await readFile(path('../src/assets/bikes/CREDITS.txt'), 'utf8');
 const cars = await readFile(path('../src/assets/cars/CREDITS.txt'), 'utf8');
@@ -24,7 +25,7 @@ const rocketbox = await readFile(path('../src/assets/rocketbox-LICENSE.txt'), 'u
 const result = await build({
   entryPoints: [fileURLToPath(path('../src/main.js'))],
   bundle: true,
-  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.glb': 'dataurl', '.mp3': 'dataurl' },
+  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.glb': 'dataurl', '.mp3': 'dataurl', '.wasm':'binary' },
   format: 'iife',
   target: 'es2022',
   minify: true,
@@ -33,6 +34,7 @@ const result = await build({
 });
 const bundle = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = template
+  .replace('/* AMMO */',()=>ammo)
   .replace('/* LICENSE */', () => `/*\nThree.js\n${license}\nSand textures: Aerial Beach 01 by Rob Tuytel, Poly Haven (CC0 1.0).
 Sunset panoramas (cropped and graded), Poly Haven, CC0.
 Industrial Sunset 02 by Sergej Majboroda and Jarod Guest: https://polyhaven.com/a/industrial_sunset_02_puresky

@@ -292,6 +292,7 @@ export function makeRiderSeat(bike) {
   }
   return {
     cockpitEye,
+    get active(){return active;},
     prepare(rider) {
       if(!cache.has(rider.id))cache.set(rider.id,load(rider).catch(e=>{cache.delete(rider.id);throw e;}));
       return cache.get(rider.id);
@@ -299,6 +300,7 @@ export function makeRiderSeat(bike) {
     mount(next,yaw,look) {
       active?.model.removeFromParent();
       active=next;
+      active.model.rotation.set(0,Math.PI,0);
       for (const [bone,q] of active.rest) bone.quaternion.copy(q);
       active.pose=seatRider(active.model,bike);
       // Frame the grips once in bike space, before either the fork or the bike leans.
@@ -313,10 +315,30 @@ export function makeRiderSeat(bike) {
     },
     onFoot(group) {
       active.model.removeFromParent();
+      active.model.rotation.set(0,Math.PI,0);
       for(const [bone,q] of active.rest)bone.quaternion.copy(q);
       active.walking??=walkingRig(active);
       active.walking.reset();
       group.add(active.model);
+    },
+    rise(group,walk,gaze,finishFall){
+      const {model,rest}=active,hip=model.getObjectByName('Bip01_Pelvis');
+      const startPosition=point(hip),startRotation=rotation(hip);
+      const before=rest.map(([bone])=>bone.quaternion.clone());
+      finishFall();
+      this.onFoot(group);
+      this.step(walk,walk.jump.y,walk.footGround,gaze);
+      group.updateWorldMatrix(true,true);
+      const after=rest.map(([bone])=>bone.quaternion.clone());
+      const endPosition=hip.position.clone();
+      hip.parent.worldToLocal(startPosition);
+      const index=rest.findIndex(([bone])=>bone===hip);
+      before[index].copy(rotation(hip.parent).invert()).multiply(startRotation);
+      return fraction=>{
+        const t=T.MathUtils.smoothstep(fraction,0,1);
+        for(let i=0;i<rest.length;i++)rest[i][0].quaternion.slerpQuaternions(before[i],after[i],t);
+        hip.position.lerpVectors(startPosition,endPosition,t);
+      };
     },
     step(walk,floor,ground,gaze){active.walking.apply(walk,floor,ground,gaze);},
     remount(yaw,look){if(active)this.mount(active,yaw,look);},

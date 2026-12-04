@@ -63,6 +63,7 @@ export function makeTraffic() {
     const riderOnRoad=!belowBridge(rider.s,rider.y);
     const walkerOnRoad=walker && !belowBridge(walker.s,walker.jump?.y);
     const center=walker?.s ?? rider.s;
+    let impact;
     for (const car of cars) {
       const dir=car.direction, offset=car.s-center;
       if (offset < -behind || offset > ahead) {
@@ -109,14 +110,16 @@ export function makeTraffic() {
       for (let i=0; i<steps && travel>0; i++) {
         const previous=car.s;
         place(car,previous+dir*travel/steps);
-        if ((nearBike && carHitsBike(bikeX,rider.s,cos,sin,car.body,rider.profile)) ||
-            (nearFoot && walkerHits(walker.x,walker.s,[car.body]))) {
+        const hitBike=nearBike && carHitsBike(bikeX,rider.s,cos,sin,car.body,rider.profile);
+        if (hitBike || (nearFoot && walkerHits(walker.x,walker.s,[car.body]))) {
+          if(hitBike && !walker)impact={body:{...car.body},speed:car.speed};
           place(car,previous);
           car.speed=0;
           break;
         }
       }
     }
+    return impact;
   }
   return {cars,reset,step,carAtBike,blocksFoot:(x,s,y)=>!belowBridge(s,y) && cars.some(car=>Math.abs(car.s-s)<4 && walkerHits(x,s,[car.body]))};
 }

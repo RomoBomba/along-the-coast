@@ -13,7 +13,7 @@ import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {addBuildingFootprints} from './town/building-footprints.js';
-import { walkerHits, walkerSupport, walkingTop, bikeHits, landingHeight, boxObstacle, roadsidePost, ridingMargin } from './collision.js';
+import { walkerHits, walkerSupport, walkingTop, bikeContact, landingHeight, boxObstacle, roadsidePost, ridingMargin } from './collision.js';
 import {fitContact,placeContact,transformContact} from './fitted-contact.js';
 import {cameraShell,cameraSolids} from './follow-camera.js';
 import {makeSignView} from './road-sign.js';
@@ -1252,16 +1252,25 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
       return floor;
     },
-    blocksBike(x,distance,yaw,profile,baseY) {
-      if(town.blocksBike(x,distance,yaw,profile,baseY))return true;
+    get coach(){return town.coach;},
+    visitCrashSolids(s,radius,visit){
+      town.visitSolids(visit);
+      for(let i=Math.floor((s-radius-14)/CHUNK);i<=Math.floor((s+radius+14)/CHUNK);i++)
+        for(const o of chunks.get(i)?.obstacles??[])visit(o,0,0);
+    },
+    bikeContactAt(x,distance,yaw,profile,baseY) {
+      const urban=town.bikeContactAt(x,distance,yaw,profile,baseY);
+      if(urban)return urban;
       const current = Math.floor(distance/CHUNK);
       const inside = chunks.get(current);
-      if (inside && bikeHits(x,distance,yaw,inside.obstacles,profile,baseY)) return true;
+      const hit=inside && bikeContact(x,distance,yaw,inside.obstacles,profile,baseY);
+      if(hit)return hit;
       const intoChunk = distance - current*CHUNK;
       const edgePadding = 14;
       if (intoChunk>edgePadding && intoChunk<CHUNK-edgePadding) return false;
       const adjacent = chunks.get(current+(intoChunk<=edgePadding ? -1 : 1));
-      return Boolean(adjacent && bikeHits(x,distance,yaw,adjacent.obstacles,profile,baseY));
+      return adjacent && bikeContact(x,distance,yaw,adjacent.obstacles,profile,baseY);
     },
+    blocksBike(...args){return Boolean(this.bikeContactAt(...args));},
   };
 }

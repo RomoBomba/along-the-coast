@@ -89,8 +89,14 @@ export function makeBus(){
     speed+=T.MathUtils.clamp(target-speed,-4.5*dt,1.65*dt);
     const advance=Math.min(room,speed*dt);
     const candidate=busPose(d+advance,origin);
-    if(bikeHits(roadCenter(rider.s)+rider.lateral,rider.s,rider.yaw,[candidate.body],rider.profile)
-      || (walker && walkerHits(walker.x,walker.s,[candidate.body]))){speed=0;return;}
+    // The coach mesh faces +Z, opposite to the traffic cars.
+    candidate.speed=-speed;
+    const hitBike=bikeHits(roadCenter(rider.s)+rider.lateral,rider.s,rider.yaw,[candidate.body],rider.profile);
+    if(hitBike || (walker && walkerHits(walker.x,walker.s,[candidate.body]))){
+      speed=0;pose.speed=0;
+      if(hitBike && !walker && advance>0)return candidate;
+      return;
+    }
     d=wrap(d+advance);pose=candidate;
     if(wrap(stops[next]-d)<.045){wait=3;next=(next+1)%stops.length;speed=0;}
   }

@@ -8,7 +8,7 @@ import {makeBus} from './bus.js';
 import {makeTownBicycles} from './bicycles.js';
 import {fitPackedContact,placeContact} from '../fitted-contact.js';
 import {CINEMA_PERIOD,townOrigin,roadCenter} from '../coastline.js';
-import {bikeHits,walkerHits,walkerSupport,walkingTop} from '../collision.js';
+import {bikeContact,walkerHits,walkerSupport,walkingTop} from '../collision.js';
 import {cameraSolids,townCameraShells} from '../follow-camera.js';
 import {backEdge,nearZ,farZ,motelWalkwayHeight} from './layout.js';
 
@@ -57,8 +57,9 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
     prepare,
     step(dt,rider,walker,cars,signal){
       if(!group.visible)return;
-      bus.step(dt,origin,rider,walker,cars,signal);
+      const impact=bus.step(dt,origin,rider,walker,cars,signal);
       bicycles.step(dt);
+      return impact;
     },
     strikeBicycles(x,s,endX,endS,yaw,profile,y){
       return group.visible && bicycles.strike(x-origin.x,s-origin.s,endX-origin.x,endS-origin.s,yaw,profile,y);
@@ -80,9 +81,14 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
       drivers.put('city-bus',4,cityPose.multiplyMatrices(group.matrix,coach.matrix));
     },
     floorAt(x,s){return origin && group.visible ? motelWalkwayHeight(x-origin.x,origin.s-s) : -Infinity;},
-    blocksBike(x,s,yaw,profile,y){
-      return group.visible && (bikeHits(x,s,yaw,[bus.pose.body],profile,y) ||
-        (local(x,s)&&bikeHits(x-origin.x,s-origin.s,yaw,obstacles,profile,y)));
+    get coach(){return group.visible?bus.pose:null;},
+    visitSolids(visit){if(group.visible)for(const o of obstacles)visit(o,origin.x,origin.s);},
+    bikeContactAt(x,s,yaw,profile,y){
+      if(!group.visible)return false;
+      if(bikeContact(x,s,yaw,[bus.pose.body],profile,y))return bus.pose;
+      if(!local(x,s))return false;
+      const hit=bikeContact(x-origin.x,s-origin.s,yaw,obstacles,profile,y);
+      return hit && {...hit,x:hit.x+origin.x,distance:hit.distance+origin.s};
     },
     jumpBoxes(){return group.visible ? worldSurfaces : [];},
     walkSupportAt(x,s,y,radius){

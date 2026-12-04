@@ -32,6 +32,18 @@ export function beachBench(path,palms) {
 }
 
 export const LANDING_TIME=.16;
+// Search outwards from the actual resting point before using the parking side.
+export function nearestClear(x,s,accept,maxRadius=5){
+  if(accept(x,s))return {x,s};
+  for(let r=.32;r<=maxRadius;r+=.32){
+    const steps=Math.ceil(2*Math.PI*r/.38);
+    for(let i=0;i<steps;i++){
+      const a=i/steps*Math.PI*2,px=x+Math.cos(a)*r,ps=s+Math.sin(a)*r;
+      if(accept(px,ps))return {x:px,s:ps};
+    }
+  }
+  return null;
+}
 const gravity=13;
 export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,jumpBoxes=()=>[]) {
   const jump={airborne:false,height:0,y:0,takeoffY:0,vy:0,vx:0,vs:0,lead:0,landing:0,longStride:0};
@@ -66,10 +78,21 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     if(walk.mode!=='bike' || Math.abs(speed)>MAX_DISMOUNT_SPEED)return false;
     const spot=dismountSpot(park,site);
     if(!spot)return false;
-    Object.assign(walk,spot,{yaw:park.yaw,park:{...park},site,mode:'foot',velocity:0,turnRate:0});
-    jump.y=ground(walk.x,walk.s,park.y);
-    onProp=false;
+    startWalking(spot,park,site,park.yaw,ground(spot.x,spot.s,park.y));
+    return true;
+  }
+  function startWalking(spot,park,site,yaw,y){
+    Object.assign(walk,spot,{yaw,park:{...park},site,mode:'foot',velocity:0,turnRate:0});
+    Object.assign(jump,{airborne:false,height:0,landing:0,vy:0,vx:0,vs:0,y});
+    assist=null;onProp=support(spot.x,spot.s,y,.04)>ground(spot.x,spot.s,y);
     walk.gait.reset(walk);
+  }
+  function recover(park,x,s,referenceY){
+    const floor=(px,ps)=>Math.max(ground(px,ps,referenceY),support(px,ps,referenceY+.2,.08));
+    const spot=nearestClear(x,s,(px,ps)=>free(px,ps,park,floor(px,ps)))??dismountSpot(park,null);
+    if(!spot)return false;
+    const yaw=Math.atan2(spot.x-park.x,park.s-spot.s);
+    startWalking(spot,park,null,yaw,floor(spot.x,spot.s));
     return true;
   }
   function leap(forward=0,running=false) {
@@ -169,7 +192,11 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     if(walk.mode==='seated') return 'stand';
     if(walk.mode!=='foot' || jump.airborne) return null;
     if(canSitAt(walk.x,walk.s,walk.site?.seat))return 'sit';
-    return range(walk,walk.park)<=nearBike && !onOtherBridgeLevel(walk.park,jump.y)?'mount':null;
+    if(range(walk,walk.park)>nearBike || onOtherBridgeLevel(walk.park,jump.y))return null;
+    if(walk.park.fallen){
+      for(let f=.2;f<1;f+=.2)if(blocked(walk.x+(walk.park.x-walk.x)*f,walk.s+(walk.park.s-walk.s)*f,jump.y))return null;
+    }
+    return 'mount';
   }
   function interact() {
     const next=action();
@@ -188,5 +215,5 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     jump.airborne=false;jump.height=jump.landing=0;
     assist=null;
   }
-  return Object.assign(walk,{dismountSpot,dismount,move,leap,action,interact,reset,footGround});
+  return Object.assign(walk,{dismountSpot,dismount,recover,move,leap,action,interact,reset,footGround});
 }

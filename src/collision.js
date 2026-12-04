@@ -152,7 +152,7 @@ function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
   if(obstacle.pieces){
     if(Math.abs(x-obstacle.x)>reach+obstacle.reach || Math.abs(distance-obstacle.distance)>reach+obstacle.reach)return false;
     baseY??=obstacle.ground;
-    return obstacle.pieces.some(p=>(baseY===undefined || (baseY<p.top && baseY+1.75>p.bottom)) &&
+    return obstacle.pieces.find(p=>(baseY===undefined || (baseY<p.top && baseY+1.75>p.bottom)) &&
       overlapsBike(x,distance,cos,sin,p,profile,baseY));
   }
   if (obstacle.sections) {
@@ -193,15 +193,20 @@ function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
   return boxHitsParts(across,along,cos*oc+sin*os,sin*oc-cos*os,obstacle.halfWidth,obstacle.halfDepth,parts);
 }
 
-export function bikeHits(x,distance,yaw,obstacles,profile,baseY) {
+export function bikeContact(x,distance,yaw,obstacles,profile,baseY) {
   const cos=Math.cos(yaw), sin=Math.sin(yaw);
   for (const obstacle of obstacles) {
     if (baseY>=obstacle.top || baseY+1.75<=obstacle.bottom) continue;
     if (obstacle.kind==='bridge-span' && !belowBridge(distance,baseY)) continue;
     if (obstacle.overhead && (baseY===undefined || baseY+1.65<=obstacle.bottom)) continue;
-    if (overlapsBike(x,distance,cos,sin,obstacle,profile,baseY)) return true;
+    const hit=overlapsBike(x,distance,cos,sin,obstacle,profile,baseY);
+    if(hit)return hit===true?obstacle:hit;
   }
   return false;
+}
+
+export function bikeHits(x,distance,yaw,obstacles,profile,baseY) {
+  return Boolean(bikeContact(x,distance,yaw,obstacles,profile,baseY));
 }
 
 // The same footprint catches a descending bike before it can sink inside a prop.
