@@ -1,11 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { roadCenter, roadHeading } from '../src/coastline.js';
+import { LAGOON_CENTER, bridgeLift, roadCenter, roadHeading } from '../src/coastline.js';
 import { makeTraffic } from '../src/traffic.js';
 import { moveBike } from '../src/collision.js';
 
 const riderAt=(s,lateral=0)=>({s,lateral,speed:0,yaw:-roadHeading(s)});
 const openRoad = () => Infinity;
+
+test('bridge traffic passes above riders and pedestrians in the lagoon',()=>{
+  const traffic=makeTraffic(),s=LAGOON_CENTER;
+  traffic.reset(0,17);
+  traffic.reset(s-traffic.cars[0].s-16,17);
+  const car=traffic.cars[0],x=car.body.x,roadY=bridgeLift(car.s);
+  assert.equal(traffic.carAtBike(x,car.s,car.yaw,undefined,roadY),car);
+  assert.equal(traffic.carAtBike(x,car.s,car.yaw,undefined,-.4),undefined);
+  assert.ok(traffic.blocksFoot(x,car.s,roadY));
+  assert.equal(traffic.blocksFoot(x,car.s,-.4),false);
+  const rider={...riderAt(s,car.lane),y:-.4};
+  const walker={x:roadCenter(s)+car.lane,s,jump:{y:-.4}};
+  for(let i=0;i<180;i++)traffic.step(1/60,rider,walker,openRoad);
+  assert.ok(car.s>s+6 && car.speed>8);
+});
 
 test('both lanes leave the centre line open even as the cars pass one another', () => {
   const traffic=makeTraffic();

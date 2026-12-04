@@ -44,7 +44,7 @@ import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHei
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
-import { makeTrunk, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
+import { makeTrunk, palmObstacle, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
 
 const color = (hex) => new T.Color(hex);
 export const sunset = new T.Vector3(-.428, .108, -.897).normalize();
@@ -769,7 +769,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       const y = groundHeight(x - roadCenter(s), s);
       const yaw = rnd() * 6.283;
       const width = .68 + height * .055;
-      obstacles.push({x,distance:s,radius:.24*width});
+      obstacles.push(palmObstacle(x,s,y,width,height,yaw));
       const barkPalette = ['#e3cec0','#e0d3b6','#d1c4b2','#ded0b8'];
       add('trunk',x,y,z,width,height,width,barkPalette[Math.floor(rnd()*barkPalette.length)],yaw);
       const dx = trunkX(1) * width, dz = trunkZ(1) * width;
@@ -1168,8 +1168,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
           ? Math.abs(viewerS-s)<range : (viewerX-x)**2+(viewerS-s)**2<range*range;
       }
     },
-    rideHeightAt(x,distance) {
-      let height=Math.max(surfaceHeightAt(x,distance),town.floorAt(x,distance));
+    rideHeightAt(x,distance,referenceY) {
+      let height=Math.max(surfaceHeightAt(x,distance,referenceY),town.floorAt(x,distance));
       const current=Math.floor(distance/CHUNK);
       for (let index=current-1; index<=current+1; index++) {
         const props=chunks.get(index)?.rideables;

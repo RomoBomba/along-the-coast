@@ -2,7 +2,7 @@ import {townFirstChunk,pavedIsland,streetMouth,backEdge} from './town/layout.js'
 import {KART_INSET,roadArea,bayFloor,bayStation} from './kart-layout.js';
 import {onYardGravel} from './boatyard-ground.js';
 import { detourHalfWidth, detourMargin, detourSection } from './detour-layout.js';
-import { CHUNK, ROAD, kartDistance, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, pavedLotDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
+import { CHUNK, ROAD, belowBridge, kartDistance, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, pavedLotDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
   // Sample both asphalt edges so rising shoulder triangles stay outside the carriageway.
@@ -59,7 +59,7 @@ function stripHeight(worldX,s,start,length,strip) {
   return lift+(u+v-1)*height(b,far)+(1-v)*nearRight+(1-u)*farLeft;
 }
 
-export function surfaceHeightAt(x,distance) {
+export function surfaceHeightAt(x,distance,referenceY) {
   const index = Math.floor(distance/CHUNK);
   const start = index*CHUNK;
   const walk = walkwaySpan(index);
@@ -70,7 +70,7 @@ export function surfaceHeightAt(x,distance) {
     kartSurface==='Асфальт' ? .030 : kartSurface==='Гравий' ? .018 : -Infinity,
     townRoadHeight(x,distance),
     stripHeight(x,distance,start,CHUNK,SAND_STRIP),
-    stripHeight(x,distance,start,CHUNK,ROAD_STRIP),
+    belowBridge(distance,referenceY) ? -Infinity : stripHeight(x,distance,start,CHUNK,ROAD_STRIP),
     walk ? stripHeight(x,distance,walk.start,walk.length,WALKWAY_STRIP) : -Infinity,
   );
 }
@@ -115,8 +115,8 @@ export function inlandEdgeSpans(index) {
   return spans;
 }
 
-export function surfaceAt(lateral,distance) {
-  if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
+export function surfaceAt(lateral,distance,referenceY) {
+  if (Math.abs(lateral)<=ROAD+.035 && !belowBridge(distance,referenceY)) return 'Асфальт';
   if(lateral>ROAD){
     const kind=roadArea(lateral,kartDistance(distance)-KART_INSET);
     if(kind)return kind;

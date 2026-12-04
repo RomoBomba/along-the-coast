@@ -1,4 +1,5 @@
 import { walkerHitsBike } from './collision.js';
+import { belowBridge } from './coastline.js';
 import { makeFootsteps, WALK_SPEED, JOG_SPEED } from './footsteps.js';
 import { obstacleJump } from './obstacle-jump.js';
 
@@ -38,10 +39,13 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
   let onProp=false;
   let assist=null;
   function footGround(x,s){
-    return Math.max(ground(x,s),support(x,s,jump.y,.04));
+    return Math.max(ground(x,s,jump.y),support(x,s,jump.y,.04));
+  }
+  function onOtherBridgeLevel(park,feetY){
+    return Number.isFinite(feetY) && park.y!==undefined && belowBridge(park.s,feetY)!==belowBridge(park.s,park.y);
   }
   function free(x,s,park=walk.park,feetY=-Infinity) {
-    return !blocked(x,s,feetY) && !walkerHitsBike(x,s,park,bike?.profile);
+    return !blocked(x,s,feetY) && (onOtherBridgeLevel(park,feetY) || !walkerHitsBike(x,s,park,bike?.profile));
   }
   function dismountSpot(park,site) {
     const c=Math.cos(park.yaw),n=Math.sin(park.yaw);
@@ -49,11 +53,11 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     const towardsDoor=door && (door.x-park.x)*c+(door.s-park.s)*n>0;
     for(const side of (towardsDoor ? [1,-1] : [-1,1]))for(const along of [0,-.85,.85]) {
       const x=park.x+side*1.05*c-along*n,s=park.s+side*1.05*n+along*c;
-      if(!free(x,s,park))continue;
+      if(!free(x,s,park,park.y))continue;
       // Check the step as well as the landing spot so a thin fence cannot separate rider and bike.
       const steps=Math.ceil(Math.hypot(x-park.x,s-park.s)/.16);
       let clear=true;
-      for(let i=1;i<steps && clear;i++)clear=!blocked(park.x+(x-park.x)*i/steps,park.s+(s-park.s)*i/steps);
+      for(let i=1;i<steps && clear;i++)clear=!blocked(park.x+(x-park.x)*i/steps,park.s+(s-park.s)*i/steps,park.y);
       if(clear)return {x,s};
     }
     return null;
@@ -63,7 +67,7 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     const spot=dismountSpot(park,site);
     if(!spot)return false;
     Object.assign(walk,spot,{yaw:park.yaw,park:{...park},site,mode:'foot',velocity:0,turnRate:0});
-    jump.y=ground(walk.x,walk.s);
+    jump.y=ground(walk.x,walk.s,park.y);
     onProp=false;
     walk.gait.reset(walk);
     return true;
@@ -122,7 +126,7 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
       if(free(nx,s,walk.park,clearance))walk.x=nx;
       else if(free(x,ns,walk.park,clearance))walk.s=ns;
     }
-    const terrain=ground(walk.x,walk.s);
+    const terrain=ground(walk.x,walk.s,jump.y);
     const propTop=support(walk.x,walk.s,clearance);
     const floor=Math.max(terrain,propTop);
     jump.landing=Math.max(0,jump.landing-dt);
@@ -165,7 +169,7 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     if(walk.mode==='seated') return 'stand';
     if(walk.mode!=='foot' || jump.airborne) return null;
     if(canSitAt(walk.x,walk.s,walk.site?.seat))return 'sit';
-    return range(walk,walk.park)<=nearBike?'mount':null;
+    return range(walk,walk.park)<=nearBike && !onOtherBridgeLevel(walk.park,jump.y)?'mount':null;
   }
   function interact() {
     const next=action();

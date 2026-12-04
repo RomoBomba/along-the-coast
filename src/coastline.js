@@ -214,6 +214,11 @@ export function bridgeLift(s) {
   return Math.abs(t) < CHUNK ? 1.85 * (1 + Math.cos(Math.PI * t / CHUNK)) : 0;
 }
 
+// A height-free query (traffic, initial spawn) uses the roadway.
+export function belowBridge(s,y){
+  return Number.isFinite(y) && Math.abs(lagoonStation(s))<63 && y<bridgeLift(s)-.48;
+}
+
 // Signed shore distance for the tidal channel and the oval inland basin.
 export function lagoonBank(x,t) {
   return Math.min(Math.max(Math.abs(t)-22, x-25),

@@ -4,6 +4,37 @@ import { randomFor } from './coastline.js';
 export const trunkX = (t) => .68 * t ** 1.8;
 export const trunkZ = (t) => -.43 * Math.sin(t * 1.57);
 
+const levels=32, sides=14;
+const rings=Array.from({length:levels+1},(_,row)=>{
+  const t=row/levels;
+  const flare=.092*Math.exp(-t*32),collar=.019*Math.exp(-((t-.965)**2)/.002);
+  const outline=Array.from({length:sides},(_,i)=>{
+    const a=i/sides*Math.PI*2;
+    const radius=(.159-.066*t+flare+collar)*(1+.024*Math.sin(a*3+t*4)+.035*Math.cos(a*5-t*2));
+    return [radius*Math.sin(a),radius*Math.cos(a)];
+  });
+  // Distance from the ring centre to its nearest bark face.
+  const inside=Math.min(...outline.map(([x,z],i)=>{
+    const [u,v]=outline[(i+1)%sides];
+    return Math.abs(x*v-z*u)/Math.hypot(u-x,v-z);
+  }));
+  return {x:trunkX(t),z:trunkZ(t),y:t*1.044-.044,outline,inside};
+});
+
+export function palmObstacle(x,distance,ground,width,height,yaw){
+  const c=Math.cos(yaw),n=Math.sin(yaw),pieces=[];
+  let reach=0;
+  for(let i=1;i<rings.length;i++){
+    const a=rings[i-1],b=rings[i];
+    const u=(a.x+b.x)*width/2,v=(a.z+b.z)*width/2;
+    // Keep the entire collision disc inside the tapered, leaning segment.
+    const radius=width*(Math.min(a.inside,b.inside)-Math.hypot(b.x-a.x,b.z-a.z)/2);
+    pieces.push({x:x+u*c+v*n,distance:distance+u*n-v*c,radius,bottom:ground+a.y*height,top:ground+b.y*height});
+    reach=Math.max(reach,Math.hypot(u,v)+radius);
+  }
+  return {x,distance,ground,reach,pieces};
+}
+
 function geometry(positions, indices, uv, colors) {
   const mesh = new T.BufferGeometry();
   mesh.setAttribute('position',new T.Float32BufferAttribute(positions,3));
@@ -16,17 +47,13 @@ function geometry(positions, indices, uv, colors) {
 
 export function makeTrunk() {
   const positions = [], faces = [], uv = [];
-  const levels = 32, sides = 14, pitch = sides + 1;
+  const pitch = sides + 1;
   for (let row = 0; row <= levels; row++) {
     const t = row / levels;
-    const y = t * 1.044 - .044;
-    const rootFlare = .092 * Math.exp(-t * 32);
-    const collar = .019 * Math.exp(-((t - .965) ** 2) / .002);
+    const ring=rings[row];
     for (let i = 0; i <= sides; i++) {
-      const a = i / sides * Math.PI * 2;
-      const shape = 1 + .024 * Math.sin(a * 3 + t * 4) + .035 * Math.cos(a * 5 - t * 2);
-      const radius = (.159 - .066 * t + rootFlare + collar) * shape;
-      positions.push(trunkX(t) + radius * Math.sin(a), y, trunkZ(t) + radius * Math.cos(a));
+      const [x,z]=ring.outline[i%sides];
+      positions.push(ring.x+x,ring.y,ring.z+z);
       uv.push(i / sides,t);
       if (row === levels || i === sides) continue;
       const v = row * pitch + i;

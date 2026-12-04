@@ -3,7 +3,7 @@ import {boxObstacle} from '../collision.js';
 import {box,slab,label,compact,pi,half} from './render.js';
 import {hotel,cinema} from './deco.js';
 import {streetLife} from './street-life.js';
-import {makeTrunk,barkTexture,trunkX,trunkZ,frondGeometry} from '../vegetation.js';
+import {makeTrunk,palmObstacle,barkTexture,trunkX,trunkZ,frondGeometry} from '../vegetation.js';
 import {avenues,streets,islands,pavementOutline,addWheelFootprints,policeStation,addPoliceStationFootprints,depot,fireBays,motel} from './layout.js';
 import {coastalGrove} from './grove.js';
 import {residence} from './houses.js';
@@ -29,7 +29,8 @@ function palms(scene,city,points,trackCityBatch){
     for(const [i,[x,z,h]] of pts.entries()){
       const yaw=x*.63+z*.16,w=h*.044+.66;
       const px=x+w*(trunkX(1)*Math.cos(yaw)+trunkZ(1)*Math.sin(yaw)),pz=z+w*(trunkZ(1)*Math.cos(yaw)-trunkX(1)*Math.sin(yaw));
-      o.position.set(x,.12,z);o.scale.set(w,h,w);o.rotation.set(0,yaw,0);o.updateMatrix();trunks.setMatrixAt(i,o.matrix);city.block(x,z,.46,.46);
+      o.position.set(x,.12,z);o.scale.set(w,h,w);o.rotation.set(0,yaw,0);o.updateMatrix();trunks.setMatrixAt(i,o.matrix);
+      city.solids.push(palmObstacle(x,-z,.12,w,h,yaw));
       for(let j=0;j<10;j++){const a=2.15+h*.15+(j%3)*.18;o.position.set(px,h+.09,pz);o.scale.set(a,a*.8,a);
         o.rotation.set((j%3)*.07,yaw+j*2.399,j<3?.37:-.18,'YXZ');o.updateMatrix();leaves.setMatrixAt(i*10+j,o.matrix);}
     }

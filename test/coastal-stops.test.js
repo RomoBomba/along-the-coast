@@ -6,7 +6,7 @@ import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
 import {addHotelParking} from '../src/parking.js';
 import {addLandmark} from '../src/landmarks.js';
-import {bikeHits,boxObstacle,landingHeight} from '../src/collision.js';
+import {bikeHits,boxObstacle,landingHeight,walkerHits} from '../src/collision.js';
 
 function fixtures(index,rideSeed=0) {
   const obstacles=[],parts=[];
@@ -115,6 +115,30 @@ test('the submerged sand on either side of each bridge joins both banks',()=>{
         previous=floor;
       }
     }
+  }
+});
+
+test('the lagoon bed crosses underneath the highway between its solid piers',()=>{
+  for(const center of [LAGOON_CENTER-LAGOON_PERIOD,LAGOON_CENTER,LAGOON_CENTER+LAGOON_PERIOD]){
+    const index=Math.floor(center/CHUNK);
+    const obstacles=[...fixtures(index-1).obstacles,...fixtures(index).obstacles];
+    for(const offset of [0,30]){
+      const s=center+offset;
+      for(let lateral=-10;lateral<=11;lateral+=.2){
+        const x=roadCenter(s)+lateral,y=surfaceHeightAt(x,s,-.15);
+        assert.ok(y<.09);
+        assert.equal(bikeHits(x,s,Math.PI/2,obstacles,undefined,y+.017),false);
+        assert.equal(walkerHits(x,s,obstacles,.24,y),false);
+      }
+    }
+    assert.equal(surfaceAt(0,center,-.4),'Мелководье');
+    assert.equal(surfaceAt(0,center,3.7),'Асфальт');
+    const pier=obstacles.find(o=>o.radius===.335 && o.distance>center);
+    assert.ok(bikeHits(pier.x,pier.distance,0,obstacles,undefined,-.4));
+    assert.ok(walkerHits(pier.x,pier.distance,obstacles,.24,-.4));
+    assert.equal(walkerHits(pier.x,pier.distance,obstacles,.24,bridgeLift(pier.distance)+.02),false);
+    const low=center+45;
+    assert.ok(bikeHits(roadCenter(low),low,Math.PI/2,obstacles,undefined,surfaceHeightAt(roadCenter(low),low,0)));
   }
 });
 

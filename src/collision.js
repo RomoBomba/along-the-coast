@@ -1,4 +1,4 @@
-import { ROAD, roadCenter, shallowWaterLimit } from './coastline.js';
+import { ROAD, belowBridge, roadCenter, shallowWaterLimit } from './coastline.js';
 
 export const FRONT_AXLE = 1.13;
 export const REAR_AXLE = -1.018;
@@ -106,12 +106,19 @@ export function walkingTop(obstacle) {
 }
 
 export function walkerHits(x,s,obstacles,radius=.24,feetY=-Infinity) {
-  return obstacles.some(o=>o.pieces
-    ? Math.abs(x-o.x)<o.reach+radius && Math.abs(s-o.distance)<o.reach+radius && o.pieces.some(p=>
-      feetY<p.top && (!Number.isFinite(feetY) || feetY+1.75>p.bottom) && diskHitsBox(x,s,radius*radius,p))
-    : !o.overhead && !(walkingTop(o)<=feetY+1e-5) && (o.radius!==undefined
-    ? Math.hypot(x-o.x,s-o.distance)<radius+o.radius
-    : diskHitsBox(x,s,radius*radius,o)));
+  const hits=o=>o.radius!==undefined
+    ? (x-o.x)**2+(s-o.distance)**2<(radius+o.radius)**2
+    : diskHitsBox(x,s,radius*radius,o);
+  return obstacles.some(o=>{
+    if(!o.pieces){
+      if(o.overhead && (o.kind!=='bridge-span' || !belowBridge(s,feetY)))return false;
+      if(Number.isFinite(feetY) && (feetY+1.75<=o.bottom || feetY>=o.top))return false;
+      return !(walkingTop(o)<=feetY+1e-5) && hits(o);
+    }
+    if(Math.abs(x-o.x)>=o.reach+radius || Math.abs(s-o.distance)>=o.reach+radius)return false;
+    const base=feetY===-Infinity ? (o.ground??feetY) : feetY;
+    return o.pieces.some(p=>base<p.top && (base===-Infinity || base+1.75>p.bottom) && hits(p));
+  });
 }
 
 // Only finite walking surfaces can support a pedestrian. Boxes without a
@@ -144,6 +151,7 @@ function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
   const full=profile?.fullParts ?? fallbackFullParts;
   if(obstacle.pieces){
     if(Math.abs(x-obstacle.x)>reach+obstacle.reach || Math.abs(distance-obstacle.distance)>reach+obstacle.reach)return false;
+    baseY??=obstacle.ground;
     return obstacle.pieces.some(p=>(baseY===undefined || (baseY<p.top && baseY+1.75>p.bottom)) &&
       overlapsBike(x,distance,cos,sin,p,profile,baseY));
   }
@@ -188,7 +196,8 @@ function overlapsBike(x,distance,cos,sin,obstacle,profile,baseY) {
 export function bikeHits(x,distance,yaw,obstacles,profile,baseY) {
   const cos=Math.cos(yaw), sin=Math.sin(yaw);
   for (const obstacle of obstacles) {
-    if (baseY>=obstacle.top) continue;
+    if (baseY>=obstacle.top || baseY+1.75<=obstacle.bottom) continue;
+    if (obstacle.kind==='bridge-span' && !belowBridge(distance,baseY)) continue;
     if (obstacle.overhead && (baseY===undefined || baseY+1.65<=obstacle.bottom)) continue;
     if (overlapsBike(x,distance,cos,sin,obstacle,profile,baseY)) return true;
   }

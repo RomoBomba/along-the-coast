@@ -1,4 +1,4 @@
-import { randomFor, roadCenter, roadHeading } from './coastline.js';
+import { randomFor, roadCenter, roadHeading, belowBridge } from './coastline.js';
 import { carHitsBike, parkedCarObstacle, walkerHits } from './collision.js';
 import { carPaint, carSize } from './parking.js';
 
@@ -48,7 +48,8 @@ export function makeTraffic() {
     }
   }
 
-  function carAtBike(x,s,yaw,profile) {
+  function carAtBike(x,s,yaw,profile,y) {
+    if(belowBridge(s,y))return;
     const cos=Math.cos(yaw), sin=Math.sin(yaw);
     return cars.find(car => carHitsBike(x,s,cos,sin,car.body,profile));
   }
@@ -59,6 +60,8 @@ export function makeTraffic() {
     const cos=Math.cos(rider.yaw), sin=Math.sin(rider.yaw);
     const relativeYaw=rider.yaw+roadHeading(rider.s);
     const bikeAcross=.49+1.35*Math.abs(Math.sin(relativeYaw));
+    const riderOnRoad=!belowBridge(rider.s,rider.y);
+    const walkerOnRoad=walker && !belowBridge(walker.s,walker.jump?.y);
     const center=walker?.s ?? rider.s;
     for (const car of cars) {
       const dir=car.direction, offset=car.s-center;
@@ -84,10 +87,10 @@ export function makeTraffic() {
         if (other!==car && dir===other.direction && gap>0) follow(gap-7.5,other.speed);
       }
       const bikeAhead=(rider.s-car.s)*dir;
-      if (bikeAhead>0 && Math.abs(rider.lateral-car.lane)<1+bikeAcross) {
+      if (riderOnRoad && bikeAhead>0 && Math.abs(rider.lateral-car.lane)<1+bikeAcross) {
         follow(bikeAhead-5,Math.max(0,dir*rider.speed*Math.cos(relativeYaw)));
       }
-      if (walker && Math.abs(walker.x-roadCenter(walker.s)-car.lane)<1.32) {
+      if (walkerOnRoad && Math.abs(walker.x-roadCenter(walker.s)-car.lane)<1.32) {
         const gap=(walker.s-car.s)*dir;
         if (gap>0) follow(gap-3.5,0);
       }
@@ -100,8 +103,8 @@ export function makeTraffic() {
       if (travel<car.speed*dt) car.speed=travel/dt;
 
       // Protect a turned bike or a pedestrian already alongside the moving car.
-      const nearBike=Math.abs(rider.s-car.s)<6;
-      const nearFoot=walker && Math.abs(walker.s-car.s)<4;
+      const nearBike=riderOnRoad && Math.abs(rider.s-car.s)<6;
+      const nearFoot=walkerOnRoad && Math.abs(walker.s-car.s)<4;
       const steps=nearBike || nearFoot ? Math.max(1,Math.ceil(travel/.17)) : 1;
       for (let i=0; i<steps && travel>0; i++) {
         const previous=car.s;
@@ -115,5 +118,5 @@ export function makeTraffic() {
       }
     }
   }
-  return {cars,reset,step,carAtBike,blocksFoot:(x,s)=>cars.some(car=>Math.abs(car.s-s)<4 && walkerHits(x,s,[car.body]))};
+  return {cars,reset,step,carAtBike,blocksFoot:(x,s,y)=>!belowBridge(s,y) && cars.some(car=>Math.abs(car.s-s)<4 && walkerHits(x,s,[car.body]))};
 }

@@ -16,12 +16,19 @@ export function addLagoon(index, add, reservations, obstacles) {
     const yaw=-Math.atan2(dx,7), pitch=Math.atan2(dy,Math.hypot(dx,7));
     const length=Math.hypot(dx,7,dy);
     add('concrete',x,y-.30,z,ROAD*2+.38,.52,length+.018,'#b6aba0',yaw,pitch);
+    // Short height bands follow the pitch of the slab. The highway mesh supplies its riding surface.
+    for(let j=0;j<4;j++){
+      const from=a+j*1.75,to=from+1.75,at=(from+to)/2;
+      const deck=(bridgeLift(a)+(bridgeLift(b)-bridgeLift(a))*(at-a)/7);
+      obstacles.push({...boxObstacle(roadCenter(at),at,ROAD*2+.38,1.76,yaw),
+        kind:'bridge-span',overhead:true,bottom:deck-.56,top:deck-.04});
+    }
     for (const side of [-1,1]) {
       const rx=x+side*(ROAD-.05);
       for (const [height,thickness,tint] of [[.16,.24,'#beb1a1'],[.58,.095,'#50716a'],[.93,.11,'#e1cdaa']]) {
         add('concrete',rx,y+height,z,.15,thickness,length+.045,tint,yaw,pitch);
       }
-      obstacles.push(boxObstacle(rx,s,.16,length,yaw));
+      obstacles.push({...boxObstacle(rx,s,.16,length,yaw),bottom:Math.min(bridgeLift(a),bridgeLift(b))+.04,top:Math.max(bridgeLift(a),bridgeLift(b))+.99});
       for (const shift of [-1.75,1.75]) {
         const at=s+shift, px=roadCenter(at)+side*(ROAD-.05);
         add('concrete',px,bridgeLift(at)+.47,start-at,.17,.92,.16,'#58776e');
@@ -29,7 +36,11 @@ export function addLagoon(index, add, reservations, obstacles) {
     }
     if (offset%21===0) {
       add('concrete',x,y-.61,z,8.08,.46,.82,'#a99783',yaw);
-      for (const side of [-1,1]) add('round',x+side*2.65,(y-2.4)/2,z,.67,y+1.6,.67,'#9a9383');
+      obstacles.push({...boxObstacle(x,s,8.08,.82,yaw),kind:'bridge-span',overhead:true,bottom:y-.84,top:y-.38});
+      for (const side of [-1,1]) {
+        add('round',x+side*2.65,(y-2.4)/2,z,.67,y+1.6,.67,'#9a9383');
+        obstacles.push({x:x+side*2.65,distance:s,radius:.335,bottom:-2,top:y-.40});
+      }
     }
   }
 
