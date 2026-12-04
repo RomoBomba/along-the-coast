@@ -8,7 +8,8 @@ import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
 import { ROAD, WATER_LEVEL, roadCenter, roadHeading, shoreOffset, townAt, districtAt, cinemaStation, cinemaLot } from './coastline.js';
 import { edgeSpeedLimit, moveBike, steeringAfterTravel } from './collision.js';
-import { turnGain, updateSteering } from './steering.js';
+import { turnGain, updateSteering, updateDriftSlip } from './steering.js';
+import { makeSkidTrail } from './skid-trail.js';
 import { makeEngine } from './engine.js';
 import { makeSeatView, makeHeadView } from './look-controls.js';
 import { makeShoreWalk, MAX_DISMOUNT_SPEED, withinArea } from './shore-walk.js';
@@ -74,6 +75,7 @@ function run(sceneryModels,townModels,coastalMaps) {
   const sunLight = new T.DirectionalLight('#ffd3ac',2.44);
   const world = makeWorld(scene,travel,timeUniform,sceneryModels,renderer,townModels,sunLight);
   const bike = makeBike(makeMirrorGlass(sky));
+  const skidTrail=makeSkidTrail(scene);
   const seat = makeRiderSeat(bike);
   const walker=new T.Group();
   scene.add(walker);
@@ -212,6 +214,8 @@ function run(sceneryModels,townModels,coastalMaps) {
   let lateral = .80;
   let lateralVelocity = 0;
   let wheelTravelTotal = 0;
+  let rearWheelTravel = 0;
+  let driftBraking = false, driftSlip = 0;
   let steer = 0;
   let camHeight = 2.50;
   let camBehind = 5.55;
@@ -433,6 +437,9 @@ function run(sceneryModels,townModels,coastalMaps) {
       const park={x:roadCenter(distance)+lateral,s:distance,yaw:bike.root.rotation.y};
       if(!walk.dismount(park,world.walkStop(park.x,distance),Math.max(speed,reverseSpeed)))return;
       lateralVelocity=speed=reverseSpeed=steer=brakeHeldAtRest=0;
+      driftBraking=false;
+      driftSlip=0;
+      skidTrail.lift();
       cruise=reversing=obstructed=false;
       seat.onFoot(walker);
     } else {
@@ -481,6 +488,9 @@ function run(sceneryModels,townModels,coastalMaps) {
     rideStatus='';
     speed=shownSpeed=0;
     lateralVelocity=0;
+    driftBraking=false;
+    driftSlip=0;
+    skidTrail.lift();
     reverseSpeed=0;
     brakeHeldAtRest=0;
     reversing=false;
@@ -518,7 +528,8 @@ function run(sceneryModels,townModels,coastalMaps) {
     returnToRoad();
     cruise=true;
     cruiseTarget=50/3.6;
-    wheelTravelTotal=driveTime=look=0;
+    wheelTravelTotal=rearWheelTravel=driveTime=look=0;
+    skidTrail.clear();
     bike.fork.rotation.y=bike.root.rotation.x=0;
     camHeight=2.50;
     camBehind=5.55;
@@ -558,9 +569,11 @@ function run(sceneryModels,townModels,coastalMaps) {
       return;
     }
     if (state !== 'ride' || event.target instanceof HTMLInputElement) return;
-    if(event.code==='Space' && walk.mode==='foot' && music.hidden && helpSheet.hidden && !event.target.closest?.('button')){
+    if(event.code==='Space' && music.hidden && helpSheet.hidden && walk.mode!=='seated' &&
+      (!event.target.closest?.('button') || (walk.mode==='bike' && key('KeyW','ArrowUp')))){
       event.preventDefault();
-      if(!event.repeat)walk.leap(Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown')),key('ShiftLeft','ShiftRight'));
+      if(walk.mode==='bike')pressed.add('Space');
+      else if(!event.repeat)walk.leap(Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown')),key('ShiftLeft','ShiftRight'));
       return;
     }
     if(walk.mode==='foot' && (event.code==='ShiftLeft' || event.code==='ShiftRight')){
@@ -606,9 +619,15 @@ function run(sceneryModels,townModels,coastalMaps) {
     const yawInput = Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
     steer = updateSteering(steer,yawInput,speed,dt);
     contactTime=Math.max(0,contactTime-dt);
+    const wantsDrift=pressed.has('Space') && accelerate && yawInput!==0 && !brake && music.hidden;
+    driftBraking=wantsDrift && !jump.airborne && !obstructed && contactTime===0 && (driftBraking || speed>=4);
 
     if (jump.airborne) {
       if (brake) cruise=false;
+    } else if (driftBraking) {
+      cruise=false;
+      brakeHeldAtRest=0;
+      speed=Math.max(0,speed-(4.4+.12*speed)*dt);
     } else if (brake) {
       cruise=false;
       speed=Math.max(0,speed-dt*(sand ? 7 : 8.4+Math.max(0,speed-30)*.18));
@@ -631,8 +650,9 @@ function run(sceneryModels,townModels,coastalMaps) {
     reversing=brake && speed<.025 && (reversing || obstructed || brakeHeldAtRest>=.25);
     reverseSpeed=reversing ? damp(reverseSpeed,1.60,5.1,dt) : 0;
 
-    const turnSpeed=accelerate && !brake && yawInput!==0 && !jump.airborne ? 2.5 : 0;
-    const limit=edgeSpeedLimit(distance,lateral,yaw,reversing?-1:1,turnSpeed);
+    const travelYaw=yaw+driftSlip;
+    const turnSpeed=accelerate && !brake && !driftBraking && yawInput!==0 && !jump.airborne ? 2.5 : 0;
+    const limit=edgeSpeedLimit(distance,lateral,travelYaw,reversing?-1:1,turnSpeed);
     if(!jump.airborne){
       if(reversing)reverseSpeed=Math.min(reverseSpeed,limit);
       else if(speed>limit){
@@ -644,9 +664,9 @@ function run(sceneryModels,townModels,coastalMaps) {
     }
     const signedSpeed=reversing ? -reverseSpeed : speed;
     const facing=-yaw-roadYaw;
-    const advance=signedSpeed*Math.cos(yaw)*dt;
+    const advance=signedSpeed*Math.cos(travelYaw)*dt;
     const centerShift=roadCenter(distance+advance)-roadCenter(distance);
-    const lateralGoal=-signedSpeed*Math.sin(yaw);
+    const lateralGoal=-signedSpeed*Math.sin(travelYaw);
     if (!jump.airborne) {
       const grip=10+8*(1-clamp(Math.abs(signedSpeed)/5,0,1));
       // A fresh pull-away starts in the direction of the wheels, even along a curved shore.
@@ -675,8 +695,18 @@ function run(sceneryModels,townModels,coastalMaps) {
     const walkTurn=turnSpeed>0 && (limit<turnSpeed || movement.hitEdge) && !movement.hitFront && !movement.hitSide;
     const steeringTravel=walkTurn ? Math.max(wheelTravel,turnSpeed*dt) : wheelTravel;
     const turnInput=steer*turnGain(speed);
-    const nextYaw=jump.airborne ? yaw : steeringAfterTravel(yaw,turnInput,steeringTravel,Math.abs(signedSpeed));
-    if (nextYaw!==yaw && !blocked(roadCenter(distance)+lateral,distance,nextYaw)) bike.root.rotation.y=nextYaw;
+    if (!jump.airborne) {
+      const nextSlip=updateDriftSlip(driftSlip,driftBraking ? steer : 0,speed,dt);
+      // On entry the tail swings out while momentum carries the bike forward.
+      // On release the tyres pull the path back towards the chassis.
+      const swing=Math.abs(nextSlip)>Math.abs(driftSlip) ? 1 : .22;
+      const turn=steeringAfterTravel(yaw,turnInput,steeringTravel,Math.abs(signedSpeed));
+      const nextYaw=turn-(nextSlip-driftSlip)*swing*Math.min(1,travel/(4*dt));
+      if (nextYaw===yaw || !blocked(roadCenter(distance)+lateral,distance,nextYaw)) {
+        bike.root.rotation.y=nextYaw;
+        driftSlip=nextSlip;
+      } else if (!driftBraking) driftSlip=nextSlip;
+    }
     // moveBike resolves along and across the road. At a driveway those axes
     // can trade places relative to the bike's actual direction of travel.
     const acrossRoad=Math.abs(shift)>Math.abs(advance);
@@ -721,14 +751,14 @@ function run(sceneryModels,townModels,coastalMaps) {
     } else if (travel>.00001) obstructed=false;
 
     wheelTravelTotal-=wheelTravel;
+    rearWheelTravel-=wheelTravel*(driftBraking ? .12 : 1);
+    if (movement.hitEdge || hitAhead) { driftSlip=0; driftBraking=false; }
     driveTime+=dt;
     shownSpeed=reversing || personAhead ? Math.abs(wheelTravel)/dt : speed;
-    const currentSurface=surfaceAt(lateral,distance);
-    let status=currentSurface==='Асфальт'?'':currentSurface;
-    if (reversing) status=travel>.001 || !hitAhead ? 'Назад' : 'Зажато · R на дорогу';
-    else if (trafficNoteTime>0) status=trafficNote;
-    else if (obstructed) status='Препятствие · S назад · R на дорогу';
-    rideStatus=status;
+    if (reversing) rideStatus=travel>.001 || !hitAhead ? 'Назад' : 'Зажато · R на дорогу';
+    else if (trafficNoteTime>0) rideStatus=trafficNote;
+    else if (obstructed) rideStatus='Препятствие · S назад · R на дорогу';
+    else rideStatus='';
   }
 
   function updateRideHUD() {
@@ -749,11 +779,18 @@ function run(sceneryModels,townModels,coastalMaps) {
   function positionBike(dt) {
     const x=roadCenter(distance)+lateral, yaw=bike.root.rotation.y;
     const surface=surfaceAt(lateral,distance);
-    const canLaunch=dt>0 && !reversing && !obstructed && contactTime===0 && (surface==='Песок' || surface==='Гравий') && speed<edgeSpeedLimit(distance,lateral,yaw,1);
+    const canLaunch=dt>0 && !reversing && !obstructed && contactTime===0 && (surface==='Песок' || surface==='Гравий') && speed<edgeSpeedLimit(distance,lateral,yaw+driftSlip,1);
     const wasAirborne=jump.airborne;
     suspension.step(dt,bike,world,x,distance,yaw,bike.lean.rotation.z,speed,canLaunch);
     bike.root.rotation.x=suspension.pitch;
     bike.root.position.set(x,suspension.height,0);
+    if (driftBraking && Math.abs(driftSlip)>.10 && !jump.airborne) {
+      const rearX=x-Math.sin(yaw)*bike.rear,rearS=distance+Math.cos(yaw)*bike.rear;
+      const ground=world.rideHeightAt(rearX,rearS);
+      const tyreHeight=suspension.height+bike.rear*Math.sin(suspension.pitch);
+      if (ground>WATER_LEVEL && Math.abs(tyreHeight-ground)<.12) skidTrail.contact(rearX,ground,rearS,rideTime);
+      else skidTrail.lift();
+    } else skidTrail.lift();
     if (wasAirborne && !jump.airborne) {
       landingAge=0;
       landingSpeed=Math.min(3.6,jump.impactSpeed);
@@ -787,7 +824,7 @@ function run(sceneryModels,townModels,coastalMaps) {
     const leanDirection=contactTime>0 ? 0 : -turnInput*leanLimit;
     bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);
     const forkLimit=.205+.120/(1+speed*.16);
-    bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*turnInput,6.1,dt);
+    bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*turnInput+.70*driftSlip,6.1,dt);
     look=damp(look,-.19*steer,3.1,dt);
   }
 
@@ -813,13 +850,14 @@ function run(sceneryModels,townModels,coastalMaps) {
         surf.update(walk.x-roadCenter(walk.s)-shoreOffset(walk.s));
         setText(district,districtAt(walk.s,walk.x-roadCenter(walk.s)));
       }
-      for(const {wheel,radius} of bike.wheels)wheel.rotation.x=wheelTravelTotal/radius;
+      for(const {wheel,radius,axle} of bike.wheels)wheel.rotation.x=(axle===bike.rear?rearWheelTravel:wheelTravelTotal)/radius;
     }
     const center=roadCenter(distance), x=center+lateral;
     const viewerX=walk.mode==='bike'?x:walk.x, viewerS=walk.mode==='bike'?distance:walk.s;
     // Keep the scene centred along the coast on the player. The parked bike
     // keeps its simulation distance while scenery streams around the walker.
     travel.value=viewerS;
+    skidTrail.draw(viewerS,rideTime);
     world.update(viewerS,rideSeed,viewerX,rideTime);
     bike.root.position.z=viewerS-distance;
     if(walk.mode==='foot')walk.site=world.walkSiteAt(walk.x,walk.s);
@@ -833,7 +871,8 @@ function run(sceneryModels,townModels,coastalMaps) {
     const chaseHeight=ground+.55*(y-ground);
     camHeight=damp(camHeight,2.54+chaseHeight+speed*.009,4.6,dt);
     camBehind=damp(camBehind,5.34+speed*.037,3.1,dt);
-    camYaw=damp(camYaw,bike.root.rotation.y,9,dt);
+    const followYaw=bike.root.rotation.y+(camera.userData.cockpit?0:.70*driftSlip);
+    camYaw=damp(camYaw,followYaw,9,dt);
     if(state==='intro') {
       camera.position.set(x+1.94,y+2.05,-3.42);
       camAim.set(x,y+.85,-.08);
