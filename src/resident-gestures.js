@@ -3,6 +3,7 @@ import * as T from 'three';
 // Angles in the character's standing frame, in degrees. The lower body keeps
 // the original idle pose, so neither shoe moves relative to its contact point.
 const gestures={
+  watch:[['Head',1,30,-1],['Spine2',0,4,.5]],
   look:[
     ['Head',2,23,-2],['Spine2',1,5,3],['L_Forearm',-12,0,0],
   ],
@@ -24,7 +25,7 @@ export function residentGesture(body,name){
     const bone=body.getObjectByName('Bip01_'+joint);
     const axis=new T.Vector3(x,y,z),angle=axis.length()*radians;
     axis.normalize().applyQuaternion(bone.getWorldQuaternion(new T.Quaternion()).invert());
-    const keys=joint==='Head'?glance:reach;
+    const keys=joint==='Head' || name==='watch'?glance:reach;
     const times=[0],values=[0,0,0,1],turn=new T.Quaternion();
     for(let i=1;i<keys.length;i++){
       const [from,a]=keys[i-1],[to,b]=keys[i];
@@ -36,5 +37,5 @@ export function residentGesture(body,name){
     }
     return new T.QuaternionKeyframeTrack(bone.name+'.quaternion',times,values);
   });
-  return new T.AnimationClip(name,8.75,tracks,T.AdditiveAnimationBlendMode);
+  return new T.AnimationClip(name,name==='watch'?17.5:8.75,tracks,T.AdditiveAnimationBlendMode);
 }

@@ -1,0 +1,9 @@
+Shpilka kart circuit
+
+Pit Garage, Start Gantry, Tyre Barrier, Race Tyre Stack, Pit Jack and Marshal Post by Tevy (CC0).
+https://tevy.dev/models
+Adapted with compressed meshes and reduced textures, raised garage shutters and complete stacks of tyres on both sides of the barrier.
+
+Racing Kart and Kart on Trolley from Go Kart Track and Pit Lane (CC0).
+https://3dassets.dev/packs/go-kart-track-and-pit-lane
+Adapted with local paint variants and compressed meshes.

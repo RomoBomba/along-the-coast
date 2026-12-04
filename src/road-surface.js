@@ -1,7 +1,8 @@
 import {townFirstChunk,pavedIsland,streetMouth,backEdge} from './town/layout.js';
+import {KART_INSET,roadArea,bayFloor,bayStation} from './kart-layout.js';
 import {onYardGravel} from './boatyard-ground.js';
 import { detourHalfWidth, detourMargin, detourSection } from './detour-layout.js';
-import { CHUNK, ROAD, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, pavedLotDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
+import { CHUNK, ROAD, kartDistance, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, pavedLotDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
   // Sample both asphalt edges so rising shoulder triangles stay outside the carriageway.
@@ -24,7 +25,7 @@ export function walkwaySpan(index) {
   if(townFirstChunk(index))return null;
   const start = index*CHUNK;
   const route=detourForChunk(index);
-  if ((route && route.kind!=='lighthouse') || pavedLotDistance(start)===0 || farmDistance(start)===0 ||
+  if ((route && route.kind!=='lighthouse') || pavedLotDistance(start)===0 || farmDistance(start)===0 || kartDistance(start)===0 ||
       ['cinema','station','lagoon'].includes(landmarkAt(index)?.kind)) return null;
   switch (districtIndex(index)) {
     case 3: return {start,length:WALKWAY_TRANSITION};
@@ -62,7 +63,11 @@ export function surfaceHeightAt(x,distance) {
   const index = Math.floor(distance/CHUNK);
   const start = index*CHUNK;
   const walk = walkwaySpan(index);
+  const q=kartDistance(distance)-KART_INSET,u=x-roadCenter(distance);
+  const kartSurface=u>ROAD ? roadArea(u,q) : '';
   return Math.max(
+    q>=0 && q<16 ? bayFloor(x-roadCenter(start+KART_INSET+bayStation),q) : -Infinity,
+    kartSurface==='Асфальт' ? .030 : kartSurface==='Гравий' ? .018 : -Infinity,
     townRoadHeight(x,distance),
     stripHeight(x,distance,start,CHUNK,SAND_STRIP),
     stripHeight(x,distance,start,CHUNK,ROAD_STRIP),
@@ -80,6 +85,10 @@ export function townRoadHeight(x,s){
 export function inlandEdgeSpans(index) {
   const start=index*CHUNK, end=start+CHUNK, route=detourForChunk(index);
   let margin;
+  if(kartDistance(start)===0){
+    const origin=start+KART_INSET;
+    return [[start,origin+10.9],[origin+17.5,origin+51.9],[origin+58.1,end]];
+  }
   if(townFirstChunk(index))margin=s=>{const o=townAt(s);return o && streetMouth(o.s-s)?1:-1;};
   else if (route?.kind==='highway') margin=s=>ROAD+detourHalfWidth.highway-detourSection(route,s).center;
   else if (pavedLotDistance(start)===0) margin=s=>marketLot(ROAD,s-start);
@@ -108,6 +117,10 @@ export function inlandEdgeSpans(index) {
 
 export function surfaceAt(lateral,distance) {
   if (Math.abs(lateral)<=ROAD+.035) return 'Асфальт';
+  if(lateral>ROAD){
+    const kind=roadArea(lateral,kartDistance(distance)-KART_INSET);
+    if(kind)return kind;
+  }
   if (onYardGravel(lateral,distance)) return 'Гравий';
   const townY=townRoadHeight(roadCenter(distance)+lateral,distance);
   if(townY!==-Infinity)return townY>.1?'Тротуар':'Асфальт';

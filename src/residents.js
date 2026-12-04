@@ -73,7 +73,7 @@ export function makeResidents(parent,routes,models,contacts,start=0,canStep=onPa
       for(const member of locals){
         const {route,person}=member;
         const x=person.x-originX,z=originS-person.s;
-        bounds.center.set(parent.position.x+x,1.06,parent.position.z+z);
+        bounds.center.set(parent.position.x+x,(route.floorY??0)+1.06,parent.position.z+z);
         const dist=bounds.center.distanceToSquared(camera.position);
         if(dist>100**2 || !frustum.intersectsSphere(bounds)){
           if(member.root)member.root.visible=false;

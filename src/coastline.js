@@ -1,3 +1,4 @@
+import {KART_INSET} from './kart-layout.js';
 import {townFirstChunk,nearZ,farZ,backEdge} from './town/layout.js';
 import { detourNames, detourSection, planDetours, shapeDetour } from './detour-layout.js';
 export const CHUNK = 84;
@@ -118,15 +119,19 @@ function sectorPlan(lap){
     || Math.abs(lagoonStation((i+.5)*CHUNK))<1.6*CHUNK;
   const detours=planDetours(lap,CHUNK,plan,detourRandom,coastalLandmarkAt,reserved);
   const stops=Object.values(plan);
-  const radioSites=[];
+  const freeSites=[];
   for(let slot=0;slot<36;slot++){
     const index=lap*36+slot;
     if(!detours[slot] && !reserved(index) && !coastalLandmarkAt(index) && !stops.includes(slot*CHUNK))
-      radioSites.push(slot*CHUNK);
+      freeSites.push(slot*CHUNK);
   }
-  // Prefer a free approach on both sides of the radio station.
-  const spaced=radioSites.filter(site=>stops.every(stop=>Math.abs(site-stop)>CHUNK));
-  plan.radio=pick(spaced.length?spaced:radioSites,detourRandom);
+  // Prefer a clear approach to each standalone stop.
+  function pickStop(sites,neighbours){
+    const spaced=sites.filter(site=>neighbours.every(stop=>Math.abs(site-stop)>CHUNK));
+    return pick(spaced.length ? spaced : sites,detourRandom);
+  }
+  plan.radio=pickStop(freeSites,stops);
+  plan.kart=pickStop(freeSites.filter(site=>site!==plan.radio),[...stops,plan.radio]) ?? Infinity;
   plan.detours=detours;
   if(sectorCache.size>=4)sectorCache.delete(sectorCache.keys().next().value);
   sectorCache.set(lap,plan);
@@ -172,6 +177,7 @@ export function townAt(s){
   return z>=nearZ && z<=farZ ? origin : null;
 }
 export const marketDistance=s=>stopDistance(s,'market');
+export const kartDistance=s=>stopDistance(s,'kart');
 export const radioStationDistance=s=>stopDistance(s,'radio');
 // Both stops use the same paved forecourt and driveway.
 export function pavedLotDistance(s){
@@ -259,6 +265,8 @@ export function districtAt(distance,lateral=0) {
   }
   const market=marketDistance(distance);
   if(lateral>=8 && market>10 && market<74)return 'Магазин «Бриз»';
+  const kart=kartDistance(distance);
+  if(lateral>ROAD && lateral<107 && kart>=KART_INSET && kart<KART_INSET+73)return 'Картодром «Шпилька»';
   const radio=radioStationDistance(distance);
   if(lateral>=8 && radio>10 && radio<74)return 'Радиостанция «Прибой»';
   const farm=farmDistance(distance);
@@ -390,7 +398,17 @@ export function groundHeight(lateral, s) {
       *smooth((-lateral-ROAD-.16)/3)*smooth((lateral-shore-1)/5);
     terrain+=(.015-terrain)*apron;
   }
-  return lateral>94 ? terrain+inlandHills(lateral,s,section,t) : terrain;
+  if(lateral>94)terrain+=inlandHills(lateral,s,section,t);
+  if(lateral>2 && lateral<134){
+    const local=kartDistance(s);
+    if(local>0 && local<CHUNK){
+      // Grade inside this chunk only. Leave the land at both boundaries untouched.
+      const level=smooth(local/(KART_INSET+2))*smooth((CHUNK-local)/12)*smooth((lateral-2)/2)*smooth((134-lateral)/30);
+      const island=Math.max(0,1-((lateral-58)/22)**2-((local-KART_INSET-40.4)/6.7)**2);
+      terrain+=(.002+.85*island*island-terrain)*level;
+    }
+  }
+  return terrain;
 }
 
 export function roadHeight(lateral,s) {

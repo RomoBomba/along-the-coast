@@ -119,6 +119,14 @@ import farmCan from './assets/farm/watering-can.glb';
 import farmFence from './assets/farm/roundpole-fence.glb';
 import farmGate from './assets/farm/steel-field-gate.glb';
 
+import pitGarage from './assets/kart/pit-garage.glb';
+import kartGate from './assets/kart/start-gantry.glb';
+import kartTyres from './assets/kart/tyre-barrier.glb';
+import kartSpare from './assets/kart/race-tyre-stack.glb';
+import kartMarshal from './assets/kart/marshal-post.glb';
+import kartJack from './assets/kart/pit-jack.glb';
+import kartRacer from './assets/kart/racing-kart.glb';
+import kartTrolley from './assets/kart/kart-on-trolley.glb';
 const streetAndBeach={
   herbBox:herbBoxURL, onionBox:onionBoxURL, foodCart:foodCartURL, signal:signalURL,
   picnicTable:picnicTableURL, watercraft:watercraftURL, lounger:loungerURL,
@@ -175,6 +183,7 @@ export async function loadSceneryModels() {
     return meshes;
   }
   const objects={
+    pitGarage,kartGate,kartTyres,kartSpare,kartMarshal,kartJack,kartRacer,kartTrolley,
     radioRoom,radioDesk,radioTower,radioDrums,radioAmp,radioStand,radioGuitar,radioRug,
     yardSpeedboat,yardTrawler,yardBuoy,yardShoreBoat,yardDrumTeal,yardDrumRed,yardDrumYellow,yardKeg,yardFishTable,
     routeTower,routeLoader,routeCutting,

@@ -1,3 +1,5 @@
+import {addKartCircuit} from './kart-scene.js';
+import {makePitTools} from './kart-tools.js';
 import {ResidentContacts} from './resident-contact.js';
 import {makeCityCulling} from './city-culling.js';
 import {yardMaterials, addBoatyard, yardViewRange} from './boatyard.js';
@@ -38,7 +40,7 @@ import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
-  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
+  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, kartDistance, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
 import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
@@ -539,7 +541,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     slab: [stoneGeometry(4.68),stone,true],
     crownBase: [new T.IcosahedronGeometry(1,1),roadside,false],
   };
-  Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock),yardMaterials());
+  Object.assign(variants,landmarkMeshes(variants.slab,clock),detourSigns(),stopMaterials(clock),yardMaterials(),makePitTools());
   variants.ridgeLedge=[variants.slab[0],stone,false];
   const contacts=new ResidentContacts();
   const cityCulling=makeCityCulling();
@@ -567,7 +569,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     yardSpeedboat:fitContact(meshParts.yardSpeedboat,.18),
     campTent:fitContact(meshParts.campTent,.10),
   };
-  const buildingShells=new Set(['studioWall','routeTower','farmBarn','marketHall','marketPartition','yardRoof','buildingSite',
+  const buildingShells=new Set(['pitGarage','kartGate','kartMarshal','studioWall','routeTower','farmBarn','marketHall','marketPartition','yardRoof','buildingSite',
     'korean-villa-block','corner-shop-block','bakery','gasKiosk','pumpRoof']);
   const posts=makePostField(scene,makeSignView(meshParts));
   for(const key of ['korean-villa-block','corner-shop-block']){
@@ -614,10 +616,11 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const transition = !lagoon && (phase === 3 || phase === 10);
     const hasFarm=farmDistance(start)===0;
     const hasMarket=marketDistance(start)===0;
+    const hasKart=kartDistance(start)===0;
     const hasRadio=radioStationDistance(start)===0;
     const pavedLot=hasMarket || hasRadio;
     const greenery = phase === 4 || phase === 5 || phase === 9;
-    const inlandStop=inlandRoute || hasFarm || pavedLot || area?.kind==='station' || area?.kind==='cinema';
+    const inlandStop=hasKart || inlandRoute || hasFarm || pavedLot || area?.kind==='station' || area?.kind==='cinema';
     const group = new T.Group();
     const obstacles=[], markers=[];
     const shells=[];
@@ -722,6 +725,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       if (height<=.9) obstacle.kind='low-wall';
       obstacles.push(obstacle);
     };
+    const kartPopulation=hasKart ? addKartCircuit({chunkStart:start,group,add,buildings,obstacles,pavement,aggregate:beach.map}) : null;
     if(route?.kind==='highway')addRoadCutting(index,route,otherModels.routeCutting,group,rideables,promenade.meshes);
     if(route)addDetourScenery(index,route,add,obstacles,promenade.stops,markers);
     const market=hasMarket ? addMarket(index,add,buildings,obstacles,rideSeed,key=>boundsOf(key).max.y) : null;
@@ -733,7 +737,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       group.add(operator.root);
     }
     if(market)promenade.stops.push(market);
-    let herd,population=market?.population;
+    let herd,population=kartPopulation??market?.population;
     if(hasFarm){
       const farm=addFarm(index,add,buildings,obstacles,rideSeed);
       promenade.stops.push(farm);
@@ -963,7 +967,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         for(let j=0;j<5;j++) rock(lateral+(rnd()-.5)*2.55,s+(rnd()-.5)*3.25,.15+rnd()*.49,j%2===0);
       }
     }
-    for (let i = 0; i < 2 && !route && !pavedLot && !hasFarm && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
+    for (let i = 0; i < 2 && !hasKart && !route && !pavedLot && !hasFarm && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
       const s = start + 13 + i * 42;
       const x = roadCenter(s)+(city ? -4.60 : 4.64);
       if(crossing!==null && Math.abs(s-crossing)<4.2)continue;
@@ -1086,6 +1090,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         posts.detach(markers);
         herd?.dispose();residents?.dispose();operator?.dispose();
         for (const mesh of group.children) {
+          mesh.userData.kartMap?.dispose();
+          mesh.userData.kartMaterial?.dispose();
           mesh.userData.yardMaterial?.dispose();
           if (mesh.isInstancedMesh) mesh.dispose();
           else if (!mesh.userData.sharedGeometry) mesh.geometry.dispose();
