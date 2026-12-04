@@ -8,13 +8,13 @@ import {makeResidents,promenadeResidents} from './residents.js';
 import {makeTown} from './town/district.js';
 import {backEdge,nearZ,farZ,streetMouth,townFirstChunk,motelSpaces,motelCarX} from './town/layout.js';
 import {townOrigin,boatyardStart} from './coastline.js';
-import {parkCar} from './parking.js';
+import {parkCar,carSize} from './parking.js';
 import { makeTrafficView } from './traffic-view.js';
 import * as T from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import {addBuildingFootprints} from './town/building-footprints.js';
 import { walkerHits, walkerSupport, walkingTop, bikeHits, landingHeight, boxObstacle, roadsidePost, ridingMargin } from './collision.js';
-import {fitContact,placeContact} from './fitted-contact.js';
+import {fitContact,placeContact,transformContact} from './fitted-contact.js';
 import {cameraShell,cameraSolids} from './follow-camera.js';
 import {makeSignView} from './road-sign.js';
 import {makePostField} from './post-impact.js';
@@ -569,6 +569,12 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     yardSpeedboat:fitContact(meshParts.yardSpeedboat,.18),
     campTent:fitContact(meshParts.campTent,.10),
   };
+  const parkedShapes={};
+  for(const [key,dimensions] of Object.entries(carSize)){
+    const scale=new T.Matrix4().makeScale(...dimensions);
+    const parts=meshParts[key].map(([geo,mat,shadow,local])=>[geo,mat,shadow,scale.clone().multiply(local)]);
+    parkedShapes[key]=fitContact(parts,.22);
+  }
   const buildingShells=new Set(['pitGarage','kartGate','kartMarshal','studioWall','routeTower','farmBarn','marketHall','marketPartition','yardRoof','buildingSite',
     'korean-villa-block','corner-shop-block','bakery','gasKiosk','pumpRoof']);
   const posts=makePostField(scene,makeSignView(meshParts));
@@ -1055,6 +1061,15 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
 
     posts.attach(group,start,markers,promenade.meshes);
     scene.add(group);
+    for(let i=0;i<obstacles.length;i++){
+      const car=obstacles[i];
+      if(car.kind!=='parked-car')continue;
+      const tilt=new T.Matrix4().makeRotationFromEuler(new T.Euler(car.pitch,0,car.roll,'YXZ'));
+      const cells=transformContact(parkedShapes[car.model],tilt);
+      const shape=placeContact(cells,car.x,car.distance,car.ground,1,car.yaw);
+      shape.top=car.ground+Math.max(...cells.map(cell=>cell.max.y));
+      obstacles[i]=shape;
+    }
     const pedestrianObstacles=obstacles.flatMap(o=>o.walkParts??o).concat(walkOnly);
     const walkSurfaces=pedestrianObstacles.filter(o=>walkingTop(o)!==undefined);
     const jumpTargets=walkSurfaces.concat(terrainTargets);
@@ -1147,6 +1162,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     prepareSimulation,
     signalClearance,
     stepTown:town.step,
+    strikeBicycles:town.strikeBicycles,
     trafficSpawnBlocked:town.nearSpawn,
     trafficClearance:car=>Math.min(signalClearance(car),town.clearance(car)),
     update(distance,rideSeed,viewerX=roadCenter(distance),animalTime=0,viewerS=distance) {

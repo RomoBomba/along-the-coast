@@ -127,8 +127,6 @@ export function makeStreets(scene,city,renderer,art,parkVehicle,trackCityBatch){
   residence(scene,city,59.8,84.2,-half,{bays:5,floors:2,tone:'mint',shop:'САДОВАЯ'});
   residence(scene,city,58,103.8,-half,{bays:4,floors:1,tone:'butter',shop:'ПОЧТА'});
   old('court',58,-76,-half);old('court',60,19.2,-half);
-  for(const [x,z,a] of [[7.9,31,-half],[37.6,5.0,half],[51,-19,-half],[54,74,-half],[37,97,half],[35.9,55.9,half]])
-    P('step-through-shopping-bicycle',x,z,a,1,.16,{range:65});
   P('a-frame-chalkboard-sign',10.4,44,-half);P('a-frame-chalkboard-sign',52,3.8,-half);
   P('drink-vending-machine-blue',11.8,46.5,-half);
   for(const [x,z,a] of [[6.5,10,.1],[6.5,24,.1],[37.1,10,pi],[37.1,-25,pi],[50.7,-25,.1]])

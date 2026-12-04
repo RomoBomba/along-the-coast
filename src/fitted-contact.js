@@ -1,4 +1,4 @@
-import {Vector3} from 'three';
+import {Box3,Matrix4,Vector3} from 'three';
 import {boxObstacle} from './collision.js';
 
 // Clip the actual triangles into height and length slices. A slice fills the
@@ -39,6 +39,15 @@ export function fitContact(parts,step){
     }
   }
   return [...cells.values()];
+}
+
+// Packed town meshes already share one local coordinate system.
+export function fitPackedContact(packed,step,orientation=new Matrix4()){
+  return fitContact(packed.children.map(mesh=>[mesh.geometry,,,orientation]),step);
+}
+
+export function transformContact(cells,matrix){
+  return cells.map(({min,max})=>new Box3(min.clone(),max.clone()).applyMatrix4(matrix));
 }
 
 export function placeContact(cells,x,s,y,scale,yaw){

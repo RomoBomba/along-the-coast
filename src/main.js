@@ -679,7 +679,8 @@ function run(sceneryModels,townModels,coastalMaps) {
     const traveled=movement.distance-distance;
     const sideTravel=movement.lateral-lateral+roadCenter(movement.distance)-roadCenter(distance);
     const x=roadCenter(distance)+lateral;
-    const impact=world.posts.sweep(x,distance,x+sideTravel,movement.distance,yaw,bike.profile,bike.root.position.y,signedSpeed);
+    let impact=world.posts.sweep(x,distance,x+sideTravel,movement.distance,yaw,bike.profile,bike.root.position.y,signedSpeed);
+    if(world.strikeBicycles(x,distance,x+sideTravel,movement.distance,yaw,bike.profile,bike.root.position.y))impact*=.90;
     if(impact<1){
       speed*=impact;
       reverseSpeed*=impact;

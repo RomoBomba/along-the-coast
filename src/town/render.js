@@ -6,7 +6,6 @@ import {models as assets} from './assets.js';
 import {propWalkParts} from '../prop-surfaces.js';
 import {boxObstacle} from '../collision.js';
 import {addBuildingFootprints} from './building-footprints.js';
-import {townVehicleObstacle} from './vehicle-footprints.js';
 export const pi=Math.PI, half=pi/2;
 const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache=new Map();
@@ -105,9 +104,7 @@ export class CityObjects{
     this.instances.get(id).poses.push(dummy.matrix.clone());
     if(!solid)return;
     if(addBuildingFootprints(key,{x,z,angle,scale},this.block.bind(this)))return;
-    const vehicle=townVehicleObstacle(key,x,-z,angle,scale);
-    if(vehicle)this.solids.push(vehicle);
-    else if(foot && !foot.isEmpty()){
+    if(foot && !foot.isEmpty()){
       const center=foot.getCenter(new T.Vector3()).applyMatrix4(dummy.matrix);
       this.block(center.x,center.z,(foot.max.x-foot.min.x)*scale,(foot.max.z-foot.min.z)*scale,angle);
     }else this.block(x,z,size.x*scale,size.z*scale,angle,y+size.y*scale,

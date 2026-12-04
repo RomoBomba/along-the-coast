@@ -16,7 +16,7 @@ export function parkCar(add,obstacles,start,model,x,s,yaw,color) {
   const roll=Math.atan2((fr+rr-fl-rl)/2,1.62);
   add('carShadow',x,ground+.014,start-s,width*1.30,1,length*1.10,'#ffffff',yaw,pitch,roll);
   add(model,x,ground,start-s,width,height,length,color,yaw,pitch,roll);
-  obstacles.push({...parkedCarObstacle(x,s,width,length,yaw,model),top:ground+height});
+  obstacles.push({...parkedCarObstacle(x,s,width,length,yaw,model),model,ground,yaw,pitch,roll,top:ground+height});
 }
 
 function parkingRandom(index,rideSeed) {
