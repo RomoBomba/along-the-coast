@@ -2,6 +2,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { LANDING_TIME } from './shore-walk.js';
 import { point, rotation, setWorldRotation, aim, bendLimb, basis } from './rig-pose.js';
+import { makeGetUp } from './get-up.js';
 import alexModel from './assets/riders/alex.glb';
 import maxModel from './assets/riders/max.glb';
 import alexPortrait from './assets/riders/alex.jpg';
@@ -305,6 +306,16 @@ export function makeRiderSeat(bike) {
       active.pose=seatRider(active.model,bike);
       // Frame the grips once in bike space, before either the fork or the bike leans.
       active.pose(0,0);
+      const joint=name=>active.model.getObjectByName('Bip01_'+name);
+      active.seated={
+        position:active.model.position.clone(),bones:active.rest.map(([b])=>b.quaternion.clone()),
+        hip:point(joint('Pelvis')),
+        limbs:[-1,1].map(sign=>{
+          const prefix=sign<0?'L_':'R_';
+          const hand=joint(prefix+'Hand'),foot=joint(prefix+'Foot');
+          return {hand:point(hand),wrist:rotation(hand),foot:point(foot),sole:rotation(foot)};
+        })
+      };
       cockpitEye.copy(point(active.model.getObjectByName('Bip01_L_Hand')))
         .lerp(point(active.model.getObjectByName('Bip01_R_Hand')),.5);
       const [height,setback]=bike.spec.cockpitOffset;
@@ -322,25 +333,20 @@ export function makeRiderSeat(bike) {
       group.add(active.model);
     },
     rise(group,walk,gaze,finishFall){
-      const {model,rest}=active,hip=model.getObjectByName('Bip01_Pelvis');
-      const startPosition=point(hip),startRotation=rotation(hip);
-      const before=rest.map(([bone])=>bone.quaternion.clone());
-      finishFall();
-      this.onFoot(group);
-      this.step(walk,walk.jump.y,walk.footGround,gaze);
-      group.updateWorldMatrix(true,true);
-      const after=rest.map(([bone])=>bone.quaternion.clone());
-      const endPosition=hip.position.clone();
-      hip.parent.worldToLocal(startPosition);
-      const index=rest.findIndex(([bone])=>bone===hip);
-      before[index].copy(rotation(hip.parent).invert()).multiply(startRotation);
-      return fraction=>{
-        const t=T.MathUtils.smoothstep(fraction,0,1);
-        for(let i=0;i<rest.length;i++)rest[i][0].quaternion.slerpQuaternions(before[i],after[i],t);
-        hip.position.lerpVectors(startPosition,endPosition,t);
-      };
+      return makeGetUp(active,group,walk,()=>{
+        finishFall();
+        this.onFoot(group);
+        this.step(walk,walk.jump.y,walk.footGround,gaze);
+      });
     },
     step(walk,floor,ground,gaze){active.walking.apply(walk,floor,ground,gaze);},
+    finishPickup(yaw,look){
+      bike.lean.add(active.model);
+      active.model.rotation.set(0,Math.PI,0);
+      active.model.position.copy(active.seated.position);
+      active.rest.forEach(([b],i)=>b.quaternion.copy(active.seated.bones[i]));
+      active.pose(yaw,look);
+    },
     remount(yaw,look){if(active)this.mount(active,yaw,look);},
     pose(yaw,look) {active?.pose(yaw,look);},
   };

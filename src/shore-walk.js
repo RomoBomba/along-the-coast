@@ -45,7 +45,7 @@ export function nearestClear(x,s,accept,maxRadius=5){
   return null;
 }
 const gravity=13;
-export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,jumpBoxes=()=>[]) {
+export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,jumpBoxes=()=>[],headroom=()=>true) {
   const jump={airborne:false,height:0,y:0,takeoffY:0,vy:0,vx:0,vs:0,lead:0,landing:0,longStride:0};
   const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,velocity:0,turnRate:0,gait:makeFootsteps(),jump};
   let onProp=false;
@@ -87,12 +87,41 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     assist=null;onProp=support(spot.x,spot.s,y,.04)>ground(spot.x,spot.s,y);
     walk.gait.reset(walk);
   }
-  function recover(park,x,s,referenceY){
-    const floor=(px,ps)=>Math.max(ground(px,ps,referenceY),support(px,ps,referenceY+.2,.08));
-    const spot=nearestClear(x,s,(px,ps)=>free(px,ps,park,floor(px,ps)))??dismountSpot(park,null);
+  function recoverySpot(park,x,s,referenceY,maxRadius=5){
+    function floor(px,ps){
+      let base=ground(px,ps,referenceY);
+      if(base>referenceY+.12)base=ground(px,ps,-Number.MAX_VALUE);
+      return Math.max(base,support(px,ps,referenceY+.12,.025));
+    }
+    const footprint=[[.33,0],[-.33,0],[0,.33],[0,-.33]];
+    const startY=floor(x,s);
+    const canStart=free(x,s,park,startY) && headroom(x,s,startY) &&
+      footprint.every(([dx,ds])=>Math.abs(floor(x+dx,s+ds)-startY)<=.28);
+    const spot=nearestClear(x,s,(px,ps)=>{
+      const y=floor(px,ps);
+      if(!Number.isFinite(y) || y>referenceY+.22 || !free(px,ps,park,y) || !headroom(px,ps,y))return false;
+      // The crouch and planted boot need a patch of floor, not the top edge of a fence.
+      for(const [dx,ds] of footprint){
+        const fx=px+dx,fs=ps+ds,h=floor(fx,fs);
+        if(Math.abs(h-y)>.28 || !free(fx,fs,park,h) || !headroom(fx,fs,h))return false;
+      }
+      if(canStart){
+        const steps=Math.ceil(Math.hypot(px-x,ps-s)/.16);
+        for(let i=1;i<steps;i++){
+          const fx=x+(px-x)*i/steps,fs=s+(ps-s)*i/steps,h=floor(fx,fs);
+          if(!free(fx,fs,park,h) || !headroom(fx,fs,h))return false;
+        }
+      }
+      return true;
+    },maxRadius);
+    return spot && {...spot,y:floor(spot.x,spot.s)};
+  }
+  function recover(park,x,s,referenceY,impact){
+    const spot=recoverySpot(park,x,s,referenceY) ?? recoverySpot(park,park.x,park.s,park.y??referenceY,8) ??
+      (impact && recoverySpot(park,impact.x,impact.s,impact.y,8));
     if(!spot)return false;
     const yaw=Math.atan2(spot.x-park.x,park.s-spot.s);
-    startWalking(spot,park,null,yaw,floor(spot.x,spot.s));
+    startWalking({x:spot.x,s:spot.s},park,null,yaw,spot.y);
     return true;
   }
   function leap(forward=0,running=false) {
@@ -215,5 +244,5 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     jump.airborne=false;jump.height=jump.landing=0;
     assist=null;
   }
-  return Object.assign(walk,{dismountSpot,dismount,recover,move,leap,action,interact,reset,footGround});
+  return Object.assign(walk,{dismountSpot,dismount,recoverySpot,recover,move,leap,action,interact,reset,footGround});
 }

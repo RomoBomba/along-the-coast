@@ -1077,7 +1077,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const routes=population?.routes??(city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[]);
     const residents=routes.length?makeResidents(group,routes,people.walkers,contacts,start,population?.canStep):null;
     const cameraSweep=cameraSolids(obstacles.concat(shells));
-    chunks.set(index,{group,parked,residents,markers,market,herd,station,operator,interiorBatches,obstacles,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    chunks.set(index,{group,parked,residents,markers,market,herd,station,operator,interiorBatches,obstacles,walkOnly,shells,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -1253,10 +1253,20 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       return floor;
     },
     get coach(){return town.coach;},
-    visitCrashSolids(s,radius,visit){
-      town.visitSolids(visit);
-      for(let i=Math.floor((s-radius-14)/CHUNK);i<=Math.floor((s+radius+14)/CHUNK);i++)
-        for(const o of chunks.get(i)?.obstacles??[])visit(o,0,0);
+    crashGroundAt(x,s){
+      // Elevated surfaces get their own colliders, leaving the space below them open.
+      return Math.max(surfaceHeightAt(x,s,-Number.MAX_VALUE),town.floorAt(x,s));
+    },
+    visitCrashSolids(s,radius,visit,mesh){
+      town.visitSolids(visit,mesh);
+      for(let i=Math.floor((s-radius-14)/CHUNK);i<=Math.floor((s+radius+14)/CHUNK);i++){
+        const part=chunks.get(i);
+        if(!part)continue;
+        for(const o of part.obstacles)visit(o,0,0);
+        for(const o of part.walkOnly)visit(o,0,0);
+        for(const o of part.shells)mesh(o.mesh.geometry,o.mesh.matrixWorld,0,0);
+        for(const o of part.rideables)mesh(o.geometry,o.matrix,0,i*CHUNK);
+      }
     },
     bikeContactAt(x,distance,yaw,profile,baseY) {
       const urban=town.bikeContactAt(x,distance,yaw,profile,baseY);

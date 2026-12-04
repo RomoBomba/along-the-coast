@@ -28,7 +28,8 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
     vehicles.push({model,driver,pose:new T.Matrix4().makeRotationY(yaw).setPosition(x,y,z)});
   }
   makeStreets(group,city,renderer,art,parkVehicle,trackCityBatch);city.finish(trackCityBatch);
-  const cameraSweep=cameraSolids(city.solids.concat(townCameraShells(group)));
+  const shells=townCameraShells(group);
+  const cameraSweep=cameraSolids(city.solids.concat(shells));
   const bicycles=makeTownBicycles(group,models['step-through-shopping-bicycle'].packed);
   const residents=makeResidents(group,townResidents,walkers,contacts);
   const cityPose=new T.Matrix4();
@@ -82,7 +83,12 @@ export function makeTown(scene,renderer,models,art,[shadowGeometry,shadowMateria
     },
     floorAt(x,s){return origin && group.visible ? motelWalkwayHeight(x-origin.x,origin.s-s) : -Infinity;},
     get coach(){return group.visible?bus.pose:null;},
-    visitSolids(visit){if(group.visible)for(const o of obstacles)visit(o,origin.x,origin.s);},
+    visitSolids(visit,mesh){
+      if(!group.visible)return;
+      for(const o of obstacles)visit(o,origin.x,origin.s);
+      for(const o of city.walkOnly)visit(o,origin.x,origin.s);
+      for(const o of shells)mesh(o.mesh.geometry,o.mesh.matrixWorld,origin.x,origin.s);
+    },
     bikeContactAt(x,s,yaw,profile,y){
       if(!group.visible)return false;
       if(bikeContact(x,s,yaw,[bus.pose.body],profile,y))return bus.pose;

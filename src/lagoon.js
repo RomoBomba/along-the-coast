@@ -21,14 +21,19 @@ export function addLagoon(index, add, reservations, obstacles) {
       const from=a+j*1.75,to=from+1.75,at=(from+to)/2;
       const deck=(bridgeLift(a)+(bridgeLift(b)-bridgeLift(a))*(at-a)/7);
       obstacles.push({...boxObstacle(roadCenter(at),at,ROAD*2+.38,1.76,yaw),
-        kind:'bridge-span',overhead:true,bottom:deck-.56,top:deck-.04});
+        kind:'bridge-span',overhead:true,bottom:deck-.56,top:deck-.04,
+        // One pitched slab for the falling bodies, including the asphalt surface.
+        crashParts:j===0?[{...boxObstacle(x,s,ROAD*2+.38,length+.018,yaw),
+          pitch,bottom:y-.56,top:y+.013}]:[]});
     }
     for (const side of [-1,1]) {
       const rx=x+side*(ROAD-.05);
       for (const [height,thickness,tint] of [[.16,.24,'#beb1a1'],[.58,.095,'#50716a'],[.93,.11,'#e1cdaa']]) {
         add('concrete',rx,y+height,z,.15,thickness,length+.045,tint,yaw,pitch);
       }
-      obstacles.push({...boxObstacle(rx,s,.16,length,yaw),bottom:Math.min(bridgeLift(a),bridgeLift(b))+.04,top:Math.max(bridgeLift(a),bridgeLift(b))+.99});
+      const rail=boxObstacle(rx,s,.16,length,yaw);
+      obstacles.push({...rail,bottom:Math.min(bridgeLift(a),bridgeLift(b))+.04,top:Math.max(bridgeLift(a),bridgeLift(b))+.99,
+        crashParts:[{...rail,pitch,bottom:y+.04,top:y+.985}]});
       for (const shift of [-1.75,1.75]) {
         const at=s+shift, px=roadCenter(at)+side*(ROAD-.05);
         add('concrete',px,bridgeLift(at)+.47,start-at,.17,.92,.16,'#58776e');

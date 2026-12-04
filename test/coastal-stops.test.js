@@ -95,6 +95,28 @@ test('tidal crossings line up with the road in both directions and have solid ra
   }
 });
 
+test('crash slabs match the rendered bridge pitch and leave an open channel below',()=>{
+  for(const index of [LAGOON_CENTER/CHUNK-1,LAGOON_CENTER/CHUNK]){
+    const {parts,obstacles}=fixtures(index);
+    const decks=parts.filter(([key,,,,,height])=>key==='concrete' && height===.52);
+    const slabs=obstacles.filter(o=>o.kind==='bridge-span').flatMap(o=>o.crashParts??[]);
+    assert.ok(decks.length>0);
+    assert.equal(slabs.length,decks.length);
+    for(const [i,[,x,y,z,width,,length,,yaw,pitch]] of decks.entries()){
+      const slab=slabs[i],s=index*CHUNK-z;
+      assert.equal(slab.distance,s);
+      assert.equal(slab.x,x);
+      assert.equal(slab.pitch,pitch);
+      assert.equal(slab.cos,Math.cos(yaw));
+      assert.equal(2*slab.halfDepth,length);
+      assert.equal(2*slab.halfWidth,width);
+      assert.ok(Math.abs(slab.bottom-(y-.26))<1e-6);
+      if(Math.abs(s-LAGOON_CENTER)<16)
+        assert.ok(slab.bottom-surfaceHeightAt(x,s,-1)>3);
+    }
+  }
+});
+
 test('the submerged sand on either side of each bridge joins both banks',()=>{
   for(const center of [LAGOON_CENTER-LAGOON_PERIOD,LAGOON_CENTER,LAGOON_CENTER+LAGOON_PERIOD]){
     const index=Math.floor(center/CHUNK);

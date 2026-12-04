@@ -138,6 +138,13 @@ export function releaseRider(physics,scene,model,velocity,normal){
   return {
     hip:hip.p,
     speed:()=>hip.body.getLinearVelocity().length(),
+    pushOff(direction){
+      for(const {body} of segments){
+        body.activate(true);
+        const v=body.getLinearVelocity();
+        body.setLinearVelocity(physics.vector(pivot.set(v.x(),v.y(),v.z()).add(direction)));
+      }
+    },
     allowBikeContact(bikeCenter){
       if(clearOfBike || Math.hypot(hip.p.x-bikeCenter.x,hip.p.z-bikeCenter.z)<2.05)return;
       for(const {body} of segments){

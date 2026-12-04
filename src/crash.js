@@ -35,7 +35,7 @@ function terrain(physics,world,x,s,y){
   const A=physics.A,mesh=physics.own(new A.btTriangleMesh()),stride=2,count=2*radius/stride+1;
   const heights=new Float32Array(count*count);
   for(let j=0;j<count;j++)for(let i=0;i<count;i++)
-    heights[j*count+i]=world.rideHeightAt(x-radius+i*stride,s+radius-j*stride,y);
+    heights[j*count+i]=world.crashGroundAt(x-radius+i*stride,s+radius-j*stride);
   const p=[0,1,2,3].map(()=>new A.btVector3(0,0,0));
   for(let j=0;j<count-1;j++)for(let i=0;i<count-1;i++){
     const u=i*stride-radius,z=j*stride-radius,k=j*count+i;
@@ -43,9 +43,21 @@ function terrain(physics,world,x,s,y){
     p[2].setValue(u,heights[k+count],z+stride);p[3].setValue(u+stride,heights[k+count+1],z+stride);
     mesh.addTriangle(p[0],p[2],p[1],false);mesh.addTriangle(p[1],p[2],p[3],false);
   }
-  for(const point of p)A.destroy(point);
-  const shape=physics.own(new A.btBvhTriangleMeshShape(mesh,true,true));shape.setMargin(.008);
-  physics.body(shape,0,V(x,0,0),identity,1,-1);
+  const region=new T.Box3(V(-radius,y-10,-radius),V(radius,y+8,radius));
+  const bounds=new T.Box3(),matrix=new T.Matrix4(),vertices=[V(),V(),V()];
+  function addMesh(geometry,pose,ox,os){
+    matrix.copy(pose);matrix.elements[12]+=ox-x;matrix.elements[14]+=s-os;
+    if(!geometry.boundingBox)geometry.computeBoundingBox();
+    if(!bounds.copy(geometry.boundingBox).applyMatrix4(matrix).intersectsBox(region))return;
+    const {index,attributes:{position}}=geometry;
+    for(let i=0;i<(index?.count??position.count);i+=3){
+      for(let j=0;j<3;j++)
+        vertices[j].fromBufferAttribute(position,index?index.getX(i+j):i+j).applyMatrix4(matrix);
+      if(!bounds.setFromPoints(vertices).intersectsBox(region))continue;
+      for(let j=0;j<3;j++)p[j].setValue(vertices[j].x,vertices[j].y,vertices[j].z);
+      mesh.addTriangle(p[0],p[1],p[2],false);
+    }
+  }
 
   const solids=physics.own(new A.btCompoundShape()),position=V(),rotation=new T.Quaternion();
   let added=0;
@@ -53,20 +65,26 @@ function terrain(physics,world,x,s,y){
     const dx=o.x+ox-x,dz=s-o.distance-os;
     const reach=o.reach??o.radius??Math.hypot(o.halfWidth,o.halfDepth);
     if(Math.abs(dx)>radius+reach || Math.abs(dz)>radius+reach)return;
-    if(o.pieces){for(const piece of o.pieces)include(piece,ox,os);return;}
-    const ground=o.bottom===undefined || (o.top??o.walkTop)===undefined ? world.rideHeightAt(o.x+ox,o.distance+os,y) : 0;
+    const parts=o.crashParts??o.pieces??o.walkParts;
+    if(parts){for(const piece of parts)include(piece,ox,os);return;}
+    const ground=o.bottom===undefined || (o.top??o.walkTop)===undefined ? world.crashGroundAt(o.x+ox,o.distance+os) : 0;
     const bottom=o.bottom??ground-.42,top=o.top??o.walkTop??Math.max(ground+4,y+3);
     if(top<=bottom || top<y-8 || bottom>y+8)return;
     const shape=o.radius!==undefined ? physics.own(new A.btCylinderShape(physics.vector(V(o.radius,(top-bottom)/2,o.radius)))) :
       physics.box(Math.max(.02,2*o.halfWidth),top-bottom,Math.max(.02,2*o.halfDepth));
-    solids.addChildShape(physics.transform(position.set(dx,(bottom+top)/2,dz),rotation.setFromAxisAngle(up,Math.atan2(o.sin??0,o.cos??1))),shape);
+    rotation.setFromAxisAngle(up,Math.atan2(o.sin??0,o.cos??1));
+    if(o.pitch)rotation.multiply(new T.Quaternion().setFromAxisAngle(V(1,0,0),o.pitch));
+    solids.addChildShape(physics.transform(position.set(dx,(bottom+top)/2,dz),rotation),shape);
     added++;
   }
-  world.visitCrashSolids(s,radius,include);
+  world.visitCrashSolids(s,radius,include,addMesh);
+  for(const point of p)A.destroy(point);
+  const shape=physics.own(new A.btBvhTriangleMeshShape(mesh,true,true));shape.setMargin(.008);
+  physics.body(shape,0,V(x,0,0),identity,1,-1);
   if(added)physics.body(solids,0,V(x,0,0),identity,1,-1);
 }
 
-export function makeCrashSystem(A,world,traffic,bike,scene,seat){
+export function makeCrashSystem(A,world,traffic,bike,scene,seat,recoverySpot){
   let physics,active=null;
   const com=V(),quat=new T.Quaternion(),offset=V(0,.51,0),tmp=V();
   function start(originS,impact){
@@ -109,11 +127,12 @@ export function makeCrashSystem(A,world,traffic,bike,scene,seat){
     physics.velocity(body,slide,roll);
     const direction=V(0,0,-1).applyQuaternion(bike.root.quaternion);
     const yaw=Math.atan2(-direction.x,-direction.z);
-    active={originX:x,originS,age:0,settled:false,quiet:0,rag,body,movers,rest:new Map(rider.rest),yaw,viewYaw:yaw};
+    active={originX:x,originS,originY:y,age:0,settled:false,sleeping:false,still:0,anchor:rag.hip.clone(),
+      releases:0,normal,rag,body,movers,rest:new Map(rider.rest),yaw,viewYaw:yaw};
   }
   function step(dt){
     const a=active;
-    if(!a || a.settled)return;
+    if(!a || a.sleeping)return;
     for(const move of a.movers)move();
     for(let i=0;i<2;i++)physics.world.stepSimulation(dt/2,0);
     a.age+=dt;a.rag.update(a.age,a.rest);
@@ -122,9 +141,27 @@ export function makeCrashSystem(A,world,traffic,bike,scene,seat){
     bike.root.position.copy(com).sub(tmp.copy(offset).applyQuaternion(quat));
     tmp.set(0,0,-1).applyQuaternion(quat);
     if(Math.hypot(tmp.x,tmp.z)>.1)a.yaw=Math.atan2(-tmp.x,-tmp.z);
-    const quiet=a.rag.speed()<1.1 && a.body.getLinearVelocity().length()<1.2;
-    a.quiet=quiet?a.quiet+dt:0;
-    a.settled=a.age>1 && a.quiet>.24;
+    const hip=a.rag.hip;
+    if(a.anchor.distanceToSquared(hip)>.14**2){a.anchor.copy(hip);a.still=0;}
+    else a.still+=dt;
+    const wasSettled=a.settled;
+    const restTime=a.rag.speed()<1.1 ? .35 : .85;
+    a.settled=a.age>1 && a.still>restTime;
+    if(!a.settled)return;
+    const s=a.originS-hip.z;
+    if(!wasSettled && a.releases<2){
+      const spot=recoverySpot(hip.x,s,hip.y);
+      if(spot && hip.y-spot.y>.72){
+        // A railing or the corner of a prop can catch a limb. Roll the whole
+        // constrained body toward open ground and let gravity finish the fall.
+        tmp.set(spot.x-hip.x,0,s-spot.s);
+        if(tmp.lengthSq()<.01)tmp.copy(a.normal);
+        tmp.normalize().multiplyScalar(2.2);tmp.y=.85;
+        a.rag.pushOff(tmp);a.releases++;a.still=0;a.settled=false;
+        return;
+      }
+    }
+    a.sleeping=a.body.getLinearVelocity().length()<1.2;
   }
   function finish(){
     if(!active)return;

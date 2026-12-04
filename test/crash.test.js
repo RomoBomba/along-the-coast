@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boxObstacle} from '../src/collision.js';
+import {boxObstacle,walkerHitsBike} from '../src/collision.js';
 import {crashImpact} from '../src/crash.js';
 import {ejection} from '../src/crash-dynamics.js';
 import {makeShoreWalk} from '../src/shore-walk.js';
@@ -50,4 +50,33 @@ test('a rider cannot mount through a wall beside a fallen bike',()=>{
   const walk=makeShoreWalk(x=>Math.abs(x-.8)<.2,null);
   assert.ok(walk.recover({x:1.55,s:0,y:0,yaw:0,fallen:true},0,0,0));
   assert.equal(walk.action(),null);
+});
+
+test('a rider caught on a railing stands on a wide patch on the landing side',()=>{
+  const rail={...boxObstacle(0,0,.14,9),top:1};
+  const ground=()=>0;
+  const support=(x,s,y)=>Math.abs(x)<.075 && Math.abs(s)<4.5 && y>=1 ? 1 : -Infinity;
+  const walk=makeShoreWalk((x,s,y)=>Math.abs(x)<.30 && Math.abs(s)<4.5 && y<rail.top,null,ground,support);
+  const park={x:5,s:0,y:0,yaw:0,fallen:true};
+  assert.ok(walk.recover(park,-.04,0,1.14));
+  assert.equal(walk.jump.y,0);
+  assert.ok(walk.x<-.62);
+});
+
+test('a fall below a low overhang recovers outside it and stays below the deck',()=>{
+  const ground=(x,s,y)=>Math.abs(x)<1.5 && y>1 ? 1.48 : -.2;
+  const headroom=(x,s,y)=>Math.abs(x)>1.5 || y>=1.48;
+  const walk=makeShoreWalk(()=>false,null,ground,()=>-Infinity,()=>[],headroom);
+  assert.ok(walk.recover({x:4,s:0,y:-.2,yaw:0,fallen:true},1.3,0,1.18));
+  assert.equal(walk.jump.y,-.2);
+  assert.ok(walk.x>1.82);
+});
+
+test('a blocked landing searches around the motorcycle and still checks overhead clearance',()=>{
+  const park={x:12,s:0,y:0,yaw:0,fallen:true};
+  const walk=makeShoreWalk(()=>false,null,()=>0,()=>-Infinity,()=>[],x=>x>8);
+  assert.ok(walk.recover(park,0,0,.3));
+  assert.ok(walk.x>8.3 && !walkerHitsBike(walk.x,walk.s,park));
+  const trapped=makeShoreWalk(()=>false,null,()=>0,()=>-Infinity,()=>[],()=>false);
+  assert.equal(trapped.recover(park,0,0,.3),false);
 });
