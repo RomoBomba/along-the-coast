@@ -28,11 +28,11 @@ export function makeSurf() {
       }
       if(context.state==='suspended')context.resume().catch(()=>{});
     },
-    update(distanceToWater) {
+    update(distanceToWater,sluiceFlow=0) {
       if(!gain || !active)return;
       const t=context.currentTime-started;
       const swell=(.5+.5*Math.sin(t*.86+.4*Math.sin(t*.22)))**2;
-      gain.gain.setTargetAtTime((.025+.09*swell)/(1+Math.max(0,distanceToWater)/13),context.currentTime,.14);
+      gain.gain.setTargetAtTime((.025+.09*swell)/(1+Math.max(0,distanceToWater)/13)+.18*sluiceFlow,context.currentTime,.14);
     },
   };
 }

@@ -340,6 +340,18 @@ export function makeRiderSeat(bike) {
       });
     },
     step(walk,floor,ground,gaze){active.walking.apply(walk,floor,ground,gaze);},
+    crank(x,y,z,angle,weight){
+      const model=active.model;
+      const bones=active.sluiceArm??=(['UpperArm','Forearm','Hand'].map(k=>model.getObjectByName('Bip01_R_'+k)));
+      const [arm,fore,hand]=bones;
+      const c=Math.cos(angle),s=Math.sin(angle);
+      const grip=new T.Vector3(x+.25*c-.10*s,y+.25*s+.10*c,z+.17);
+      model.updateWorldMatrix(true,true);
+      // The wrist stays on the operator's side of the small revolving handle.
+      const a=arm.quaternion.clone(),b=fore.quaternion.clone();
+      bendLimb(arm,fore,hand,grip.add(new T.Vector3(.012,.036,.105)),new T.Vector3(.56,-.39,.69));
+      arm.quaternion.slerp(a,1-weight);fore.quaternion.slerp(b,1-weight);
+    },
     finishPickup(yaw,look){
       bike.lean.add(active.model);
       active.model.rotation.set(0,Math.PI,0);

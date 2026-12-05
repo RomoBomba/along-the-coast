@@ -1,8 +1,9 @@
+import {onDeck,deckY,laneDistance,pondMargin} from './salt-layout.js';
 import {townFirstChunk,pavedIsland,streetMouth,backEdge} from './town/layout.js';
 import {KART_INSET,roadArea,bayFloor,bayStation} from './kart-layout.js';
 import {onYardGravel} from './boatyard-ground.js';
 import { detourHalfWidth, detourMargin, detourSection } from './detour-layout.js';
-import { CHUNK, ROAD, belowBridge, kartDistance, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, pavedLotDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
+import { CHUNK, ROAD, saltSiteAt, belowBridge, kartDistance, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, pavedLotDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
   // Sample both asphalt edges so rising shoulder triangles stay outside the carriageway.
@@ -11,6 +12,21 @@ export const SAND_STRIP = {
     150,155,160,166,173,182,192,204,216,228,240,253,262,270],
   maxStep: 2.1,
   lift: 0,
+};
+// Salt pans need finer triangles. At each end, stitch their extra vertices to the adjacent sand strip.
+const saltColumns=Array.from({length:185},(_,i)=>4+i*.5);
+export const SALT_STRIP={
+  columns:[...new Set([...SAND_STRIP.columns,...saltColumns])].sort((a,b)=>a-b),
+  maxStep:.6,lift:0,
+  height(x,s){
+    if(s%CHUNK===0 && x>4 && x<=96){
+      const right=SAND_STRIP.columns.findIndex(edge=>edge>=x);
+      const a=SAND_STRIP.columns[right-1],b=SAND_STRIP.columns[right];
+      const t=(x-a)/(b-a);
+      return (1-t)*groundHeight(a,s)+t*groundHeight(b,s);
+    }
+    return groundHeight(x,s);
+  },
 };
 export const ROAD_STRIP = { columns: [-ROAD,-1.9,0,1.9,ROAD], maxStep: 3.5, lift: .013, height:roadHeight };
 const WALKWAY_LEFT = 8.7, WALKWAY_RIGHT = 13.3;
@@ -25,7 +41,7 @@ export function walkwaySpan(index) {
   if(townFirstChunk(index))return null;
   const start = index*CHUNK;
   const route=detourForChunk(index);
-  if ((route && route.kind!=='lighthouse') || pavedLotDistance(start)===0 || farmDistance(start)===0 || kartDistance(start)===0 ||
+  if (saltSiteAt(start) || (route && route.kind!=='lighthouse') || pavedLotDistance(start)===0 || farmDistance(start)===0 || kartDistance(start)===0 ||
       ['cinema','station','lagoon'].includes(landmarkAt(index)?.kind)) return null;
   switch (districtIndex(index)) {
     case 3: return {start,length:WALKWAY_TRANSITION};
@@ -62,6 +78,11 @@ function stripHeight(worldX,s,start,length,strip) {
 export function surfaceHeightAt(x,distance,referenceY) {
   const index = Math.floor(distance/CHUNK);
   const start = index*CHUNK;
+  const salt=saltSiteAt(distance);
+  if(salt){
+    const bed=stripHeight(x,distance,start,CHUNK,SALT_STRIP),u=x-salt.x,q=distance-salt.start;
+    return Math.max(bed,onDeck(u,q)?deckY:-Infinity,stripHeight(x,distance,start,CHUNK,ROAD_STRIP));
+  }
   const walk = walkwaySpan(index);
   const q=kartDistance(distance)-KART_INSET,u=x-roadCenter(distance);
   const kartSurface=u>ROAD ? roadArea(u,q) : '';
@@ -85,6 +106,7 @@ export function townRoadHeight(x,s){
 export function inlandEdgeSpans(index) {
   const start=index*CHUNK, end=start+CHUNK, route=detourForChunk(index);
   let margin;
+  if(saltSiteAt(start))return [[start,start+4],[start+12,start+70],[start+78,end]];
   if(kartDistance(start)===0){
     const origin=start+KART_INSET;
     return [[start,origin+10.9],[origin+17.5,origin+51.9],[origin+58.1,end]];
@@ -117,6 +139,12 @@ export function inlandEdgeSpans(index) {
 
 export function surfaceAt(lateral,distance,referenceY) {
   if (Math.abs(lateral)<=ROAD+.035 && !belowBridge(distance,referenceY)) return 'Асфальт';
+  const salt=lateral>ROAD && saltSiteAt(distance);
+  if(salt){
+    const x=roadCenter(distance)+lateral-salt.x,q=distance-salt.start;
+    if(onDeck(x,q) || laneDistance(x,q)<3.9)return 'Гравий';
+    return pondMargin(x,q)>1?'Мелководье':'Песок';
+  }
   if(lateral>ROAD){
     const kind=roadArea(lateral,kartDistance(distance)-KART_INSET);
     if(kind)return kind;

@@ -1,3 +1,4 @@
+import {saltName,saltGround} from './salt-layout.js';
 import {KART_INSET} from './kart-layout.js';
 import {townFirstChunk,nearZ,farZ,backEdge} from './town/layout.js';
 import { detourNames, detourSection, planDetours, shapeDetour } from './detour-layout.js';
@@ -132,10 +133,26 @@ function sectorPlan(lap){
   }
   plan.radio=pickStop(freeSites,stops);
   plan.kart=pickStop(freeSites.filter(site=>site!==plan.radio),[...stops,plan.radio]) ?? Infinity;
+  const saltSites=freeSites.filter(site=>site!==plan.radio && site!==plan.kart);
+  // Low shoulders make for gentler approaches to the two levees.
+  const levelSites=saltSites.filter(offset=>{
+    const start=lap*CINEMA_PERIOD+offset;
+    return Math.max(duneBlend(start),duneBlend(start+CHUNK))<.2;
+  });
+  const offset=pickStop(levelSites.length ? levelSites : saltSites,[...stops,plan.radio,plan.kart]);
+  if(offset!==undefined){
+    const start=lap*CINEMA_PERIOD+offset;
+    plan.salt={start,x:roadCenter(start+CHUNK/2)};
+  }
   plan.detours=detours;
   if(sectorCache.size>=4)sectorCache.delete(sectorCache.keys().next().value);
   sectorCache.set(lap,plan);
   return plan;
+}
+
+export function saltSiteAt(s){
+  const site=sectorPlan(Math.floor(s/CINEMA_PERIOD)).salt;
+  return site && s>=site.start && s<site.start+CHUNK ? site : null;
 }
 
 export function detourForChunk(index){
@@ -270,6 +287,7 @@ export function districtAt(distance,lateral=0) {
   }
   const market=marketDistance(distance);
   if(lateral>=8 && market>10 && market<74)return 'Магазин «Бриз»';
+  if(lateral>4 && saltSiteAt(distance))return saltName;
   const kart=kartDistance(distance);
   if(lateral>ROAD && lateral<107 && kart>=KART_INSET && kart<KART_INSET+73)return 'Картодром «Шпилька»';
   const radio=radioStationDistance(distance);
@@ -404,6 +422,10 @@ export function groundHeight(lateral, s) {
     terrain+=(.015-terrain)*apron;
   }
   if(lateral>94)terrain+=inlandHills(lateral,s,section,t);
+  if(lateral>2 && lateral<100){
+    const site=saltSiteAt(s);
+    if(site)return saltGround(lateral+roadCenter(s)-site.x,s-site.start,terrain);
+  }
   if(lateral>2 && lateral<134){
     const local=kartDistance(s);
     if(local>0 && local<CHUNK){

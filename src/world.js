@@ -1,3 +1,5 @@
+import {addSaltworks,paintSaltbanks} from './salt-scene.js';
+import {Sluice} from './salt-layout.js';
 import {addKartCircuit} from './kart-scene.js';
 import {makePitTools} from './kart-tools.js';
 import {ResidentContacts} from './resident-contact.js';
@@ -40,8 +42,8 @@ import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
-  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, kartDistance, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
-import { SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt } from './road-surface.js';
+  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, saltSiteAt, kartDistance, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
+import { SALT_STRIP, SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
 import { makeTrunk, palmObstacle, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
@@ -511,8 +513,9 @@ function stoneGeometry(phase) {
   return mesh;
 }
 
-export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModels,sunLight) {
+export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModels,sunLight,sky) {
   const chunks = new Map();
+  const visitedSluices=new Map();
   const {promenadeModels,livestock,people,carUnits,...otherModels}=sceneryModels;
   const promenadeArt=makePromenadeArt(promenadeModels);
   const roadside = new T.MeshStandardMaterial({ vertexColors: false, roughness: .91 });
@@ -626,13 +629,15 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const hasRadio=radioStationDistance(start)===0;
     const pavedLot=hasMarket || hasRadio;
     const greenery = phase === 4 || phase === 5 || phase === 9;
-    const inlandStop=hasKart || inlandRoute || hasFarm || pavedLot || area?.kind==='station' || area?.kind==='cinema';
+    const salt=saltSiteAt(start);
+    const inlandStop=salt || hasKart || inlandRoute || hasFarm || pavedLot || area?.kind==='station' || area?.kind==='cinema';
     const group = new T.Group();
     const obstacles=[], markers=[];
     const shells=[];
     const urban=townFirstChunk(index),origin=urban?townOrigin(Math.floor(index/36)):null;
+    const strip=salt ? SALT_STRIP : SAND_STRIP;
     const ground = new T.Mesh(strips(
-      [SAND_STRIP.columns],start,CHUNK,SAND_STRIP.maxStep,groundHeight,
+      [strip.columns],start,CHUNK,strip.maxStep,strip.height??groundHeight,
       (x,s)=>[(roadCenter(s)+x)/3.4,s/3.4],
     ), hasFarm?farmGround:(lotMaterials[route?.kind??(pavedLot?'market':area?.kind)]??beach));
     if(route){
@@ -646,6 +651,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
       ground.geometry.setAttribute('trackOffset',new T.Float32BufferAttribute(offsets,2));
     }
+    if(salt)paintSaltbanks(ground,beach,salt.x);
     if(hasFarm)tintFarmGround(ground.geometry,roadCenter(start+CHUNK/2));
     ground.receiveShadow = true;
     group.add(ground);
@@ -731,6 +737,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       if (height<=.9) obstacle.kind='low-wall';
       obstacles.push(obstacle);
     };
+    const sluice=salt ? (visitedSluices.get(start) ?? new Sluice(salt)) : null;
+    const saltworks=sluice ? addSaltworks({group,add,buildings,obstacles,sky,clock,sluice}) : null;
     const kartPopulation=hasKart ? addKartCircuit({chunkStart:start,group,add,buildings,obstacles,pavement,aggregate:beach.map}) : null;
     if(route?.kind==='highway')addRoadCutting(index,route,otherModels.routeCutting,group,rideables,promenade.meshes);
     if(route)addDetourScenery(index,route,add,obstacles,promenade.stops,markers);
@@ -973,7 +981,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         for(let j=0;j<5;j++) rock(lateral+(rnd()-.5)*2.55,s+(rnd()-.5)*3.25,.15+rnd()*.49,j%2===0);
       }
     }
-    for (let i = 0; i < 2 && !hasKart && !route && !pavedLot && !hasFarm && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
+    for (let i = 0; i < 2 && !salt && !hasKart && !route && !pavedLot && !hasFarm && !lagoon && area?.kind!=='cinema' && area?.kind!=='station'; i++) {
       const s = start + 13 + i * 42;
       const x = roadCenter(s)+(city ? -4.60 : 4.64);
       if(crossing!==null && Math.abs(s-crossing)<4.2)continue;
@@ -1077,7 +1085,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const routes=population?.routes??(city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[]);
     const residents=routes.length?makeResidents(group,routes,people.walkers,contacts,start,population?.canStep):null;
     const cameraSweep=cameraSolids(obstacles.concat(shells));
-    chunks.set(index,{group,parked,residents,markers,market,herd,station,operator,interiorBatches,obstacles,walkOnly,shells,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    chunks.set(index,{group,sluice,saltworks,parked,residents,markers,market,herd,station,operator,interiorBatches,obstacles,walkOnly,shells,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -1099,9 +1107,13 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const current = Math.floor(distance / CHUNK);
     if (current !== lastChunk || rideSeed !== previousSeed) {
       selectRoute(rideSeed);
-      if(rideSeed!==previousSeed)posts.reset();
-      for (const [index, {group,herd,operator,markers,residents}] of chunks) {
+      if(rideSeed!==previousSeed){posts.reset();visitedSluices.clear();}
+      for (const [index, {group,sluice,saltworks,herd,operator,markers,residents}] of chunks) {
         if (index >= current - 2 && index <= current + 6 && rideSeed===previousSeed) continue;
+        // Keep only changed gates. Water catches up from ride time when the chunk returns.
+        if(rideSeed===previousSeed && sluice && (sluice.value || sluice.fill || sluice.work))
+          visitedSluices.set(sluice.site.start,sluice);
+        saltworks?.dispose();
         posts.detach(markers);
         herd?.dispose();residents?.dispose();operator?.dispose();
         for (const mesh of group.children) {
@@ -1139,6 +1151,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   const drawTraffic=makeTrafficView(scene,meshParts,drivers),frustum=new T.Frustum(),projectionView=new T.Matrix4();
   return {
     posts,contacts,
+    sluiceAt(s){return chunks.get(Math.floor(s/CHUNK))?.sluice;},
     radioWindowDistance(x,s){
       let nearest=Infinity;
       for(const {station} of chunks.values()){
@@ -1169,8 +1182,9 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       prepareSimulation(distance,rideSeed,animalTime);
       posts.draw(distance);
       town.update(distance,viewerX,viewerS,animalTime);
-      for (const [index,{group,market,herd,operator,interiorBatches,carBatches,decor}] of chunks) {
+      for (const [index,{group,saltworks,market,herd,operator,interiorBatches,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;
+        saltworks?.update(animalTime);
         operator?.update(animalTime,viewerX,viewerS);
         if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,viewerS-index*CHUNK-58));
         // Skip detailed cars in distant, fog-covered chunks in either direction.
