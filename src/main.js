@@ -31,7 +31,9 @@ const damp = (value,target,strength,dt) => T.MathUtils.damp(value,target,strengt
 const clamp = T.MathUtils.clamp;
 const ROAD_TOP_SPEED = 144 / 3.6;
 const SAND_TOP_SPEED = 108 / 3.6;
-const SAND_ENTRY_DECELERATION = 2.5;
+const ROAD_BOOST_SPEED = 170 / 3.6;
+const SAND_BOOST_SPEED = 126 / 3.6;
+const SPEED_LIMIT_DECELERATION = 2.5;
 
 const music = byId('music');
 const musicButton = byId('music-control');
@@ -238,6 +240,8 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
   const pressed = new Set();
   const drivingKeys = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD']);
   const key = (first,second) => pressed.has(first) || pressed.has(second);
+  const shiftHeld = () => key('ShiftLeft','ShiftRight');
+  const bikeThrottle = () => key('KeyW','ArrowUp') || shiftHeld();
   const camAim = new T.Vector3();
   const followAnchor=new T.Vector3();
   const mountEye=new T.Vector3(),mountAim=new T.Vector3();
@@ -642,7 +646,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
   });
   function toggleCruise() {
     cruise=!cruise;
-    if (cruise) cruiseTarget=Math.max(9.0,speed);
+    if (cruise) cruiseTarget=clamp(speed,9.0,ROAD_TOP_SPEED);
   }
   cruiseButton.addEventListener('click',toggleCruise);
   window.addEventListener('blur',() => pressed.clear());
@@ -673,14 +677,14 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
     }
     if (state !== 'ride' || event.target instanceof HTMLInputElement) return;
     if(event.code==='Space' && music.hidden && helpSheet.hidden && walk.mode!=='seated' &&
-      (!event.target.closest?.('button') || (walk.mode==='bike' && key('KeyW','ArrowUp')))){
+      (!event.target.closest?.('button') || (walk.mode==='bike' && bikeThrottle()))){
       event.preventDefault();
       if(currentSluice()?.work)return;
       if(walk.mode==='bike')pressed.add('Space');
       else if(!event.repeat && !rising)walk.leap(Number(key('KeyW','ArrowUp'))-Number(key('KeyS','ArrowDown')),key('ShiftLeft','ShiftRight'));
       return;
     }
-    if(walk.mode==='foot' && (event.code==='ShiftLeft' || event.code==='ShiftRight')){
+    if((walk.mode==='bike' || walk.mode==='foot') && (event.code==='ShiftLeft' || event.code==='ShiftRight')){
       pressed.add(event.code);
       return;
     }
@@ -711,13 +715,16 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
   function physics(dt) {
     if (dt<=0) return;
 
-    const accelerate = key('KeyW','ArrowUp');
+    const boost = shiftHeld();
+    const accelerate = bikeThrottle();
     const brake = key('KeyS','ArrowDown');
     const surface = surfaceAt(lateral,distance,bike.root.position.y);
     const sand = surface==='Песок' || surface==='Мелководье';
     const film=cinemaStation(distance);
     const roadPace=surface==='Асфальт' || (surface==='Гравий' && cinemaLot(lateral,film)>=0);
-    const maxSpeed = sand ? SAND_TOP_SPEED : roadPace ? ROAD_TOP_SPEED : 16;
+    const roadLimit = boost ? ROAD_BOOST_SPEED : ROAD_TOP_SPEED;
+    const sandLimit = boost ? SAND_BOOST_SPEED : SAND_TOP_SPEED;
+    const maxSpeed = sand ? sandLimit : roadPace ? roadLimit : 16;
     const entrySpeed=speed;
     const yaw=bike.root.rotation.y,roadYaw=roadHeading(distance);
     const yawInput = Number(key('KeyD','ArrowRight'))-Number(key('KeyA','ArrowLeft'));
@@ -738,14 +745,16 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
       brakeHeldAtRest = speed<.025 ? brakeHeldAtRest+dt : 0;
     } else {
       brakeHeldAtRest=0;
-      if (sand && speed>maxSpeed && (accelerate || cruise)) {
-        speed=Math.max(maxSpeed,speed-SAND_ENTRY_DECELERATION*dt);
+      if ((sand || roadPace) && speed>maxSpeed && (accelerate || cruise)) {
+        speed=Math.max(maxSpeed,speed-SPEED_LIMIT_DECELERATION*dt);
       } else if (accelerate && (!obstructed || contactTime===0)) {
-        if (speed<maxSpeed) speed=Math.min(maxSpeed,speed+dt*(sand ? 3.3 : 4.25));
+        const acceleration=(sand ? 3.3 : 4.25)*(boost ? 1.5 : 1);
+        if (speed<maxSpeed) speed=Math.min(maxSpeed,speed+dt*acceleration);
         else speed=damp(speed,maxSpeed,1.6,dt);
-        if (cruise) cruiseTarget=Math.min(ROAD_TOP_SPEED,Math.max(cruiseTarget,speed));
+        if (cruise && !boost) cruiseTarget=Math.min(ROAD_TOP_SPEED,Math.max(cruiseTarget,speed));
       } else if (cruise) {
-        speed=damp(speed,Math.min(cruiseTarget,maxSpeed),sand ? 1.22 : .68,dt);
+        const cruising=damp(speed,Math.min(cruiseTarget,maxSpeed),sand ? 1.22 : .68,dt);
+        speed=sand || roadPace ? Math.max(speed-SPEED_LIMIT_DECELERATION*dt,cruising) : cruising;
       } else {
         speed=Math.max(0,speed-dt*(sand ? 1.45 : .68));
       }
@@ -877,7 +886,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
     const kmh=Math.round(shownSpeed*3.6);
     if(speedLabel.textContent!==String(kmh)) {
       setText(speedLabel,String(kmh));
-      needle.setAttribute('transform',`rotate(${-135+1.8*clamp(kmh,0,150)} 88 83)`);
+      needle.setAttribute('transform',`rotate(${-135+1.5*clamp(kmh,0,180)} 88 83)`);
     }
     if(cruiseButton.getAttribute('aria-pressed')!==String(cruise)) {
       cruiseButton.setAttribute('aria-pressed',String(cruise));
@@ -992,7 +1001,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
       rideClock.advance(frameDt,stepRide);
       if(walk.mode==='bike'){
         updateRideHUD();
-        engine.update(reversing?reverseSpeed:speed,key('KeyW','ArrowUp'));
+        engine.update(reversing?reverseSpeed:speed,bikeThrottle());
         seat.pose(bike.fork.rotation.y,look);
       }else{
         radio.distance(Math.min(Math.hypot(walk.x-walk.park.x,walk.s-distance),world.radioWindowDistance(walk.x,walk.s)));
