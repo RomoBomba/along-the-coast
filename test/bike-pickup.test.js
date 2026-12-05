@@ -1,7 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {groundedLift} from '../src/bike-pickup.js';
+import {groundedLift,makePickupLimb} from '../src/bike-pickup.js';
+
+test('pickup keeps the knee on its hinge and shares grip rotation with the forearm',()=>{
+  const right=new T.Vector3(1,0,0),down=new T.Vector3(0,-1,0),dt=1/60;
+  for(const side of [-1,1]){
+    const root=new T.Group(),upper=new T.Bone(),lower=new T.Bone(),tip=new T.Bone();
+    root.rotation.y=side*.8;root.add(upper);upper.add(lower);lower.add(tip);
+    lower.position.set(0,-.4,0);tip.position.set(0,-.35,0);
+    lower.quaternion.setFromAxisAngle(right,-.25);
+    tip.rotation.y=side*.85;
+    const rest=new Map([lower,tip].map(b=>[b,b.quaternion.clone()]));
+    const limb=makePickupLimb(upper,lower,tip,rest);
+    let previous=tip.quaternion.clone();
+    for(let i=0;i<100;i++){
+      const t=i/99;
+      const target=new T.Vector3(side*(.3-.6*t),-.35,.30*Math.sin(t*Math.PI));
+      limb.reach(target,new T.Vector3(side*.3,.04,-1),dt);
+      assert.ok(tip.getWorldPosition(new T.Vector3()).distanceTo(target)<1e-6);
+      const flex=lower.quaternion.clone().multiply(rest.get(lower).clone().invert());
+      assert.ok(Math.hypot(flex.y,flex.z)<1e-6,'the shin bends about one axis');
+      const grip=lower.getWorldQuaternion(new T.Quaternion())
+        .multiply(new T.Quaternion().setFromAxisAngle(down,side*2.7)).multiply(rest.get(tip));
+      limb.orientTip(grip,.52,1.22,dt);
+      assert.ok(tip.quaternion.angleTo(rest.get(tip))<.521);
+      assert.ok(tip.quaternion.angleTo(previous)<=4.5*dt+.00001);
+      assert.ok(tip.getWorldPosition(new T.Vector3()).distanceTo(target)<1e-6);
+      previous.copy(tip.quaternion);
+    }
+  }
+});
 
 test('a tipped bike rolls back onto both tyres continuously from either side',()=>{
   const floor=p=>.04*p.x;
