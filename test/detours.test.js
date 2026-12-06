@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CHUNK, ROAD, roadHeight, selectRoute, detourForChunk, roadCenter, marketDistance, farmDistance,
-  stationDistance, cinemaStation, lagoonStation, shallowWaterLimit } from '../src/coastline.js';
+  stationDistance, cinemaStation, lagoonStation, shallowWaterLimit, WATER_LEVEL } from '../src/coastline.js';
 import { detourSection,detourMargin } from '../src/detour-layout.js';
-import { addDetourScenery } from '../src/detour-scenery.js';
+import { addDetourScenery, nearDetour } from '../src/detour-scenery.js';
 import { ROAD_STRIP, inlandEdgeSpans, surfaceAt, surfaceHeightAt } from '../src/road-surface.js';
 import { DuneJump } from '../src/dune-jump.js';
 import { isAtWalkStop } from '../src/shore-walk.js';
@@ -169,6 +169,27 @@ test('both lighthouse doors and the internal passage admit a walker while the wa
     const clearance=(pole.distance-pole.board.distance)*(reverse?-1:1)-pole.halfDepth;
     assert.ok(clearance>pole.board.halfDepth);
     assert.ok(!walkerHits(pole.x,pole.distance,walls));
+  }
+});
+
+test('a dry strip outside the lighthouse rocks leads back to the road on both sides',()=>{
+  for(const seed of [1,17,187]){
+    selectRoute(seed);
+    const route=sector(0).find(r=>r.kind==='lighthouse'),mid=route.start+route.length/2,solids=[];
+    for(let s=route.start;s<route.start+route.length;s+=CHUNK)addDetourScenery(s/CHUNK,route,()=>{},solids,[]);
+    function check(offset,s,yaw){
+      const x=roadCenter(s)+offset,y=surfaceHeightAt(x,s);
+      assert.ok(y>WATER_LEVEL && offset>shallowWaterLimit(s)+1);
+      assert.ok(!walkerHits(x,s,solids,.24,y) && !bikeHits(x,s,yaw,solids));
+    }
+    for(const sign of [-1,1]){
+      for(let d=0;d<18;d+=.5){
+        const s=mid+d*sign;
+        check(-42,s,sign===1?0:Math.PI);
+        assert.ok(nearDetour(route,roadCenter(s)-42,s,1));
+      }
+      for(let offset=-42;offset<=0;offset+=.5)check(offset,mid+18*sign,-Math.PI/2);
+    }
   }
 });
 

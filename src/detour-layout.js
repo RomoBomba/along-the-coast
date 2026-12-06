@@ -3,6 +3,15 @@ export const detourNames = {quarry:'Песчаный карьер', highway:'С�
 export const detourHalfWidth = {quarry:3.65, highway:3.45, lighthouse:2.35};
 const ease = x => { const t=Math.max(0,Math.min(1,x)); return t*t*(3-2*t); };
 
+// Lateral metres from the road. The tower's rock base reaches about -39 m.
+export const lighthouseBank={toe:-49, crest:-33, waterLimit:-46, halfSpan:.22};
+export const lighthouseBankWeight=u=>ease((lighthouseBank.halfSpan-Math.abs(u-.5))/.11);
+export function nearLighthouseBank(section,lateral,padding){
+  return section?.route.kind==='lighthouse' &&
+    Math.abs(section.u-.5)<lighthouseBank.halfSpan+padding/section.route.length &&
+    lateral>lighthouseBank.waterLimit-padding && lateral<section.center+4+padding;
+}
+
 export function planDetours(sector,chunk,stops,random,coast,inlandReserved) {
   const sections=Array(36).fill(null);
   const kinds=['lighthouse','highway','quarry'];
@@ -98,8 +107,8 @@ export function shapeDetour(section,x,terrain){
     weight=Math.max(weight,envelope*ease((across-4)/7)*ease((34-across)/12));
     target+=envelope*rim*(2.7+.55*Math.cos(u*18)+2.1*ease((across-15)/5));
   }else if(coast){
-    const terrace=ease((.17-Math.abs(u-.5))/.09);
-    weight=Math.max(weight,terrace*ease((x+39)/7)*ease((-x-10)/6));
+    const bank=ease((x-lighthouseBank.toe)/(lighthouseBank.crest-lighthouseBank.toe));
+    weight=Math.max(weight,lighthouseBankWeight(u)*bank*ease((-x-10)/6));
   }
   const end=ease(Math.min(u,1-u)*route.length/16);
   const shaped=terrain+(target-terrain)*weight*ease((side-3.8)/3)*end;

@@ -244,5 +244,5 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     jump.airborne=false;jump.height=jump.landing=0;
     assist=null;
   }
-  return Object.assign(walk,{dismountSpot,dismount,recoverySpot,recover,move,leap,action,interact,reset,footGround});
+  return Object.assign(walk,{startWalking,dismountSpot,dismount,recoverySpot,recover,move,leap,action,interact,reset,footGround});
 }

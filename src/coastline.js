@@ -1,7 +1,7 @@
 import {saltName,saltGround} from './salt-layout.js';
 import {KART_INSET} from './kart-layout.js';
 import {townFirstChunk,nearZ,farZ,backEdge} from './town/layout.js';
-import { detourNames, detourSection, planDetours, shapeDetour } from './detour-layout.js';
+import { detourNames, detourSection, lighthouseBank, lighthouseBankWeight, planDetours, shapeDetour } from './detour-layout.js';
 export const CHUNK = 84;
 export const ROAD = 3.8;
 export const WATER_LEVEL = -.23;
@@ -46,7 +46,7 @@ export function shallowWaterLimit(s) {
   }
   const section=detourAt(s);
   if(section?.route.kind!=='lighthouse')return shore;
-  return shore-(shore+39)*smooth((.17-Math.abs(section.u-.5))/.09);
+  return shore+(lighthouseBank.waterLimit-shore)*lighthouseBankWeight(section.u);
 }
 export const roadGLSL = (s) => ROAD_WAVES.map(([height, frequency]) => `${height}*sin(${s}*${frequency})`).join('+');
 export function shoreGLSL(s) {

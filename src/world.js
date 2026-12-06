@@ -43,7 +43,7 @@ import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
   LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, saltSiteAt, kartDistance, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
-import { SALT_STRIP, SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt, crashGroundHeightAt } from './road-surface.js';
+import { SALT_STRIP, sandStripFor, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt, crashGroundHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
 import { makeTrunk, palmObstacle, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
@@ -72,8 +72,8 @@ export function makeSky() {
   const maps = [goldSkyURL, arcadeSkyURL].map(src => {
     const texture = loader.load(src);
     texture.wrapS = T.RepeatWrapping;
-    texture.minFilter = texture.magFilter = T.LinearFilter;
-    texture.generateMipmaps = false;
+    // A tilted ripple can reflect several panorama texels into a single pixel.
+    texture.minFilter = T.LinearMipmapLinearFilter;
     return texture;
   });
   const material = new T.ShaderMaterial({
@@ -185,7 +185,9 @@ export function makeWater(travel, clock, sky) {
         float edge=1.36+swash;
         if(waterline>edge)discard;
 
-        vec3 ray=normalize(pos-cameraPosition);
+        // Across the horizon, neighbouring shader invocations can extrapolate
+        // past infinity. Undo perspective division before filtering reflections.
+        vec3 ray=normalize((pos-cameraPosition)*gl_FragCoord.w);
         float d=length(pos.xz-cameraPosition.xz);
         vec2 p=vec2(pos.x,s);
         mat2 crossing=mat2(.84,.54,-.54,.84);
@@ -638,7 +640,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const obstacles=[], markers=[];
     const shells=[];
     const urban=townFirstChunk(index),origin=urban?townOrigin(Math.floor(index/36)):null;
-    const strip=salt ? SALT_STRIP : SAND_STRIP;
+    const strip=salt ? SALT_STRIP : sandStripFor(route);
     const ground = new T.Mesh(strips(
       [strip.columns],start,CHUNK,strip.maxStep,strip.height??groundHeight,
       (x,s)=>[(roadCenter(s)+x)/3.4,s/3.4],

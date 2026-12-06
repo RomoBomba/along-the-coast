@@ -2,7 +2,7 @@ import {onDeck,deckY,laneDistance,pondMargin} from './salt-layout.js';
 import {townFirstChunk,pavedIsland,streetMouth,backEdge} from './town/layout.js';
 import {KART_INSET,roadArea,bayFloor,bayStation} from './kart-layout.js';
 import {onYardGravel} from './boatyard-ground.js';
-import { detourHalfWidth, detourMargin, detourSection } from './detour-layout.js';
+import { detourHalfWidth, detourMargin, detourSection, lighthouseBank } from './detour-layout.js';
 import { CHUNK, ROAD, saltSiteAt, belowBridge, kartDistance, townAt, detourAt, detourForChunk, districtIndex, groundHeight, roadCenter, roadHeight, farmDistance, marketLot, pavedLotDistance, cinemaLot, cinemaStation, stationDistance, stationLot, landmarkAt, lagoonBank, lagoonStation } from './coastline.js';
 
 export const SAND_STRIP = {
@@ -13,6 +13,9 @@ export const SAND_STRIP = {
   maxStep: 2.1,
   lift: 0,
 };
+// Give the seaward slope its own triangles between the usual -58 and -38 m rows.
+const lighthouseStrip={...SAND_STRIP,columns:[-58,lighthouseBank.toe,-44,...SAND_STRIP.columns.slice(1)]};
+export const sandStripFor=route=>route?.kind==='lighthouse'?lighthouseStrip:SAND_STRIP;
 // Salt pans need finer triangles. At each end, stitch their extra vertices to the adjacent sand strip.
 const saltColumns=Array.from({length:185},(_,i)=>4+i*.5);
 export const SALT_STRIP={
@@ -90,7 +93,7 @@ export function surfaceHeightAt(x,distance,referenceY) {
     q>=0 && q<16 ? bayFloor(x-roadCenter(start+KART_INSET+bayStation),q) : -Infinity,
     kartSurface==='Асфальт' ? .030 : kartSurface==='Гравий' ? .018 : -Infinity,
     townRoadHeight(x,distance),
-    stripHeight(x,distance,start,CHUNK,SAND_STRIP),
+    stripHeight(x,distance,start,CHUNK,sandStripFor(detourForChunk(index))),
     belowBridge(distance,referenceY) ? -Infinity : stripHeight(x,distance,start,CHUNK,ROAD_STRIP),
     walk ? stripHeight(x,distance,walk.start,walk.length,WALKWAY_STRIP) : -Infinity,
   );

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { CHUNK, detourAt, roadCenter } from './coastline.js';
-import { detourMargin } from './detour-layout.js';
+import { detourMargin, nearLighthouseBank } from './detour-layout.js';
 import { addKeeperHouse,addHighwayCamp } from './route-stops.js';
 import { rideableSurface } from './rideable-props.js';
 import { boxObstacle, roadsidePost } from './collision.js';
@@ -92,7 +92,7 @@ export function nearDetour(route,x,s,padding){
   if(detourMargin(section,lateral)>-padding-1.5)return true;
   if(route.kind==='lighthouse' && Math.abs(s-route.start-boardFromTurn)<2+padding
       && Math.abs(lateral-boardOffset)<1.5+padding)return true;
-  if(route.kind==='lighthouse' && Math.abs(section.u-.5)<.14 && lateral<section.center+4 && lateral> -43)return true;
+  if(nearLighthouseBank(section,lateral,padding))return true;
   return route.kind==='quarry' && section.u>.28 && section.u<.77
     && lateral>section.bypass-8-padding && lateral<section.center+9+padding;
 }

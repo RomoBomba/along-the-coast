@@ -1,4 +1,4 @@
-function bindLookDrag(canvas,canLook,turn) {
+export function bindLookDrag(canvas,canLook,turn) {
   let drag=null;
   function release(){
     if(!drag)return;

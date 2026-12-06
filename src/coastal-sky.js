@@ -19,6 +19,10 @@ export const coastalSkyGLSL = `
     return clamp(graded,0.,1.);
   }
   vec3 sampleCoastalSky(vec2 uv){
-    return cloudColour(texture2D(dome,cloudUv(uv,cloudDrift)).rgb,uv.y,pinkSky);
+    vec2 p=cloudUv(uv,cloudDrift),dx=dFdx(p),dy=dFdy(p);
+    // At the panorama seam the neighbouring texels wrap from 1 to 0.
+    dx.x-=round(dx.x);
+    dy.x-=round(dy.x);
+    return cloudColour(textureGrad(dome,p,dx,dy).rgb,uv.y,pinkSky);
   }
 `;

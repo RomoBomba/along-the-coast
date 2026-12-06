@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { CHUNK, WATER_LEVEL, detourAt, roadCenter, shoreOffset, randomFor } from './coastline.js';
 import { addLagoon } from './lagoon.js';
+import { nearLighthouseBank } from './detour-layout.js';
 import { addCinema, cinemaMeshes } from './cinema.js';
 
 import { addStation, addRescueBeach, coastalStopMeshes } from './coastal-stops.js';
@@ -64,9 +65,7 @@ export function addLandmark(index,area,add,solidBox,reservations,obstacles,rideS
     const head=area.part===area.anchor;
     const x=shore(s)-(head?5:2)-rnd()*(head?13:8);
     const size=2+rnd()*4.5;
-    const section=detourAt(s);
-    if(section?.route.kind==='lighthouse' && Math.abs(section.u-.5)<.2 &&
-        x+size*1.6>roadCenter(s)-42)continue;
+    if(nearLighthouseBank(detourAt(s),x-roadCenter(s),size*1.6))continue;
     add('reef',x,-.65+rnd()*.6,start-s,size*1.55,size*(head?.62:.45),size,
       ['#ae9280','#937d70','#aa9580','#947e72'][i%4],rnd()*6.28);
   }

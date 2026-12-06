@@ -110,6 +110,7 @@ function walkingRig({model,rest}) {
   model.updateMatrixWorld(true);
   const bone=name=>model.getObjectByName('Bip01_'+name);
   const legs=[],arms=[];
+  let carry;
   const spine=bone('Spine1');
   function jointFrame(joint){
     const inv=rotation(joint).invert();
@@ -128,6 +129,16 @@ function walkingRig({model,rest}) {
     const arm=limb('UpperArm'),elbow=limb('Forearm'),hand=limb('Hand');
     bendLimb(arm,elbow,hand,new T.Vector3(sign*.26,.89,-.04),new T.Vector3(sign*.50,0,1));
     arms.push({arm:jointFrame(arm),elbow:jointFrame(elbow)});
+    if(sign===1){
+      const joints=[arm,elbow,hand],saved=joints.map(j=>j.quaternion.clone());
+      const along=point(limb('Finger1')).lerp(point(limb('Finger4')),.5).sub(point(hand)).normalize();
+      const across=point(limb('Finger1')).sub(point(limb('Finger4')));
+      const palm=basis(along,across).invert().multiply(rotation(hand));
+      bendLimb(arm,elbow,hand,new T.Vector3(.28,.97,-.20),new T.Vector3(.48,-.4,.85));
+      setWorldRotation(hand,basis(new T.Vector3(-.12,-.22,-1).normalize(),axisY).multiply(palm));
+      carry={arm:jointFrame(arm),elbow:jointFrame(elbow),wrist:hand.quaternion.clone(),hand};
+      joints.forEach((j,i)=>j.quaternion.copy(saved[i]));
+    }
   }
   const joints=rest.map(([joint])=>joint);
   const stand=joints.map(j=>j.quaternion.clone());
@@ -188,7 +199,7 @@ function walkingRig({model,rest}) {
   let lastPose=null;
   return {
     reset(){lastPose=null;},
-    apply(walk,floor,ground,gaze){
+    apply(walk,floor,ground,gaze,carrying){
       const sitting=walk.mode==='seated';
       const inChair=sitting && walk.site.seat.room;
       if(lastPose!==walk.mode){
@@ -231,6 +242,12 @@ function walkingRig({model,rest}) {
         const reach=leading ? -.28-.18*longStride : .22+.17*longStride;
         leg.target.z=T.MathUtils.lerp(leg.target.z,reach,tuck);
         solve(leg,(foot.yaw-walk.yaw)*(1-tuck),T.MathUtils.lerp(foot.pitch,leading?-.14:.45,tuck));
+        if(carrying && leg.sign===1){
+          rotate(carry.arm,.18*shoulderSwing-.08*tuck);
+          rotate(carry.elbow,.08*jog+.12*tuck);
+          carry.hand.quaternion.copy(carry.wrist);
+          continue;
+        }
         rotate(arms[i].arm,T.MathUtils.lerp(shoulderSwing*leg.sign,leading?-.54:.68,tuck));
         const elbow=.88*jog+.10*jog*shoulderSwing*leg.sign+.07*Math.max(0,swing*leg.sign);
         rotate(arms[i].elbow,T.MathUtils.lerp(elbow,leading?.65:1.04,tuck));
@@ -339,7 +356,7 @@ export function makeRiderSeat(bike) {
         this.step(walk,walk.jump.y,walk.footGround,gaze);
       });
     },
-    step(walk,floor,ground,gaze){active.walking.apply(walk,floor,ground,gaze);},
+    step(walk,floor,ground,gaze,carrying=false){active.walking.apply(walk,floor,ground,gaze,carrying);},
     crank(x,y,z,angle,weight){
       const model=active.model;
       const bones=active.sluiceArm??=(['UpperArm','Forearm','Hand'].map(k=>model.getObjectByName('Bip01_R_'+k)));
