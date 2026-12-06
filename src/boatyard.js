@@ -296,7 +296,7 @@ export function addBoatyard({add,group,obstacles,buildings,rideables,stops,beach
       body(x,q,.32,.32,.85);
     }
   }
-  part('lagoonRowboat',-40.9,WATER_LEVEL-.11,51.25,.95,.95,.95,white,-1.34);
+  part('yardMooredBoat',-40.9,WATER_LEVEL-.11,51.25,.95,.95,.95,white,-1.34);
   // The second rowboat rests on the dry sand alongside the shed.
   const shoreX=-35.6,shoreQ=40,boatYaw=-.32;
   const sand=surfaceHeightAt(origin+shoreX,boatyardStart+shoreQ)-.025;

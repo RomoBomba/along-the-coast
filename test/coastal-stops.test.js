@@ -6,7 +6,7 @@ import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
 import {addHotelParking} from '../src/parking.js';
 import {addLandmark} from '../src/landmarks.js';
-import {bikeHits,boxObstacle,landingHeight,walkerHits} from '../src/collision.js';
+import {bikeHits,boxObstacle,edgeSpeedLimit,landingHeight,moveBike,walkerHits} from '../src/collision.js';
 
 function fixtures(index,rideSeed=0) {
   const obstacles=[],parts=[];
@@ -63,6 +63,13 @@ test('the boatyard has its own roadside district, clear approaches and access to
       assert.ok(Math.abs(surfaceHeightAt(roadCenter(s)-3.7,s)-.013)<.0001);
     }
     const pier=boatyardStart+56;
+    const beach=boatyardStart+31,oldLimit=shoreOffset(beach)+.85;
+    const open=()=>false;
+    const along=moveBike(beach,oldLimit-2,14,0,0,open);
+    assert.ok(!along.hitEdge && Math.abs(along.distance-(beach+14))<1e-8,'ride along the newly opened shallows');
+    assert.ok(edgeSpeedLimit(beach,oldLimit,Math.PI/2,1)>5,'the bike can cross the former stop line');
+    const outward=moveBike(beach,oldLimit,0,-8,Math.PI/2,open);
+    assert.ok(outward.hitEdge && Math.abs(outward.lateral-(oldLimit-4))<.001);
     const tip=roadCenter(boatyardStart+42)-45.15;
     const heightAtProp=(x,q)=>surfaceHeightAt(roadCenter(boatyardStart+42)+x,boatyardStart+q);
     assert.ok(heightAtProp(-35.6,40)>WATER_LEVEL,'beached rowboat on dry land');
@@ -74,6 +81,34 @@ test('the boatyard has its own roadside district, clear approaches and access to
     assert.equal(districtAt(pier,16),'Лодочная мастерская');
   }
   assert.equal(sites.size,6);
+});
+
+test('both beach approaches to the boatyard stay open through the surf',t=>{
+  t.after(()=>selectRoute(undefined));
+  const sites=new Set();
+  for(let seed=0;seed<64;seed++){
+    selectRoute(seed);
+    if(sites.has(boatyardStart))continue;
+    sites.add(boatyardStart);
+    for(const [end,direction] of [[0,-1],[CHUNK,1]]){
+      for(let d=0;d<=60;d+=2){
+        const s=boatyardStart+end+direction*d,shore=shoreOffset(s);
+        assert.ok(shallowWaterLimit(s)<=shore-3,'room to ride through the surf on the approach');
+        assert.ok(edgeSpeedLimit(s,shore,Math.PI/2,1)>5,'cross the waterline under throttle');
+      }
+      // Some routes join the wider existing shallows of the lighthouse instead.
+      const approachChunk=boatyardStart/CHUNK+direction;
+      if(detourForChunk(approachChunk)?.kind==='lighthouse')continue;
+      let previous=4;
+      for(let d=60;d<=CHUNK;d++){
+        const s=boatyardStart+end+direction*d;
+        const extra=shoreOffset(s)+.85-shallowWaterLimit(s);
+        assert.ok(extra<=previous+1e-8 && previous-extra<.3,'gradual return to the ordinary beach');
+        previous=extra;
+      }
+      assert.equal(previous,0);
+    }
+  }
 });
 
 test('tidal crossings line up with the road in both directions and have solid rails',()=>{

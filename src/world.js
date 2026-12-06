@@ -1,6 +1,6 @@
 import {addSaltworks,paintSaltbanks} from './salt-scene.js';
 import {Sluice} from './salt-layout.js';
-import {addKartCircuit} from './kart-scene.js';
+import {addKartCircuit,makeKartSigns} from './kart-scene.js';
 import {makePitTools} from './kart-tools.js';
 import {ResidentContacts} from './resident-contact.js';
 import {makeCityCulling} from './city-culling.js';
@@ -43,7 +43,7 @@ import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
   LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, saltSiteAt, kartDistance, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
-import { SALT_STRIP, SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt } from './road-surface.js';
+import { SALT_STRIP, SAND_STRIP, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt, crashGroundHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
 import { makeTrunk, palmObstacle, trunkX, trunkZ, barkTexture, frondGeometry, grassGeometry } from './vegetation.js';
@@ -515,6 +515,7 @@ function stoneGeometry(phase) {
 
 export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModels,sunLight,sky) {
   const chunks = new Map();
+  const kartSigns=makeKartSigns(renderer);
   const visitedSluices=new Map();
   const {promenadeModels,livestock,people,carUnits,...otherModels}=sceneryModels;
   const promenadeArt=makePromenadeArt(promenadeModels);
@@ -554,6 +555,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   variants.farmShade=variants.boatContact;
   const meshParts=Object.fromEntries(Object.entries(variants).map(([key,part])=>[key,[part]]));
   Object.assign(meshParts,otherModels);
+  meshParts.yardMooredBoat=meshParts.lagoonRowboat;
   const modelBounds=new Map();
   function boundsOf(key){
     if(!modelBounds.has(key)){
@@ -570,6 +572,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
   const looseProps=new Set(['shoreStoneA','shoreStoneB','farmBeds','yardBed','farmBucket','farmCan','campBag']);
   const fitted={
     yardSpeedboat:fitContact(meshParts.yardSpeedboat,.18),
+    yardMooredBoat:fitContact(meshParts.yardMooredBoat,.18),
     campTent:fitContact(meshParts.campTent,.10),
   };
   const parkedShapes={};
@@ -739,7 +742,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     };
     const sluice=salt ? (visitedSluices.get(start) ?? new Sluice(salt)) : null;
     const saltworks=sluice ? addSaltworks({group,add,buildings,obstacles,sky,clock,sluice}) : null;
-    const kartPopulation=hasKart ? addKartCircuit({chunkStart:start,group,add,buildings,obstacles,pavement,aggregate:beach.map}) : null;
+    const kartPopulation=hasKart ? addKartCircuit({chunkStart:start,group,add,buildings,obstacles,pavement,aggregate:beach.map,signs:kartSigns}) : null;
     if(route?.kind==='highway')addRoadCutting(index,route,otherModels.routeCutting,group,rideables,promenade.meshes);
     if(route)addDetourScenery(index,route,add,obstacles,promenade.stops,markers);
     const market=hasMarket ? addMarket(index,add,buildings,obstacles,rideSeed,key=>boundsOf(key).max.y) : null;
@@ -1117,7 +1120,6 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         posts.detach(markers);
         herd?.dispose();residents?.dispose();operator?.dispose();
         for (const mesh of group.children) {
-          mesh.userData.kartMap?.dispose();
           mesh.userData.kartMaterial?.dispose();
           mesh.userData.yardMaterial?.dispose();
           if (mesh.isInstancedMesh) mesh.dispose();
@@ -1269,7 +1271,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     get coach(){return town.coach;},
     crashGroundAt(x,s){
       // Elevated surfaces get their own colliders, leaving the space below them open.
-      return Math.max(surfaceHeightAt(x,s,-Number.MAX_VALUE),town.floorAt(x,s));
+      return Math.max(crashGroundHeightAt(x,s),town.floorAt(x,s));
     },
     visitCrashSolids(s,radius,visit,mesh){
       town.visitSolids(visit,mesh);

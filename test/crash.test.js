@@ -4,6 +4,27 @@ import {boxObstacle,walkerHitsBike} from '../src/collision.js';
 import {crashImpact} from '../src/crash.js';
 import {ejection} from '../src/crash-dynamics.js';
 import {makeShoreWalk} from '../src/shore-walk.js';
+import {boatyardStart,LAGOON_CENTER,roadCenter,groundHeight} from '../src/coastline.js';
+import {crashGroundHeightAt,surfaceHeightAt} from '../src/road-surface.js';
+
+test('a fall by the boatyard has solid ground across the whole crash mesh',()=>{
+  const originX=roadCenter(boatyardStart+42)-39.8,originS=boatyardStart+56;
+  let offshore=0;
+  for(let dz=-42;dz<=42;dz+=2)for(let dx=-42;dx<=42;dx+=2){
+    const x=originX+dx,s=originS+dz;
+    const surface=surfaceHeightAt(x,s,-Number.MAX_VALUE);
+    const floor=crashGroundHeightAt(x,s);
+    assert.ok(Number.isFinite(floor));
+    if(Number.isFinite(surface))assert.equal(floor,surface);
+    else {
+      offshore++;
+      assert.equal(floor,groundHeight(x-roadCenter(s),s));
+    }
+  }
+  assert.ok(offshore>0,'the crash mesh reaches beyond the rendered beach');
+  const bridgeX=roadCenter(LAGOON_CENTER);
+  assert.ok(crashGroundHeightAt(bridgeX,LAGOON_CENTER)<surfaceHeightAt(bridgeX,LAGOON_CENTER)-2);
+});
 
 test('a closing impact requires strictly more than 55 km/h',()=>{
   const wall=boxObstacle(0,20,8,1);

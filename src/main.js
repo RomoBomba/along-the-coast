@@ -3,7 +3,7 @@ import { makeTraffic } from './traffic.js';
 import * as T from 'three';
 import { loadCoastalLight, coastalLooks, radianceScale } from './coastal-light.js';
 import { bikes, makeBike, makeContactShadow } from './bike.js';
-import { loadSceneryModels, prepareStreetGraphics } from './scenery-models.js';
+import { loadSceneryModels, prepareSceneryGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
 import { ROAD, WATER_LEVEL, roadCenter, roadHeading, shoreOffset, townAt, districtAt, cinemaStation, cinemaLot } from './coastline.js';
@@ -241,7 +241,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
   const drivingKeys = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD']);
   const key = (first,second) => pressed.has(first) || pressed.has(second);
   const shiftHeld = () => key('ShiftLeft','ShiftRight');
-  const bikeThrottle = () => key('KeyW','ArrowUp') || shiftHeld();
+  const bikeThrottle = () => key('KeyW','ArrowUp');
   const camAim = new T.Vector3();
   const followAnchor=new T.Vector3();
   const mountEye=new T.Vector3(),mountAim=new T.Vector3();
@@ -330,14 +330,14 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
     };
   }
 
-  const streetReady=prepareStreetGraphics(renderer,scene,camera,sceneryModels);
+  const sceneryReady=prepareSceneryGraphics(renderer,scene,camera,sceneryModels);
   async function chooseRide() {
     const version=++request, rider=wantedRider, spec=wantedBike;
     go.disabled=true;
     message.textContent='';
     picker.setAttribute('aria-busy','true');
     try {
-      const [ready,rig]=await Promise.all([seat.prepare(rider),bike.prepare(spec),streetReady]);
+      const [ready,rig]=await Promise.all([seat.prepare(rider),bike.prepare(spec),sceneryReady]);
       if(version!==request)return;
       if (mounted && mounted.spec!==spec) dissolveBike();
       const yaw=bike.fork.rotation.y;
@@ -715,8 +715,8 @@ function run(sceneryModels,townModels,coastalMaps,ammo) {
   function physics(dt) {
     if (dt<=0) return;
 
-    const boost = shiftHeld();
     const accelerate = bikeThrottle();
+    const boost = accelerate && shiftHeld();
     const brake = key('KeyS','ArrowDown');
     const surface = surfaceAt(lateral,distance,bike.root.position.y);
     const sand = surface==='Песок' || surface==='Мелководье';

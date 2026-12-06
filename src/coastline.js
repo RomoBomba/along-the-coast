@@ -24,6 +24,8 @@ const defaultBoatyardStart = 18*CHUNK;
 export let boatyardStart = defaultBoatyardStart;
 const yardWaterline = -39.5;
 const yardShelf = [-8,21,66,94];
+const yardWadingWidth = 4;
+const yardApproachFade = 24;
 export function shoreOffset(s) {
   const natural=SHORE_CENTER+waveOffset(SHORE_WAVES,s);
   const q=s-boatyardStart,[start,near,far,end]=yardShelf;
@@ -31,10 +33,18 @@ export function shoreOffset(s) {
   const blend=smooth((q-start)/(near-start))*smooth((end-q)/(end-far));
   return natural+(yardWaterline-natural)*blend;
 }
-// Both riders and walkers can reach ankle-deep water along the open beach.
 export function shallowWaterLimit(s) {
-  const shore=shoreOffset(s)+.85, section=detourAt(s);
-  if (Math.abs(s-boatyardStart-56)<1.76) return Math.min(shore,roadCenter(boatyardStart+42)-roadCenter(s)-45.15);
+  const q=s-boatyardStart;
+  // Follow the visible surf for one approach chunk on each side of the yard.
+  const distanceToYard=Math.max(-q,q-CHUNK,0);
+  const wading=yardWadingWidth*smooth((CHUNK-distanceToYard)/yardApproachFade);
+  const shore=shoreOffset(s)+.85-wading;
+  const fromPier=Math.abs(q-56);
+  if(fromPier<3.5){
+    const tip=roadCenter(boatyardStart+42)-roadCenter(s)-45.15;
+    return shore+Math.min(0,tip-shore)*smooth((3.5-fromPier)/(3.5-1.76));
+  }
+  const section=detourAt(s);
   if(section?.route.kind!=='lighthouse')return shore;
   return shore-(shore+39)*smooth((.17-Math.abs(section.u-.5))/.09);
 }

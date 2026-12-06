@@ -127,26 +127,32 @@ import kartMarshal from './assets/kart/marshal-post.glb';
 import kartJack from './assets/kart/pit-jack.glb';
 import kartRacer from './assets/kart/racing-kart.glb';
 import kartTrolley from './assets/kart/kart-on-trolley.glb';
-const streetAndBeach={
+const warmupModels={
   herbBox:herbBoxURL, onionBox:onionBoxURL, foodCart:foodCartURL, signal:signalURL,
   picnicTable:picnicTableURL, watercraft:watercraftURL, lounger:loungerURL,
+  pitGarage,kartGate,kartTyres,kartSpare,kartMarshal,kartJack,kartRacer,kartTrolley,
 };
 
-export async function prepareStreetGraphics(renderer,scene,camera,models) {
-  // Upload the small atlases and compile the instanced variants while the rider loads.
+export async function prepareSceneryGraphics(renderer,scene,camera,models) {
+  // Compile the same instanced materials the road chunks draw, while the rider loads.
   const samples=new T.Group(), materials=new Set(), textures=new Set();
-  for(const key of Object.keys(streetAndBeach))for(const [geometry,material] of models[key]){
-    if(materials.has(material))continue;
-    materials.add(material);
-    if(material.map)textures.add(material.map);
-    if(material.emissiveMap)textures.add(material.emissiveMap);
-    const sample=new T.InstancedMesh(geometry,material,1);
-    sample.receiveShadow=true;
-    samples.add(sample);
+  for(const key of Object.keys(warmupModels)){
+    for(const [geometry,material,,,tinted] of models[key]){
+      if(materials.has(material))continue;
+      materials.add(material);
+      for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
+      const sample=new T.InstancedMesh(geometry,material,1);
+      if(tinted)sample.setColorAt(0,new T.Color(0xffffff));
+      sample.receiveShadow=true;
+      samples.add(sample);
+    }
   }
   try {
     for(const texture of textures)renderer.initTexture(texture);
     await renderer.compileAsync(samples,camera,scene);
+    // Three queries the linked program's uniforms and attributes on its first draw.
+    // Resolve that driver round trip here too, before the player reaches the track.
+    for(const material of materials)renderer.properties.get(material).currentProgram.getUniforms();
   } finally {
     for(const mesh of samples.children)mesh.dispose();
   }
@@ -183,7 +189,6 @@ export async function loadSceneryModels() {
     return meshes;
   }
   const objects={
-    pitGarage,kartGate,kartTyres,kartSpare,kartMarshal,kartJack,kartRacer,kartTrolley,
     radioRoom,radioDesk,radioTower,radioDrums,radioAmp,radioStand,radioGuitar,radioRug,
     yardSpeedboat,yardTrawler,yardBuoy,yardShoreBoat,yardDrumTeal,yardDrumRed,yardDrumYellow,yardKeg,yardFishTable,
     routeTower,routeLoader,routeCutting,
@@ -195,7 +200,7 @@ export async function loadSceneryModels() {
     marketCoffeeCounter, marketEspresso, marketSideboard, marketChair, marketGalleryBench,
     farmCorn, farmPotatoes, farmSunflowers, farmTractor, farmBarn, farmWell,
     farmScarecrow, farmBale, farmBeds, farmWheelbarrow, farmBucket, farmCan, farmFence, farmGate,
-    ...streetAndBeach,
+    ...warmupModels,
     lagoonRowboat:rowboatURL, lifeguard:lifeguardURL, boards:boardsURL, pump:pumpURL, gasKiosk:kioskURL,
     acacia:acaciaURL, cypress:cypressURL, floweringShrub:shrubURL,
     courtFloor:courtFloorURL, basketHoop:basketHoopURL, gameBall:gameBallURL, rail:railURL,

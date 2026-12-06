@@ -50,7 +50,7 @@ function pavementLayers(group,pavement,aggregate,X){
     }
   }};
 }
-function enamel(group,x,z,y,width,height,yaw,draw){
+function enamel(renderer,width,height,draw){
   const canvas=document.createElement('canvas');
   canvas.width=1024;canvas.height=Math.round(1024*height/width);
   const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
@@ -66,8 +66,9 @@ function enamel(group,x,z,y,width,height,yaw,draw){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
   const mat=new T.MeshStandardMaterial({map,roughness:.76});
   const mesh=new T.Mesh(new T.PlaneGeometry(width,height),mat);
-  mesh.position.set(x,y,z);mesh.rotation.y=yaw;
-  mesh.userData.kartMaterial=mat;mesh.userData.kartMap=map;group.add(mesh);
+  renderer.initTexture(map);
+  mesh.userData.sharedGeometry=true;
+  return mesh;
 }
 function checker(c,x,y,width,height,size){
   c.save();c.beginPath();c.rect(x,y,width,height);c.clip();c.fillStyle='#e7dcc1';c.fillRect(x,y,width,height);
@@ -90,11 +91,36 @@ function smallSign(text,sub){
     if(sub)checker(c,w-h*1.72,0,h*1.72,h,h/4);
   };
 }
-export function addKartCircuit({chunkStart,group,add:addInstance,buildings,obstacles,pavement,aggregate}){
+function courseMap(c,w,h){
+  c.fillStyle='#ddd2b1';c.fillRect(0,0,w,h);c.fillStyle='#334a44';c.fillRect(0,0,w,h*.23);
+  c.fillStyle='#f8edd2';c.font='bold 68px Georgia';c.fillText('СХЕМА КРУГА',45,h*.16);
+  const path=(pts,color,width)=>{c.strokeStyle=color;c.lineWidth=width;c.lineCap='round';c.beginPath();
+    pts.forEach(({x,s},i)=>c[i?'lineTo':'moveTo'](48+x*9,h-48-s*7.2));c.stroke();};
+  path(entry,'#a79174',10);path(exitLane,'#a79174',10);path(circuit,'#254a46',20);
+  c.fillStyle='#a94d36';c.beginPath();c.arc(48+44*9,h-48-26*7.2,14,0,Math.PI*2);c.fill();
+}
+
+export function makeKartSigns(renderer){
+  // The artwork and dimensions are the same in every sector, including the two faces at the entrance.
+  const plate=(w,h,draw)=>enamel(renderer,w,h,draw);
+  return {
+    garages:bayCenters.map((_,i)=>plate(7.15,.58,smallSign('БОКС 0'+(i+1),'СЛУЖБА ТРАССЫ'))),
+    braking:{10:plate(.76,.50,smallSign('10')),25:plate(.76,.50,smallSign('25'))},
+    judge:plate(4.46,.48,smallSign('СУДЕЙСКАЯ')),
+    title:plate(4,1.33,titleBoard),
+    course:plate(1.53,1.14,courseMap),
+  };
+}
+export function addKartCircuit({chunkStart,group,add:addInstance,buildings,obstacles,pavement,aggregate,signs}){
   const start=chunkStart+KART_INSET;
   const X=(u,q)=>roadCenter(start+q)+u;
   const add=(key,x,y,z,...args)=>addInstance(key,x,y,z-KART_INSET,...args);
-  const sign=(u,q,...args)=>enamel(group,X(u,q),-q-KART_INSET,...args);
+  function sign(prototype,u,q,y,yaw){
+    const mesh=prototype.clone();
+    mesh.position.set(X(u,q),y,-q-KART_INSET);
+    mesh.rotation.y=yaw;
+    group.add(mesh);
+  }
   buildings.push({left:X(3,42),right:X(105,42),front:chunkStart,back:chunkStart+CHUNK});
   const {quad,rect,ribbon,finish}=pavementLayers(group,pavement,aggregate,X);
   const width=TRACK_HALF;
@@ -157,7 +183,7 @@ export function addKartCircuit({chunkStart,group,add:addInstance,buildings,obsta
     // The rolling shutters are raised. Match walls individually to keep both bays accessible.
     for(const side of [-1,1])solid(x+side*4.52,s-.75,.20,10.8,6.65);
     solid(x,s-5.77,9.12,.25,6.65);
-    sign(x,s+6.15,3.98,7.15,.58,Math.PI,smallSign('БОКС 0'+(i+1),'СЛУЖБА ТРАССЫ'));
+    sign(signs.garages[i],x,s+6.15,3.98,Math.PI);
     // Keep an aisle from the shutters to the bench and room to walk round the karts.
     const row=i===0?[[-2.65,10.05,.08],[2.5,7.1,-.15],[2.65,11,.16]]:
       [[-2.60,8,.17],[-2.42,11.8,-.16],[2.48,8.9,-.10]];
@@ -211,7 +237,7 @@ export function addKartCircuit({chunkStart,group,add:addInstance,buildings,obsta
   for(const [u,number] of [[58,'25'],[73,'10']]){
     beam(u,32,.48,.10,.95,.10,'#63716b');solid(u,32,.13,.13,.96);
     beam(u,32,.90,.10,.52,.78,'#59615b');
-    sign(u-.057,32,.90,.76,.50,-Math.PI/2,smallSign(number,''));
+    sign(signs.braking[number],u-.057,32,.90,-Math.PI/2);
   }
   // Timber timing deck, twelve shallow steps, and a clear landing beside the rail.
   const deckX=17.6,q0=34.4,deckY=1.44,deckWidth=4.8,depth=4.2;
@@ -236,7 +262,7 @@ export function addKartCircuit({chunkStart,group,add:addInstance,buildings,obsta
     beam(x,q,deckY+1.18,.11,2.36,.11,rail);solid(x,q,.11,.11,2.36,0,deckY);
   }
   beam(deckX,q0+depth/2,deckY+2.44,5.25,.17,4.75,'#617c70');
-  sign(deckX,q0-.015,deckY+2.11,4.46,.48,0,smallSign('СУДЕЙСКАЯ',''));
+  sign(signs.judge,deckX,q0-.015,deckY+2.11,0);
   // Roadside enamel faces approaching traffic and has a finished reverse face.
   const su=8.35,sq=6.7,angle=-.31;
   for(const dx of [-1.52,1.52]){
@@ -245,19 +271,12 @@ export function addKartCircuit({chunkStart,group,add:addInstance,buildings,obsta
   }
   beam(su,sq,2.74,4.08,1.40,.12,rail,angle);
   const face=(offset)=>[su+Math.sin(angle)*offset,sq-Math.cos(angle)*offset];
-  sign(...face(.085),2.74,4.00,1.33,angle,titleBoard);
-  sign(...face(-.085),2.74,4.00,1.33,angle+Math.PI,titleBoard);
+  sign(signs.title,...face(.085),2.74,angle);
+  sign(signs.title,...face(-.085),2.74,angle+Math.PI);
   // An enamel course map on the pedestrian side of the timing stand.
   beam(14.55,32.8,.87,.10,1.74,.10,rail);
   beam(14.55,32.8,1.5,1.57,1.18,.085,rail,-.7);
-  sign(14.52,32.76,1.50,1.53,1.14,-.7,(c,w,h)=>{
-    c.fillStyle='#ddd2b1';c.fillRect(0,0,w,h);c.fillStyle='#334a44';c.fillRect(0,0,w,h*.23);
-    c.fillStyle='#f8edd2';c.font='bold 68px Georgia';c.fillText('СХЕМА КРУГА',45,h*.16);
-    const path=(pts,color,width)=>{c.strokeStyle=color;c.lineWidth=width;c.lineCap='round';c.beginPath();
-      pts.forEach(({x,s},i)=>c[i?'lineTo':'moveTo'](48+x*9,h-48-s*7.2));c.stroke();};
-    path(entry,'#a79174',10);path(exitLane,'#a79174',10);path(circuit,'#254a46',20);
-    c.fillStyle='#a94d36';c.beginPath();c.arc(48+44*9,h-48-26*7.2,14,0,Math.PI*2);c.fill();
-  });
+  sign(signs.course,14.52,32.76,1.50,-.7);
   solid(14.55,32.8,1.56,.14,2.10,-.7);
   const watchQ=q0+2.55,watchX=X(deckX+1.50,watchQ);
   return {

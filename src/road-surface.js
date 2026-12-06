@@ -102,6 +102,12 @@ export function townRoadHeight(x,s){
   return pavedIsland(x-origin.x,origin.s-s)?.15:ROAD_STRIP.lift;
 }
 
+// The crash mesh extends past the last beach triangle near the water.
+export function crashGroundHeightAt(x,s) {
+  const surface=surfaceHeightAt(x,s,-Number.MAX_VALUE);
+  return Number.isFinite(surface) ? surface : groundHeight(x-roadCenter(s),s);
+}
+
 // Lengths of solid paint along the inland edge, clipped to the actual driveway mouths.
 export function inlandEdgeSpans(index) {
   const start=index*CHUNK, end=start+CHUNK, route=detourForChunk(index);
