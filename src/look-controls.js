@@ -37,7 +37,7 @@ export function makeSeatView(canvas,canLook) {
   const {release}=bindLookDrag(canvas,canLook,turn);
   return Object.assign(view,{
     release,
-    reset(yaw=.96){release();view.yaw=desiredYaw=yaw;view.pitch=desiredPitch=.13;},
+    reset(yaw=.96,pitch=.13){release();view.yaw=desiredYaw=yaw;view.pitch=desiredPitch=pitch;},
     update(dt,horizontal,vertical) {
       if(!canLook()){release();return;}
       turn(horizontal*1.9*dt,vertical*1.15*dt);

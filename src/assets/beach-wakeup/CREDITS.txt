@@ -3,3 +3,7 @@ https://tevy.dev/models/sun-lounger
 https://tevy.dev/models/beer-crate-stack-full
 https://tevy.dev/models/beer-crate-with-empties
 Game versions use optimized textures. The handheld bottle comes from Beer Crate with Empty Bottles.
+
+Retro Radio by Grab3D (CC0 1.0).
+https://grab3d.com/models/electronics/retro-radio/
+The game uses 512 px textures.

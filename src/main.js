@@ -102,6 +102,8 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     (x,s,y)=>walk.recoverySpot(walk.park,x,s,y));
   const surf=makeSurf();
   const shoreButton=byId('shore-action');
+  const beachRadioButton=byId('beach-radio');
+  let seatedSince=0;
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
   world.posts.setListener(engine.impact);
   const blocked = (x,s,yaw,profile=bike.profile) => bikeContact(x,s,yaw,wake.solids,profile,bike.root.position.y) || world.bikeContactAt(x,s,yaw,profile,bike.root.position.y) || traffic.carAtBike(x,s,yaw,profile,bike.root.position.y) || world.contacts.atBike(x,s,yaw,profile,bike.root.position.y);
@@ -437,7 +439,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     renderer.domElement.classList.toggle('look-view',riding && !onBike);
     if(!viewing)seatView.release();
     if(!riding || walk.mode!=='foot')headView.reset();
-    if(!riding)shoreButton.hidden=true;
+    if(!riding){shoreButton.hidden=beachRadioButton.hidden=true;radio.hearBeach(Infinity);}
     if(onBike)radio.distance(0);
     if(!onBike)statusLabel.hidden=true;
     // The falling skeleton is bound to the current rider and motorcycle.
@@ -544,8 +546,10 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
       const action=walk.interact();
       if(action==='mount'){wake.dropBottle();seat.remount(bike.fork.rotation.y,look);}
       if(action==='sit'){
-        const seat=walk.site.seat;
-        seatView.reset(seat.viewYaw ?? (seat.room?seat.yaw+Math.PI+.4:undefined));
+        const place=walk.site.seat;
+        seatedSince=rideTime;
+        if(walk.site===wake.site)wake.sit(seat.active);
+        seatView.reset(place.viewYaw ?? (place.room?place.yaw+Math.PI+.4:undefined),place.viewPitch);
       }
     }
     pressed.clear();
@@ -553,6 +557,13 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     shoreButton.blur();
   }
   shoreButton.addEventListener('click',shoreAction);
+  function canUseBeachRadio(){
+    if(state!=='ride' || photo?.active || !music.hidden || !helpSheet.hidden || pickup || rising)return false;
+    if(wake.active)return wake.ready;
+    const atRest=walk.mode==='seated' || (walk.mode==='foot' && !walk.jump.airborne);
+    return atRest && wake.radioDistance(walk.x,walk.s)<2.6;
+  }
+  beachRadioButton.addEventListener('click',()=>{if(canUseBeachRadio())radio.toggleBeach();beachRadioButton.blur();});
   function updateDistrict(){
     const onBike=walk.mode==='bike';
     const s=onBike?distance:walk.s;
@@ -577,13 +588,15 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
         const action=walk.action();
         if(sluice?.work)label=sluice.work.want?'Открываем шлюз…':'Закрываем шлюз…';
         else if(walk.mode==='foot' && !walk.jump.airborne && sluice?.near(walk.x,walk.s))label=sluice.target?'Закрыть шлюз · E':'Открыть шлюз · E';
-        else if(action==='sit')label=walk.site.seat.room?'Сесть в кресло':'Сесть на скамью';
+        else if(action==='sit')label=walk.site===wake.site?'Сесть на шезлонг · E':walk.site.seat.room?'Сесть в кресло':'Сесть на скамью';
         else if(action==='stand')label='Встать';
         else if(action==='mount')label=walk.park.fallen?'Поднять байк и сесть · E':'На байк';
       }
     }
     shoreButton.hidden=!label;
     setText(shoreButton,label);
+    beachRadioButton.hidden=!canUseBeachRadio();
+    if(!beachRadioButton.hidden)setText(beachRadioButton,radio.beachOn?'Выключить радио · F':'Включить радио · F');
   }
   function returnToRoad(profile=bike.profile) {
     currentSluice()?.cancel();
@@ -619,6 +632,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
   }
 
   function begin() {
+    radio.startBeach();
     rideTime=0;
     const {park,foot}=wake.place(startDistance,rideSeed,0,bike);
     distance=park.s;lateral=park.x-roadCenter(distance);bike.root.rotation.y=camYaw=park.yaw;
@@ -665,12 +679,15 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
   window.addEventListener('blur',() => pressed.clear());
   document.addEventListener('visibilitychange',() => {
     resetFrameTime();
-    if (document.hidden) pressed.clear();
+    if (document.hidden){pressed.clear();radio.hearBeach(Infinity);}
     surf.setActive(!document.hidden && state==='ride' && walk.mode!=='bike');
   });
   window.addEventListener('keydown',(event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if(photo.active){photo.keydown(event);return;}
+    if(event.code==='KeyF' && canUseBeachRadio()){
+      if(!event.repeat)radio.toggleBeach();event.preventDefault();return;
+    }
     if(state==='ride' && wake.active && event.code!=='Escape'){
       if(event.code==='KeyE' && !event.repeat)wake.stand();
       else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyI','KeyJ','KeyK','KeyL'].includes(event.code))pressed.add(event.code);
@@ -1047,7 +1064,8 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     skidTrail.draw(viewerS,rideTime);
     world.update(viewerS,rideSeed,viewerX,rideTime,walk.mode==='down'?walk.s:viewerS);
     bike.root.position.z=viewerS-distance;
-    if(walk.mode==='foot')walk.site=world.walkSiteAt(walk.x,walk.s);
+    if(state==='ride' && !document.hidden)radio.hearBeach(wake.radioDistance(viewerX,viewerS));
+    if(walk.mode==='foot')walk.site=wake.seatAt(walk.x,walk.s)??world.walkSiteAt(walk.x,walk.s);
     updateShoreHUD(x);
     const y=bike.root.position.y,ground=world.rideHeightAt(x,distance,y);
     contactShadow.position.set(x+.16,world.rideHeightAt(x+.16,distance-.16,y)+.016,bike.root.position.z+.16);
@@ -1090,7 +1108,8 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
       walker.position.set(walk.x,sitting ? floor : walk.jump.y,0);
       walker.rotation.y=walk.yaw;
       const standing=!sitting && !walk.jump.airborne;
-      if(!rising)seat.step(walk,standing ? walk.jump.y : floor,standing ? walk.footGround : world.rideHeightAt,headView,wake.carrying);
+      if(sitting && walk.site===wake.site)wake.rest(seat.active,rideTime-seatedSince);
+      else if(!rising)seat.step(walk,standing ? walk.jump.y : floor,standing ? walk.footGround : world.rideHeightAt,headView,wake.carrying);
       const sluice=currentSluice();
       if(sluice?.weight>0 && walk.mode==='foot')seat.crank(sluice.site.x+gate.x,gate.wheelY,walk.s-sluice.site.start-gate.wheelQ,-sluice.value*wheelTurns*Math.PI*2,sluice.weight);
       const interior=walk.site?.interior;

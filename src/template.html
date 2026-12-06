@@ -200,7 +200,8 @@ body.is-playing .play-key:before{clip-path:polygon(0 0,34% 0,34% 100%,0 100%,0 0
 @media(max-height:740px){.cover-title,.menu .cover-title{padding-block:4px}.camera-picker,.look-picker,.garage-row,.motor-row{margin-bottom:6px}.cover-title #title{max-width:235px}.portrait img{height:clamp(52px,9vh,70px)}.go{margin-top:10px}}
 @media(max-width:480px){.garage-row,.motor-row{grid-column:1/-1}}
 .stage canvas.look-view{cursor:grab;touch-action:none}.stage canvas.look-view.dragging{cursor:grabbing}
-#shore-action{position:absolute;z-index:2;left:50%;bottom:var(--rim);transform:translateX(-50%);background:#1d3631ed;border:1px solid #aeab87;border-radius:4px;color:#f4ebd2;padding:7px 12px;font:600 13px/1.25 system-ui,sans-serif}
+.shore-actions{position:absolute;z-index:2;left:50%;bottom:var(--rim);transform:translateX(-50%);display:flex;gap:6px;width:max-content;max-width:96%}
+.shore-actions button{background:#1d3631ed;border:1px solid #aeab87;border-radius:4px;color:#f4ebd2;padding:7px 12px;font:600 13px/1.25 system-ui,sans-serif}
 #app[data-photo]{min-height:0;background:#152623;color:#f5efdf}
 #app[data-photo] > :not(.stage):not(#photo-dialog):not(#album-dialog){visibility:hidden}
 #app[data-photo] .stage{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(calc(100% - 32px),calc((100dvh - 154px)*16/9));height:auto;aspect-ratio:16/9}
@@ -396,7 +397,7 @@ body:not([data-wake="rest"]) #wake-hint,body:not([data-state="ride"]) #wake-hint
 </dialog>
 <div id="wake-lids" hidden aria-hidden="true"><svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><mask id="wake-mask"><rect width="100" height="100" fill="white"/><ellipse id="wake-opening" cx="50" cy="50" rx="90" ry="0" fill="black"/></mask></defs><rect width="100" height="100" fill="#100d0d" mask="url(#wake-mask)"/></svg></div>
 <div id="wake-hint">Осмотреться · потяни мышью или нажми стрелку</div>
-<button type="button" id="shore-action" hidden></button>
+<div class="shore-actions"><button type="button" id="shore-action" hidden></button><button type="button" id="beach-radio" hidden></button></div>
 <div id="ride-status" role="status" hidden></div>
 <div class="credit micro" id="credit"><span class="pin" aria-hidden="true"></span>Городской пляж</div>
 <div class="road-place" id="road-place" hidden><span class="pin" aria-hidden="true"></span><span id="district">Городской пляж</span></div>

@@ -1,6 +1,7 @@
 import ghostDriver from './assets/music/John_Parr_-_Ghost_Driver_80082906.mp3';
 import soleSurvivor from './assets/music/TREAT_-_Sole_Survivor_68997010.mp3';
 import dangerCalling from './assets/music/Icon_-_Danger_Calling_1985_74087859.mp3';
+import tooYoungToFallInLove from './assets/music/Motley_Crue_-_Too_Young_To_Fall_In_Love.mp3';
 
 const byId = id => document.getElementById(id);
 const timestamp = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2,'0');
@@ -16,7 +17,31 @@ export function initRadio(openRadio) {
     {name:'John Parr — Ghost Driver', url:ghostDriver},
     {name:'Treat — Sole Survivor', url:soleSurvivor},
     {name:'Icon — Danger Calling', url:dangerCalling},
+    {name:'Mötley Crüe — Too Young to Fall in Love', url:tooYoungToFallInLove},
   ];
+  // The receiver on the crate has its own power switch. The bike player takes
+  // precedence when the player starts a track in the music panel.
+  const beach=new Audio();
+  beach.preload='none';beach.loop=true;
+  let beachOn=false,beachPlaying=false,beachDistance=Infinity;
+  const fadeSeconds=6;
+  let wakeFade=1;
+  function updateBeach(){
+    const audible=beachOn && beachDistance<32 && audio.paused && !document.hidden;
+    // Follow playback so buffering and pauses also pause the wake-up fade.
+    // Once complete, keep full gain through subsequent loops of the song.
+    if(wakeFade<1)wakeFade=Math.min(1,beach.currentTime/fadeSeconds);
+    const wakeGain=.08+.92*wakeFade*wakeFade*(3-2*wakeFade);
+    const gain=Number(volume.value)*.76*wakeGain/(1+(beachDistance/5)**2);
+    if(beach.volume!==gain)beach.volume=gain;
+    if(audible===beachPlaying)return;
+    beachPlaying=audible;
+    if(audible)beach.play().catch(error=>{
+      if(error.name!=='AbortError'){beachOn=false;beachPlaying=false;}
+    });
+    else beach.pause();
+  }
+  beach.addEventListener('timeupdate',()=>{if(wakeFade<1)updateBeach();});
   let selected = 0;
   let fileURL;
   let dropDepth = 0;
@@ -61,6 +86,7 @@ export function initRadio(openRadio) {
     const playing = !audio.paused && !audio.ended && !audio.error;
     document.body.classList.toggle('is-playing',playing);
     play.setAttribute('aria-label',playing ? 'Приостановить музыку' : 'Воспроизвести');
+    updateBeach();
   }
 
   function syncPosition() {
@@ -99,6 +125,7 @@ export function initRadio(openRadio) {
     dial.style.setProperty('--angle',(level*270-135)+'deg');
     volOut.textContent = Math.round(level*100)+'%';
     volume.setAttribute('aria-valuetext',volOut.textContent);
+    updateBeach();
   }
   let drag;
   volume.addEventListener('input',syncVolume);
@@ -142,6 +169,14 @@ export function initRadio(openRadio) {
   syncPosition();
   select(0,false);
   return {
+    startBeach(){
+      if(!audio.paused)audio.pause();
+      if(!beach.src)beach.src=tooYoungToFallInLove;
+      beach.currentTime=0;wakeFade=0;beachOn=true;beachDistance=2;updateBeach();
+    },
+    toggleBeach(){beachOn=!beachOn;if(beachOn && !audio.paused)audio.pause();updateBeach();},
+    hearBeach(metres){beachDistance=metres;updateBeach();},
+    get beachOn(){return beachOn;},
     distance(metres){
       const gain=1/(1+(metres/7)**2);
       if(gain===proximity || (gain!==1 && Math.abs(gain-proximity)<.002))return;

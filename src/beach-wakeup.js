@@ -3,12 +3,15 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {roadCenter,shoreOffset} from './coastline.js';
 import {boxObstacle} from './collision.js';
+import {canSitAt} from './shore-walk.js';
+import {makeLoungerRest} from './lounger-rest.js';
 import {bindLookDrag} from './look-controls.js';
 import {point,rotation,bendLimb,setWorldRotation,basis,aim} from './rig-pose.js';
 import bottleUrl from './assets/beach-wakeup/loose-bottle.glb';
 import chairUrl from './assets/beach-wakeup/sun-lounger.glb';
 import stackUrl from './assets/beach-wakeup/beer-crate-stack-full.glb';
 import crateUrl from './assets/beach-wakeup/beer-crate-with-empties.glb';
+import radioUrl from './assets/beach-wakeup/retro-radio.glb';
 
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
@@ -24,8 +27,8 @@ function eyeOpening(time){
 
 export async function loadWakeupModels(){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [chair,stack,crate,bottle]=await Promise.all([chairUrl,stackUrl,crateUrl,bottleUrl].map(async url=>(await loader.loadAsync(url)).scene));
-  return {chair,stack,crate,bottle};
+  const [chair,stack,crate,bottle,radio]=await Promise.all([chairUrl,stackUrl,crateUrl,bottleUrl,radioUrl].map(async url=>(await loader.loadAsync(url)).scene));
+  return {chair,stack,crate,bottle,radio};
 }
 
 // Pose the chosen rider in chair-local metres. The feet swing over the side,
@@ -92,8 +95,15 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
     ['bottle',-.60,-1.21,.38],['bottle',-.93,-1.03,-.94],['bottle',-1.11,-1.53,.81],
     ['bottle',.64,-1.49,-1.67],['bottle',1.02,-1.62,-.76],['bottle',1.82,-.23,1.35],
     ['bottle',-.62,.68,-1.23],['bottle',-1.05,.42,.12],['bottle',1.15,.88,2.1]];
+  const [,radioX,radioZ]=layout.find(([type])=>type==='stack');
   const props=layout.map(([type,x,z,angle])=>{
     const mesh=models[type].clone();mesh.position.set(x,0,z);mesh.rotation.y=angle;
+    if(type==='stack'){
+      const board=new T.Mesh(new T.BoxGeometry(.49,.024,.20),new T.MeshStandardMaterial({color:0x9b7856,roughness:.92}));
+      board.position.y=.912;mesh.add(board);
+      const radio=models.radio;
+      radio.rotation.y=.94;radio.position.y=.924;mesh.add(radio);
+    }
     if(type==='bottle')mesh.rotation.set(Math.PI/2,angle,0,'YXZ');
     mesh.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
     group.add(mesh);return mesh;
@@ -121,6 +131,7 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
   const lids=document.getElementById('wake-lids'),opening=document.getElementById('wake-opening');
   let phase='off',age=0,riseTime=0,baseX=0,baseS=0,baseY=0,gaze=0,pitch=0,goalYaw=0,goalPitch=0;
   let pose,head,model,hiddenMeshes=[],returnTime=0;
+  let site=null,radioAt=null,restPose=null;
   const lastEye=V(),lastAim=V(),headP=V(),dir=V();
   const drag=bindLookDrag(canvas,()=>phase==='rest' && canLook(),(dx,dy)=>look(dx,-dy));
   function look(dx,dy){goalYaw=clamp(goalYaw+dx,-1.57,1.57);goalPitch=clamp(goalPitch+dy,-1.02,.68);}
@@ -153,6 +164,9 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
       if(w){const at=location(x,z);solids.push({...boxObstacle(at.x,at.s,w,d,heading+angle),bottom:h-.03,top:h+(type==='chair'?.79:type==='stack'?.9:.30)});}
     });
     groundShadows();group.visible=true;
+    radioAt=location(radioX,radioZ);
+    site={seat:{...location(0,-.79),y:baseY,yaw:heading,viewYaw:heading-.48,viewPitch:.54,
+      footY:[ground(.17,-1.23)-baseY,ground(-.18,-1.30)-baseY]}};
     const foot=location(.76,.14),park=location(2.4,-2.90);
     return {foot:{...foot,y:ground(.76,.14),yaw:heading-.50},park:{...park,y:ground(2.4,-2.90),yaw:heading-1.12}};
   }
@@ -202,11 +216,20 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
   }
   function applyGrip(){for(const [bone,q] of grip)bone.quaternion.copy(q);}
   function transferGrip(rider){
+    restPose=null;
     if(!held)return;held.removeFromParent();grip=[];takeBottle(rider);
+  }
+  function sit(rider){
+    if(!held){
+      spent?.removeFromParent();spent=drop=null;
+      takeBottle(rider);
+    }
+    restPose=makeLoungerRest(rider,held,site.seat.footY);
+    rider.walking.reset();
   }
   function dropBottle(){
     if(!held)return;
-    group.attach(held);spent=held;
+    spent?.removeFromParent();group.attach(held);spent=held;
     const start=held.position.clone(),q=held.quaternion.clone();
     const at=location(start.x,start.z);
     const endY=world.rideHeightAt(at.x,at.s)+.038-baseY;
@@ -256,11 +279,15 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
     lastEye.copy(eye);lastAim.copy(aim);
   }
   function blend(eye,aim,dt){if(returnTime<=0)return;returnTime=Math.max(0,returnTime-dt);const k=smooth(0,.65,returnTime);eye.lerp(lastEye,k);aim.lerp(lastAim,k);}
-  return {solids,place,lie,stand,advance,view,blend,applyGrip,dropBottle,settleBottle,transferGrip,
+  return {solids,place,lie,stand,advance,view,blend,applyGrip,dropBottle,settleBottle,transferGrip,sit,
+    seatAt(x,s){return site && canSitAt(x,s,site.seat)?site:null;},
+    get site(){return site;},
+    radioDistance(x,s){return radioAt?Math.hypot(x-radioAt.x,s-radioAt.s):Infinity;},
+    rest(rider,time){if(!restPose)sit(rider);restPose(time);},
     get active(){return phase!=='off';},get ready(){return phase==='rest' && age>=wakeTime;},
     get carrying(){return !!held;},
     get blending(){return returnTime>0;},get blendWeight(){return smooth(0,.65,returnTime);},
     position(s){group.position.z=s-baseS;if(group.visible || solids.length)group.visible=Math.abs(s-baseS)<200;},
-    clear(){restore();held?.removeFromParent();spent?.removeFromParent();held=spent=drop=null;grip=[];group.visible=false;solids.length=0;returnTime=0;}
+    clear(){restore();held?.removeFromParent();spent?.removeFromParent();held=spent=drop=null;site=radioAt=restPose=null;grip=[];group.visible=false;solids.length=0;returnTime=0;}
   };
 }
