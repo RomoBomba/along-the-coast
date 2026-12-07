@@ -57,6 +57,9 @@ export function makeResidents(parent,routes,models,contacts,start=0,canStep=onPa
     member.root=root;member.mixer=mixer;
     member.walk=action('Walk');member.idle=action('Idle');
     member.brace=mixer.clipAction(braceClip(body)).setEffectiveWeight(0).play();
+    member.target={root,body,person:member.person,id:['f003','m002','f001','m022'][route.face],
+      mixer,idle:member.idle,stride:member.walk};
+    contacts.targets.add(member.target);
     if(route.gesture){
       member.walk.setEffectiveWeight(0);
       mixer.update(0); // Calibrate joint axes in the idle pose of this rig.
@@ -75,12 +78,13 @@ export function makeResidents(parent,routes,models,contacts,start=0,canStep=onPa
         const x=person.x-originX,z=originS-person.s;
         bounds.center.set(parent.position.x+x,(route.floorY??0)+1.06,parent.position.z+z);
         const dist=bounds.center.distanceToSquared(camera.position);
-        if(dist>100**2 || !frustum.intersectsSphere(bounds)){
+        if(dist>100**2 || (dist>5**2 && !frustum.intersectsSphere(bounds))){
           if(member.root)member.root.visible=false;
           continue;
         }
         if(!member.root)create(member);
         const {root,mixer,walk,idle,brace}=member;
+        if(person.melee){root.visible=true;continue;}
         root.position.set(x,person.ground(person.x,person.s),z);
         root.rotation.set(.13*person.brace,person.yaw,0,'YXZ');
         if(!root.visible || time<member.last || time-member.last>=(dist>32**2?1/12:1/60-.0001)){
@@ -100,7 +104,8 @@ export function makeResidents(parent,routes,models,contacts,start=0,canStep=onPa
     },
     dispose(){
       for(const {person} of locals)contacts.people.delete(person);
-      for(const {root,mixer} of locals)if(root){
+      for(const {root,mixer,target} of locals)if(root){
+        contacts.targets.delete(target);
         mixer.stopAllAction();mixer.uncacheRoot(mixer.getRoot());
         root.traverse(m=>{if(m.isSkinnedMesh)m.skeleton.dispose();});root.removeFromParent();
       }

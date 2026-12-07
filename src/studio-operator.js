@@ -7,7 +7,7 @@ function glance(time,start,turn,hold,back){
     T.MathUtils.smootherstep(time,start+turn+hold,start+turn+hold+back);
 }
 
-export function makeStudioOperator(template,seat,start){
+export function makeStudioOperator(template,seat,start,contacts){
   const root=new T.Group();
   root.name='Studio operator';
   const body=clone(template.scene.getObjectByName('Pedestrian'));
@@ -36,16 +36,19 @@ export function makeStudioOperator(template,seat,start){
   const turn=new T.Quaternion();
   root.position.set(seat.x,seat.y,start-seat.s);
   root.rotation.y=seat.yaw;
+  const target={root,body,id:'m002',seated:true,x:seat.x,s:seat.s,occupant:seat.occupant};
+  contacts.targets.add(target);
   return {
     root,
     update(time,x,s){
       root.visible=(x-seat.x)**2+(s-seat.s)**2<45**2;
-      if(!root.visible)return;
+      if(!root.visible || target.busy)return;
       const t=time%23;
       const angle=.29*glance(t,3.8,.85,1.35,1.1)-.37*glance(t,14.2,1.12,1.04,1.32);
       head.quaternion.copy(rest).multiply(turn.setFromAxisAngle(vertical,angle));
     },
     dispose(){
+      contacts.targets.delete(target);
       root.removeFromParent();
       body.traverse(mesh=>{if(mesh.isSkinnedMesh)mesh.skeleton.dispose();});
     },

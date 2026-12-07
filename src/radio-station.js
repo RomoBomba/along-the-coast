@@ -51,7 +51,8 @@ export function addRadioStation(index,add,buildings,obstacles){
   }
   function contact(u,v,w,d,top,angle=0){
     const p=point(u,v);
-    obstacles.push({...boxObstacle(p.x,p.s,w,d,yaw+angle,top),kind:'fixture',top});
+    const obstacle={...boxObstacle(p.x,p.s,w,d,yaw+angle,top),kind:'fixture',top};
+    obstacles.push(obstacle);return obstacle;
   }
   function wall(u,v,w,d,bottom,top,hue=cream){
     part('studioWall',u,v,(bottom+top)/2,w,top-bottom,d,hue);
@@ -93,7 +94,7 @@ export function addRadioStation(index,add,buildings,obstacles){
   const operatorU=-1.52, operatorV=-.82+.795, swivel=Math.PI/36;
   const operator={...point(operatorU,operatorV),y:.137,yaw:yaw+swivel};
   contact(operatorU,operatorV,.62,.68,1.24,swivel);
-  contact(operatorU,operatorV+.04,.41,.30,1.64,swivel);
+  operator.occupant=contact(operatorU,operatorV+.04,.41,.30,1.64,swivel);
   part('keeperChair',chairU,chairV,floorY,1,1,.86,'#ffffff',chairAngle);
   obstacles.push({...boxObstacle(chair.x,chair.s,.76,.84*.86,chairYaw),top:floorY+.85,
     walkParts:propWalkParts('keeperChair',chair.x,chair.s,floorY,chairYaw,1,1,.86)});

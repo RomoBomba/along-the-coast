@@ -42,7 +42,7 @@ import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
 import { CHUNK, ROAD, WATER_LEVEL, randomFor, roadCenter, shoreOffset, groundHeight, roadHeight, districtIndex, landmarkAt, roadGLSL, shoreGLSL,
-  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, saltSiteAt, kartDistance, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
+  LAGOON_PERIOD, LAGOON_CENTER, LAGOON_SHELF_END, selectRoute, saltSiteAt, boardwalkDistance, kartDistance, marketDistance, radioStationDistance, farmDistance, detourForChunk } from './coastline.js';
 import { SALT_STRIP, sandStripFor, ROAD_STRIP, WALKWAY_STRIP, walkwaySpan, inlandEdgeSpans, surfaceHeightAt, crashGroundHeightAt } from './road-surface.js';
 import { makeSurfaceProbe, planterGeometry, rideableSurface } from './rideable-props.js';
 import { addLandmark, landmarkMeshes } from './landmarks.js';
@@ -630,6 +630,7 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const transition = !lagoon && (phase === 3 || phase === 10);
     const hasFarm=farmDistance(start)===0;
     const hasMarket=marketDistance(start)===0;
+    const hasBoardwalk=boardwalkDistance(start)===0;
     const hasKart=kartDistance(start)===0;
     const hasRadio=radioStationDistance(start)===0;
     const pavedLot=hasMarket || hasRadio;
@@ -752,11 +753,11 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     let operator;
     if(station){
       promenade.stops.push(station);
-      operator=makeStudioOperator(people.walkers[1],station.operator,start);
+      operator=makeStudioOperator(people.walkers[1],station.operator,start,contacts);
       group.add(operator.root);
     }
     if(market)promenade.stops.push(market);
-    let herd,population=kartPopulation??market?.population;
+    let herd,population=hasBoardwalk?promenade.boardwalk(palm):kartPopulation??market?.population;
     if(hasFarm){
       const farm=addFarm(index,add,buildings,obstacles,rideSeed);
       promenade.stops.push(farm);
@@ -892,8 +893,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
     }
 
-    const entrance=hasBoatyard?null:promenade.beach(palms);
-    if(!hasBoatyard && route?.kind!=='lighthouse')furnishBeach(index,entrance,promenade.stops[0]?.seat,palms,buildings,obstacles,add);
+    const entrance=hasBoatyard || hasBoardwalk?null:promenade.beach(palms);
+    if(!hasBoatyard && !hasBoardwalk && route?.kind!=='lighthouse')furnishBeach(index,entrance,promenade.stops[0]?.seat,palms,buildings,obstacles,add);
     const crossing=entrance && !(urban && streetMouth(origin.s-entrance.s)) ? block.crossing(entrance.s,batches.planter??[]) : null;
     const paintHeight=(x,s)=>surface(x,s)+.008;
     const noUV=()=>[0,0];
@@ -1243,12 +1244,12 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
       return floor;
     },
-    cameraFraction(x,y,s,dx,dy,ds,r){
+    cameraFraction(x,y,s,dx,dy,ds,r,except){
       let limit=town.cameraFraction(x,y,s,dx,dy,ds,r);
       const current=Math.floor(s/CHUNK);
       for(let i=current-1;i<=current+1;i++){
         const chunk=chunks.get(i);
-        if(chunk)limit=chunk.cameraSweep(x,y,s,dx,dy,ds,r,limit);
+        if(chunk)limit=chunk.cameraSweep(x,y,s,dx,dy,ds,r,limit,except);
       }
       return limit;
     },

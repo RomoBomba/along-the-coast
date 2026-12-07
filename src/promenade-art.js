@@ -211,7 +211,27 @@ function readProps(scene) {
 
 export function makePromenadeArt(scene) {
   const props=readProps(scene);
-  const result={
+  // Fit the individual props exactly as on the beach prototype, then batch them.
+  const boardwalk=model(props,({prop,solid,box,decal})=>{
+    box(0,-.17,-6,10,.32,32,'#97816c');
+    for(let i=0;i<16;i++)decal('boards',0,0,9-i*2,10,2,0,-Math.PI/2);
+    function item(name,x,z,yaw,height,blocking=true){
+      const g=props[name];g.computeBoundingBox();
+      const bounds=g.boundingBox,size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
+      const scale=height/size.y,cs=Math.cos(yaw),sn=Math.sin(yaw);
+      prop(name,x-scale*(center.x*cs+center.z*sn),-bounds.min.y*scale,
+        z-scale*(center.z*cs-center.x*sn),scale,yaw);
+      if(blocking)solid(x,z,size.x*scale,size.z*scale,yaw,height<1?height:undefined);
+    }
+    item('Kiosk',3.3,-12,-.35,3.35);item('Menu',1.45,-9.6,.2,.96);item('Aloe',4.35,-9.7,0,.62);
+    for(const [x,z,angle,h] of [[-2.7,-9.1,.2,2.50],[2.7,-6.8,-.3,2.60]]){
+      item('Table',x,z,angle,.77);item('Parasol',x,z,angle,h,false);
+    }
+    item('Stool',-1.65,-9,.12,.48);
+    for(const z of [2.8,-5.7])item('Bench',-4.25,z,-Math.PI/2,.84);
+    item('Ring',-4.65,-2.8,1.4,1.42);
+  });
+  const result={boardwalk,
     material:new T.MeshLambertMaterial({map:atlas(),vertexColors:true}),
     cafe:model(props,makeCafe),court:model(props,makeCourt),
     beachBench:model(props,({prop,solid})=>benchParts(prop,solid)),

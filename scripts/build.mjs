@@ -48,6 +48,7 @@ Rowboat by vinish.dev, https://vinish.dev/free-3d-models/boats
 Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
 Adapted with stowed oars, a fitted transom, simplified geometry, reduced textures and consolidated materials.
 Riders adapted from Microsoft Rocketbox, Male_Adult_11 (MIT).
+Motion capture for punches, falls and recovery: Carnegie Mellon University Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu/ (NSF EIA-0196217). Trials 14_02, 90_18, 140_09 and 140_01, retargeted from codepawl/cmu-mocap-glb.
 ${people}
 ${rocketbox}
 Motorcycles:

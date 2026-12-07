@@ -154,6 +154,8 @@ function sectorPlan(lap){
     const start=lap*CINEMA_PERIOD+offset;
     plan.salt={start,x:roadCenter(start+CHUNK/2)};
   }
+  const beachSites=freeSites.filter(site=>site!==plan.radio && site!==plan.kart && site!==offset);
+  plan.boardwalk=pickStop(beachSites,[...stops,plan.radio,plan.kart,offset??Infinity])??Infinity;
   plan.detours=detours;
   if(sectorCache.size>=4)sectorCache.delete(sectorCache.keys().next().value);
   sectorCache.set(lap,plan);
@@ -204,6 +206,7 @@ export function townAt(s){
   return z>=nearZ && z<=farZ ? origin : null;
 }
 export const marketDistance=s=>stopDistance(s,'market');
+export const boardwalkDistance=s=>stopDistance(s,'boardwalk');
 export const kartDistance=s=>stopDistance(s,'kart');
 export const radioStationDistance=s=>stopDistance(s,'radio');
 // Both stops use the same paved forecourt and driveway.
@@ -284,6 +287,8 @@ function coastalLandmarkAt(index) {
 }
 
 export function districtAt(distance,lateral=0) {
+  const waterfront=boardwalkDistance(distance);
+  if(waterfront>=19 && waterfront<=65 && lateral<=-ROAD && lateral>=shoreOffset(distance)-1)return 'Приморская набережная';
   const index=Math.floor(distance/CHUNK), area=landmarkAt(index);
   const town=townAt(distance);
   if(town && lateral>ROAD){
@@ -443,6 +448,15 @@ export function groundHeight(lateral, s) {
       const level=smooth(local/(KART_INSET+2))*smooth((CHUNK-local)/12)*smooth((lateral-2)/2)*smooth((134-lateral)/30);
       const island=Math.max(0,1-((lateral-58)/22)**2-((local-KART_INSET-40.4)/6.7)**2);
       terrain+=(.002+.85*island*island-terrain)*level;
+    }
+  }
+  if(lateral<-ROAD && lateral>shore){
+    const q=boardwalkDistance(s);
+    if(q>15 && q<70){
+      const anchor=s-q+36;
+      const dx=lateral+roadCenter(s)-(roadCenter(anchor)+shoreOffset(anchor)+8);
+      const level=smooth((q-15)/9)*smooth((70-q)/10)*smooth((10-Math.abs(dx))/3);
+      terrain+=(.015-terrain)*level;
     }
   }
   return terrain;

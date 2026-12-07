@@ -7,6 +7,7 @@ const turnTowards=(from,to,amount)=>from+Math.max(-amount,Math.min(amount,Math.a
 // Simulation coordinates are metres along the coast, independent of the visible chunks.
 export class ResidentContacts {
   people=new Set();
+  targets=new Set();
   pose={};
 
   add(route,ground,canStep,x=0,s=0){
@@ -35,7 +36,7 @@ export class ResidentContacts {
 
   // Test the whole escape step before committing to a direction at a kerb, wall or companion.
   bump(p,bike,dx,ds,speed,blocked){
-    if(p.reaction?.hold>0)return false;
+    if(p.melee || p.reaction?.hold>0)return false;
     const travel=Math.hypot(dx,ds);
     if(travel<.00001)return false;
     const fx=dx/travel,fs=ds/travel;
@@ -67,6 +68,7 @@ export class ResidentContacts {
 
   step(dt,time,bike,foot,blocked){
     for(const p of this.people){
+      if(p.melee){p.delay+=dt;continue;}
       const pose=residentPose(p.route,Math.max(0,time-p.delay),this.pose);
       const r=p.reaction;
       let tx=p.originX+pose.x,ts=p.originS-pose.z,yaw=pose.yaw;

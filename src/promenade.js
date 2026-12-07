@@ -6,6 +6,7 @@ import { boxObstacle } from './collision.js';
 import { rideableSurface } from './rideable-props.js';
 import { gardenGeometry, gardenPlants, gardenSite } from './garden-path.js';
 import { beachBench } from './shore-walk.js';
+import {stroll,wait} from './town/resident-routes.js';
 import { atlasUV } from './promenade-art.js';
 
 const groundPlane=new T.PlaneGeometry().rotateX(-Math.PI/2);
@@ -165,6 +166,39 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
   }
   return {
     meshes,stops,
+    boardwalk(palm) {
+      const s=start+36,x=roadCenter(s)+shoreOffset(s)+8;
+      let y=-Infinity;
+      for(let z=-22;z<=10;z+=2)for(const dx of [-5,0,5])
+        y=Math.max(y,surfaceHeightAt(x+dx,s-z));
+      y+=.035;
+      for(const [dx,z,h] of [[-6.3,5.5,6.1],[6.8,-4,7.2],[-6.3,-13.1,6.3],[6.8,-19,8.2],[0,-27,6.7]])
+        palm(x+dx,s-z,h);
+      reservations.push({left:x-6,right:x+7,front:s-12,back:s+24});
+      place('boardwalk',x,y,s,0);
+      rideables.push(rideableSurface(groundPlane,new T.Matrix4().makeScale(10,1,32).setPosition(x,y,start-s-6)));
+      // A low timber ramp joins the road-facing edge to the actual sand.
+      const pos=[],uv=[],indices=[];
+      for(let i=0;i<=4;i++){
+        const ps=s-5+i*.85;
+        for(const [dx,py] of [[5,y],[7,surfaceHeightAt(x+7,ps)+.018]]){
+          pos.push(x+dx,py,start-ps);uv.push(...atlasUV('boards',(dx-5)/2,i/4));
+        }
+        const a=i*2;if(i<4)indices.push(a,a+1,a+2,a+1,a+3,a+2);
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+      g.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(pos.length).fill(1),3));
+      g.setIndex(indices);g.computeVertexNormals();
+      const ramp=new T.Mesh(g,art.material);ramp.receiveShadow=true;group.add(ramp);
+      meshes.push({mesh:ramp,s,range:140});rideables.push(rideableSurface(g,ramp.matrix));
+      for(const z of [2.8,-5.7])stops.push({entry:{x:x+6,s:s-3},seat:{x:x-4.25,s:s-z,y,yaw:Math.PI/2}});
+      const z=start-s;
+      return {routes:[wait(1,x,z-.84,0,y),wait(0,x-2.15,z-3.15,.42,y),
+        wait(3,x+1.92,z-3.7,-.47,y),{...stroll(2,x-.65,z-8.5,z-4.9),floorY:y}],
+        canStep:(px,ps)=>Math.abs(px-x)<4.8 && ps>s-9.8 && ps<s+21.8};
+    },
     balcony(x,railTop,s,depth,floors,nearHotel) {
       const pattern=mod(index+(nearHotel?0:3),5);
       if(pattern!==0 && pattern!==2)return;

@@ -43,7 +43,7 @@ export function cameraSolids(obstacles){
     }
   }
   const tested=new Set();
-  return (x,y,s,dx,dy,ds,r,limit=1)=>{
+  return (x,y,s,dx,dy,ds,r,limit=1,except)=>{
     tested.clear();
     const endX=x+dx*limit,endS=s+ds*limit;
     for(let i=Math.floor((Math.min(x,endX)-r)/size);i<=Math.floor((Math.max(x,endX)+r)/size);i++){
@@ -52,6 +52,7 @@ export function cameraSolids(obstacles){
       for(let j=Math.floor((Math.min(s,endS)-r)/size);j<=Math.floor((Math.max(s,endS)+r)/size);j++){
         const cell=col.get(j);
         if(cell)for(const o of cell){
+          if(o===except)continue;
           const t=entry(x,y,s,dx,dy,ds,o,r,limit);
           if(!o.mesh){limit=t;continue;}
           if(t<limit && !tested.has(o)){

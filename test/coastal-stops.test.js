@@ -2,11 +2,34 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHUNK, WATER_LEVEL, LAGOON_CENTER, LAGOON_PERIOD, CINEMA_PERIOD, CINEMA_START, boatyardStart,
   groundHeight, roadCenter, shoreOffset, shallowWaterLimit, selectRoute, landmarkAt, bridgeLift, districtAt, districtIndex,
-  farmDistance,marketDistance,stationDistance,cinemaStation,detourForChunk,townOrigin} from '../src/coastline.js';
+  boardwalkDistance,radioStationDistance,kartDistance,saltSiteAt,farmDistance,marketDistance,stationDistance,cinemaStation,detourForChunk,townOrigin} from '../src/coastline.js';
 import {surfaceHeightAt,surfaceAt} from '../src/road-surface.js';
 import {addHotelParking} from '../src/parking.js';
 import {addLandmark} from '../src/landmarks.js';
 import {bikeHits,boxObstacle,edgeSpeedLimit,landingHeight,moveBike,walkerHits} from '../src/collision.js';
+
+test('boardwalks keep their own stretch of level beach after streaming out and back',t=>{
+  t.after(()=>selectRoute(undefined));
+  const sites=new Set();
+  for(let seed=1;seed<=12;seed++){
+    selectRoute(seed);
+    const start=-boardwalkDistance(0);
+    if(!Number.isFinite(start))continue;
+    sites.add(start);
+    assert.equal(landmarkAt(start/CHUNK),null);
+    assert.equal(detourForChunk(start/CHUNK),null);
+    assert.equal(saltSiteAt(start),null);
+    for(const distance of [kartDistance,radioStationDistance,farmDistance,marketDistance])
+      assert.notEqual(distance(start),0);
+    const s=start+36,x=roadCenter(s)+shoreOffset(s)+8;
+    assert.equal(districtAt(s,x-roadCenter(s)),'Приморская набережная');
+    for(let i=1;i<=7;i++)boardwalkDistance(-CINEMA_PERIOD*i);
+    assert.equal(boardwalkDistance(s),36);
+    const heights=[-5,0,5].flatMap(dx=>[-10,0,22].map(d=>surfaceHeightAt(x+dx,s+d)));
+    assert.ok(Math.max(...heights)-Math.min(...heights)<.25);
+  }
+  assert.ok(sites.size>2);
+});
 
 function fixtures(index,rideSeed=0) {
   const obstacles=[],parts=[];
