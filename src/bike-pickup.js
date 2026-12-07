@@ -1,11 +1,39 @@
 import * as T from 'three';
-import {basis,point,rotation,setWorldRotation} from './rig-pose.js';
+import {aim,basis,point,rotation,setWorldRotation} from './rig-pose.js';
 import {walkerHitsBike} from './collision.js';
 
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const up=vec(0,1,0),mix=T.MathUtils.lerp,smooth=T.MathUtils.smoothstep;
 const turn=(from,to,t)=>from+t*Math.atan2(Math.sin(to-from),Math.cos(to-from));
 const handleTime=3.78;
+
+// Carry the elbow plane of the reference pose towards the grip. A fixed world
+// pole can point through the shoulder-to-wrist line as the rider changes sides.
+export function reachPickupGrip(limb,weight,contact,forward,grasp=0){
+  const {arm,elbow,hand}=limb;
+  for(const pose of limb.armPose)pose.joint.quaternion.slerpQuaternions(pose.start,pose.seated,weight);
+  const shoulder=point(arm),upper=point(elbow).sub(shoulder);
+  const wrist=point(hand),reference=wrist.clone().sub(shoulder).normalize();
+  const ray=wrist.lerp(limb.handTarget,contact).sub(shoulder);
+  // On high bars the straight reach can pass right through the shoulder.
+  // Lead the hand around it on the tank side until the grip is clear.
+  const clearance=.46*limb.armLength;
+  ray.addScaledVector(forward,clearance*(1-grasp)*(1-smooth(ray.length(),0,clearance*1.35)));
+  const distance=ray.length();
+  if(distance<.001)return;
+  ray.divideScalar(distance);
+  const sweep=new T.Quaternion().setFromUnitVectors(reference,ray);
+  const out=upper.clone().addScaledVector(reference,-upper.dot(reference));
+  if(out.lengthSq()<1e-8)return;
+  out.normalize().applyQuaternion(sweep);
+  const a=upper.length(),b=point(elbow).distanceTo(point(hand));
+  const reach=T.MathUtils.clamp(distance,Math.abs(a-b)+.0001,a+b-.0001);
+  const along=(a*a+reach*reach-b*b)/(2*reach);
+  const elbowTarget=shoulder.clone().addScaledVector(ray,along).addScaledVector(out,Math.sqrt(Math.max(0,a*a-along*along)));
+  setWorldRotation(arm,sweep.multiply(rotation(arm)));
+  aim(arm,elbow,elbowTarget);
+  aim(elbow,hand,shoulder.addScaledVector(ray,reach));
+}
 
 // Keep the elbow or knee on the hinge measured from this skeleton's bind pose.
 // Aiming the two bones independently can rotate the calf or forearm about its length.
@@ -58,7 +86,19 @@ export function makePickupLimb(upper,lower,tip,rest){
     tip.quaternion.copy(neutral).rotateTowards(relative,limit);
     if(dt)tip.quaternion.copy(tipPose.rotateTowards(tip.quaternion,4.5*dt));
   }
-  return {reach,pose,orientTip,length:a+b};
+  // Swivel the knee around the hip-to-ankle line. Twisting the femur in
+  // isolation would send the bent shin and the boot back through the bike.
+  function relaxHip(reference,weight){
+    const delta=reference.clone().invert().multiply(upper.quaternion);
+    const ray=point(tip).sub(point(upper)).normalize();
+    const axis=ray.applyQuaternion(rotation(upper).invert());
+    // Of the poses that reach this ankle with the same knee flexion, choose
+    // the one closest to the hip's reference rotation (swing-twist projection).
+    const projection=axis.x*delta.x+axis.y*delta.y+axis.z*delta.z;
+    const swivel=turn(0,-2*Math.atan2(projection,delta.w),1);
+    upper.quaternion.multiply(new T.Quaternion().setFromAxisAngle(axis,weight*swivel));
+  }
+  return {reach,pose,orientTip,relaxHip,length:a+b};
 }
 
 // Support the frame on the tyre edges as it rolls upright. Preserve the true
@@ -85,25 +125,39 @@ export function groundedLift(bike,finalPos,finalQ,floor){
   };
 }
 
-// Work in one fixed scene origin until the rider is back in the saddle.
+// The walk controller has already chosen a clear landing beside the bike.
+// Sample its standing pose so the last step joins the walking rig exactly.
+export function makeBikeDismount(bike,seat,walker,walk,gaze,ground){
+  bike.root.position.z=0;
+  seat.onFoot(walker);
+  walker.position.set(walk.x,walk.jump.y,walk.park.s-walk.s);
+  walker.rotation.set(0,walk.yaw,0,'YXZ');
+  seat.step(walk,walk.jump.y,walk.footGround,gaze);
+  return makeBikePickup(bike,seat,walker,walk,gaze,null,ground,null,true);
+}
+
+// Work in one fixed scene origin throughout the transfer.
 // The motorcycle, pedestrian gait and terrain all see the same contact points.
-export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked){
-  const originS=walk.s,yaw=walk.park.yaw,begin=bike.root.position.clone();
+export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked,dismounting=false){
+  const originS=dismounting?walk.park.s:walk.s,yaw=walk.park.yaw,begin=bike.root.position.clone();
   const heading=new T.Quaternion().setFromAxisAngle(up,yaw),inverse=heading.clone().invert();
+  const forward=vec(0,0,-1).applyQuaternion(heading);
   const local=p=>p.clone().sub(begin).applyQuaternion(inverse);
   const world=p=>p.clone().applyQuaternion(heading).add(begin);
   const floor=p=>ground(p.x,originS-p.z);
-  const finalQ=new T.Quaternion().setFromEuler(new T.Euler(finish.pitch,yaw,0,'YXZ'));
-  const finalPos=vec(finish.x,finish.y,originS-finish.s);
+  const stanceOrigin=finish?vec(finish.x,finish.y,originS-finish.s):begin;
+  const lift=finish && groundedLift(bike,stanceOrigin,
+    new T.Quaternion().setFromEuler(new T.Euler(finish.pitch,yaw,0,'YXZ')),floor);
   const actor=seat.active,ride=actor.seated,joint=n=>actor.model.getObjectByName('Bip01_'+n);
   const rigPoint=p=>bike.lean.localToWorld(p.clone());
+  const barPoint=l=>bike.fork.localToWorld(l.hand.clone().sub(bike.fork.position));
   const seatRail=sign=>vec(sign*.16,bike.spec.seat[0]+.025,bike.spec.seat[1]+.07);
   const riderStart=local(walker.position);
   const down=up.clone().applyQuaternion(rotation(bike.lean)).applyQuaternion(inverse).x;
-  const preferred=Math.sign(Math.abs(down)>.22?down:riderStart.x)||-1;
+  const preferred=Math.sign(lift && Math.abs(down)>.22?down:riderStart.x)||-1;
 
   function route(sign){
-    const hand=local(rigPoint(ride.limbs[sign>0?1:0].hand)),rail=local(rigPoint(seatRail(sign)));
+    const hand=local(barPoint(ride.limbs[sign>0?1:0])),rail=local(rigPoint(seatRail(sign)));
     const stance=hand.lerp(rail,.52);
     stance.x=sign*Math.max(.52,sign*stance.x+.42);stance.y=0;
     const start=riderStart.clone();start.y=0;
@@ -132,7 +186,7 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked)
     }
     return best;
   }
-  const plan=route(preferred)??route(-preferred);
+  const plan=dismounting?{side:preferred}:route(preferred)??route(-preferred);
   if(!plan)return null;
   const {side}=plan,face=yaw+side*Math.PI/2;
   const rest=new Map(actor.rest);
@@ -141,20 +195,31 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked)
     const arm=part('UpperArm'),elbow=part('Forearm'),hand=part('Hand');
     const thigh=part('Thigh'),knee=part('Calf'),foot=part('Foot');
     return {sign,mount:ride.limbs[i],arm,elbow,hand,thigh,knee,foot,
-      armChain:makePickupLimb(arm,elbow,hand,rest),legChain:makePickupLimb(thigh,knee,foot,rest)};
+      armLength:point(arm).distanceTo(point(elbow))+point(elbow).distanceTo(point(hand)),
+      armPose:[arm,elbow,hand].map(joint=>({joint,seated:ride.bones[actor.rest.findIndex(([bone])=>bone===joint)]})),
+      legChain:makePickupLimb(thigh,knee,foot,rest)};
   });
   const hip=joint('Pelvis'),chest=joint('Spine1');
-  let age=0,handling=0,index=0,standing,hipStart,hipOffset,startYaw;
+  // A parked bike starts at the grip-and-mount part of the same motion.
+  // Blend in from the actual standing pose on either side of the saddle.
+  const reachStart=lift?0:1.40;
+  let age=0,handling=dismounting?handleTime:reachStart,index=0,standing,hipStart,hipOffset,startYaw;
   const target=vec(),q=new T.Quaternion();
   function prepare(){
     standing=actor.rest.map(([b])=>b.quaternion.clone());
     hipStart=point(hip);hipOffset=walker.worldToLocal(hipStart.clone());startYaw=walk.yaw;
     for(const l of limbs){
       l.handStart=point(l.hand);l.footStart=point(l.foot);
+      l.handStartQ=rotation(bike.lean).invert().multiply(rotation(l.hand));
       l.footQ=rotation(l.foot);
-      l.palmQ=rotation(l.hand);
-      const finger=joint((l.sign<0?'L_':'R_')+'Finger2');
-      l.knuckles=point(finger).sub(l.handStart).applyQuaternion(l.palmQ.clone().invert());
+      if(!lift && l.sign!==side){
+        const stance=local(l.footStart);
+        const x=side*T.MathUtils.clamp(mix(.58,side*stance.x,.45),.58,.78);
+        const z=mix(bike.spec.seat[1]+.09,stance.z,.57);
+        l.plant=onGround(x,z);
+        l.plant.y=floor(l.plant)+l.footStart.y-floor(l.footStart);
+      }
+      for(const pose of l.armPose)pose.start=pose.joint.quaternion.clone();
     }
   }
 
@@ -168,7 +233,8 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked)
       walk.x=nextX;walk.s=nextS;
       const towards=Math.atan2(-dx,ds);
       const aligning=index===plan.points.length-1?1-smooth(d,0,.60):0;
-      walk.yaw=turn(walk.yaw,turn(towards,face,aligning),1-Math.exp(-11*dt));
+      const desired=turn(walk.yaw,turn(towards,face,aligning),1-Math.exp(-11*dt));
+      walk.yaw=lift?desired:walk.yaw+T.MathUtils.clamp(desired-walk.yaw,-4.5*dt,4.5*dt);
       if(f===1)index++;
     }else walk.yaw=turn(walk.yaw,face,1-Math.exp(-13*dt));
     walk.jump.y=walk.footGround(walk.x,walk.s);
@@ -179,46 +245,86 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked)
     if(!dest && Math.cos(face-walk.yaw)>.999 && walk.gait.feet.every(f=>f.lift<.015))prepare();
   }
 
-  const lift=groundedLift(bike,finalPos,finalQ,floor);
   function onGround(x,z){
-    const p=vec(x,0,z).applyQuaternion(heading).add(finalPos);
+    const p=vec(x,0,z).applyQuaternion(heading).add(stanceOrigin);
     p.y=floor(p)+.095;return p;
   }
   function stepBetween(from,to,t,height){
     const p=from.clone().lerp(to,t);p.y+=height*Math.sin(Math.PI*t);return p;
   }
+  // Both ordinary transfers use the same path. t runs from the riding pose
+  // to the standing pose on dismount, and backwards when mounting.
+  function saddleFoot(l,peg,t){
+    if(l.sign===side){
+      return stepBetween(peg,l.footStart,smooth(t,.71,.89),.15);
+    }
+    // Contact targets on either end of the swing: first clear the peg,
+    // then land outside the saddle before the supporting foot steps down.
+    const withdraw=smooth(t,.035,.34),cross=smooth(t,.23,.60),lower=smooth(t,.49,.70);
+    const p=local(peg),plant=local(l.plant);
+    p.x=mix(mix(p.x,l.sign*.30,smooth(t,0,.23)),plant.x,cross);
+    const crest=rigPoint(vec(0,bike.spec.seat[0]+.19,bike.spec.seat[1]+.22));
+    p.z=mix(mix(p.z,local(crest).z,withdraw),plant.z,lower)+.11*Math.sin(Math.PI*cross);
+    const boot=world(p);
+    boot.y=mix(mix(peg.y,crest.y,withdraw),l.plant.y,lower)+.09*Math.sin(Math.PI*cross);
+    return stepBetween(boot,l.footStart,smooth(t,.89,1),.060);
+  }
   function handle(dt){
-    handling=Math.min(handleTime,handling+dt);
-    const load=smooth(handling,0,.60),push=smooth(handling,.60,1.90);
+    handling=T.MathUtils.clamp(handling+(dismounting?-dt:dt),reachStart,handleTime);
+    const load=smooth(handling,reachStart,reachStart+.60),push=lift?smooth(handling,.60,1.90):1;
     const mount=smooth(handling,1.90,3.63),saddle=smooth(handling,2.52,3.48);
     const weight=smooth(handling,2.12,2.60)*(1-smooth(handling,2.90,3.56));
     const swing=smooth(handling,2.16,2.57)*(1-smooth(handling,2.98,3.52));
     const across=smooth(handling,2.48,3.14),settle=smooth(handling,3.43,handleTime);
-    if(handling>.60 && handling-dt<1.90)lift(push);
+    const off=(handleTime-handling)/(handleTime-reachStart);
+    if(lift && handling>.60 && handling-dt<1.90)lift(push);
     const bikeQ=rotation(bike.lean);
-    const front=limbs[side>0?1:0],bar=rigPoint(front.mount.hand),rail=rigPoint(seatRail(side));
-    const middle=bar.clone().lerp(rail,.52);
-    const pelvis=middle.clone().add(vec(side*mix(.36,.34,push),0,.04).applyQuaternion(heading));
-    pelvis.y=T.MathUtils.clamp(middle.y+.10,floor(pelvis)+.42,floor(pelvis)+.89);
-    pelvis.lerp(hipStart,1-load);
+    const front=limbs[side>0?1:0],bar=barPoint(front.mount),rail=rigPoint(seatRail(side));
     const inSeat=rigPoint(ride.hip);
-    const beside=inSeat.clone().add(vec(side*.33,.045,.045).applyQuaternion(heading));
-    pelvis.lerp(beside,smooth(handling,1.83,2.36)).lerp(inSeat,saddle);
-    pelvis.add(vec(0,.17,.10).applyQuaternion(heading).multiplyScalar(weight));
-
-    const poseYaw=turn(turn(startYaw,face,load),yaw+side*.30*(1-across),smooth(handling,1.69,2.52));
-    const pitch=-load*mix(.97,.54,push)*(1-mount);
-    walker.quaternion.setFromEuler(new T.Euler(pitch,poseYaw,side*.08*Math.sin(Math.PI*mount),'YXZ')).slerp(bikeQ,mount);
+    let pelvis;
+    if(!lift){
+      // Rise over the supporting peg. The chopper's forward controls place
+      // it farther from the saddle than on the two shorter bikes.
+      const peg=rigPoint(front.mount.foot);
+      const support=rigPoint(vec(side*.19,0,mix(bike.spec.seat[1],front.mount.foot.z,.47)));
+      const reach=front.legChain.length*.98;
+      const span=Math.hypot(support.x-peg.x,support.z-peg.z);
+      support.y=peg.y+Math.sqrt(Math.max(0,reach*reach-span*span));
+      pelvis=inSeat.clone().lerp(support,smooth(off,.035,.28));
+      pelvis.y=mix(inSeat.y,support.y,smooth(off,0,.23));
+      pelvis.addScaledVector(vec(side,0,0).applyQuaternion(heading),.28*smooth(off,.25,.64));
+      pelvis.lerp(hipStart,smooth(off,.55,.98));
+    }else{
+      const middle=bar.clone().lerp(rail,.52);
+      pelvis=middle.clone().add(vec(side*mix(.36,.34,push),0,.04).applyQuaternion(heading));
+      pelvis.y=T.MathUtils.clamp(middle.y+.10,floor(pelvis)+.42,floor(pelvis)+.89);
+      pelvis.lerp(hipStart,1-load);
+      const beside=inSeat.clone().add(vec(side*.33,.045,.045).applyQuaternion(heading));
+      pelvis.lerp(beside,smooth(handling,1.83,2.36)).lerp(inSeat,saddle);
+      pelvis.add(vec(0,.17,.10).applyQuaternion(heading).multiplyScalar(weight));
+    }
+    const pivot=(.32*smooth(off,.08,.30)+.54*smooth(off,.37,.63))*(1-smooth(off,.63,.94));
+    const poseYaw=!lift?turn(yaw,startYaw,smooth(off,.66,1))+side*pivot:
+      turn(turn(startYaw,face,load),yaw+side*.30*(1-across),smooth(handling,1.69,2.52));
+    const pitch=-load*(lift?mix(.97,.54,push):.26)*(1-mount);
+    walker.quaternion.setFromEuler(new T.Euler(pitch,poseYaw,side*.08*Math.sin(Math.PI*mount),'YXZ')).slerp(bikeQ,lift?mount:1-smooth(off,0,.22));
     // Counterbalance the swinging leg by shifting the chest over the tank.
-    walker.quaternion.premultiply(q.setFromAxisAngle(vec(1,0,0).applyQuaternion(heading),-.23*weight));
+    const leanForward=lift?.23*weight:.43*smooth(off,.04,.30)*(1-smooth(off,.54,.83));
+    walker.quaternion.premultiply(q.setFromAxisAngle(vec(1,0,0).applyQuaternion(heading),-leanForward));
     walker.position.copy(pelvis).sub(target.copy(hipOffset).applyQuaternion(walker.quaternion));
     walk.x=pelvis.x;walk.s=originS-pelvis.z;walk.yaw=poseYaw;walk.jump.y=floor(pelvis);
+    for(const l of limbs){
+      const near=l===front;
+      l.contact=lift?load:near?smooth(handling,1.70,2.25):smooth(handling,1.94,2.68);
+      l.transfer=near || !lift?1:smooth(handling,1.86,2.65);
+      l.close=smooth(l.contact,.74,1)*(1-.88*Math.sin(Math.PI*l.transfer));
+    }
     actor.rest.forEach(([b],i)=>b.quaternion.slerpQuaternions(standing[i],ride.bones[i],
-      b.name.includes('_Finger')?smooth(handling,.32,.72):mount));
+      b.name.includes('_Finger')?limbs[b.name.includes('_L_')?0:1].close:mount));
     walker.updateWorldMatrix(true,true);
     if(weight>0){
       const shoulders=rotation(chest);
-      const open=q.setFromEuler(new T.Euler(-.27*weight,side*(.62-.30*across)*weight,0,'YXZ'));
+      const open=q.setFromEuler(new T.Euler(-.27*weight,lift?side*(.62-.30*across)*weight:0,0,'YXZ'));
       const pivot=heading.clone().multiply(open).multiply(inverse);
       setWorldRotation(hip,pivot.multiply(rotation(hip)));
       setWorldRotation(chest,rotation(chest).slerp(shoulders,.78));
@@ -228,26 +334,32 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked)
     const rear=limbs[side>0?0:1];
     const line=point(front.arm).sub(point(rear.arm)).normalize();
     const tilt=new T.Quaternion().setFromUnitVectors(line,bar.clone().sub(rail).normalize());
-    const brace=load*(1-smooth(handling,1.82,2.50));
+    const brace=lift?load*(1-smooth(handling,1.82,2.50)):0;
     setWorldRotation(chest,new T.Quaternion().slerp(tilt,.80*brace).multiply(rotation(chest)));
     const constraints=[];
     for(const l of limbs){
       const near=l===front;
-      const onBar=rigPoint(l.mount.hand);
-      const transfer=near?1:smooth(handling,1.86,2.65);
+      const onBar=barPoint(l.mount);
+      const transfer=l.transfer;
       const hand=rail.clone().lerp(onBar,transfer);
       if(!near)hand.y+=.18*Math.sin(Math.PI*transfer);
-      // Anchor the palm on the rail or grip while the wrist changes angle.
-      hand.addScaledVector(l.knuckles.clone().applyQuaternion(bikeQ.clone().multiply(l.mount.wrist)),transfer);
-      hand.sub(l.knuckles.clone().applyQuaternion(l.palmQ));
+      // Approach from above and behind the rubber, with the palm already
+      // facing the grip before the fingers wrap around it.
+      const hover=transfer*(1-smooth(l.contact,.68,1));
+      hand.y+=.13*hover;
+      hand.addScaledVector(forward,-.15*hover);
       hand.lerp(l.handStart,1-load);
-      const planted=onGround(side*(near?.50:.66),bike.spec.seat[1]+(near?-.20:.12));
-      const advance=near?smooth(handling,1.15,1.60):smooth(handling,1.60,2.01);
-      let foot=stepBetween(l.footStart,planted,advance,.085);
       const peg=rigPoint(l.mount.foot);
-      foot=stepBetween(foot,peg,near?smooth(handling,1.89,2.26):across,near?.075:0);
+      let foot;
+      if(!lift)foot=saddleFoot(l,peg,off);
+      else{
+        const planted=onGround(side*(near?.50:.66),bike.spec.seat[1]+(near?-.20:.12));
+        const advance=near?smooth(handling,1.15,1.60):smooth(handling,1.60,2.01);
+        const step=stepBetween(l.footStart,planted,advance,.085);
+        foot=stepBetween(step,peg,near?smooth(handling,1.89,2.26):across,near?.075:0);
+      }
       l.handTarget=hand;l.footTarget=foot;
-      constraints.push([hand.clone().sub(point(l.arm)),l.armChain.length-.012,1],
+      constraints.push([hand.clone().sub(point(l.arm)),l.armLength-.012,lift?1:l.contact],
         [foot.clone().sub(point(l.thigh)),l.legChain.length-.008,near?1:1-swing]);
     }
     // Shift the hips within reach of both grips and both boots. This lets
@@ -258,20 +370,51 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked)
       const d=target.length();
       if(d>reach)shift.addScaledVector(target,contact*(d-reach)/d);
     }
-    walker.position.addScaledVector(shift,load*(1-settle));
+    const balance=!lift?smooth(off,0,.10)*(1-smooth(off,.94,1)):load*(1-settle);
+    walker.position.addScaledVector(shift,balance);
     walker.updateWorldMatrix(true,true);
     for(const l of limbs){
-      const near=l===front,sidePole=vec(l.sign*.58,-1,.40).applyAxisAngle(up,poseYaw);
-      const palm=bikeQ.clone().multiply(l.mount.wrist),sole=bikeQ.clone().multiply(l.mount.sole);
-      const joints=[l.arm,l.elbow,l.hand,l.thigh,l.knee,l.foot],base=joints.map(b=>b.quaternion.clone());
-      l.armChain.reach(l.handTarget,sidePole,dt);
-      const grip=near?1:mix(.16,1,smooth(handling,1.86,2.67));
-      l.armChain.orientTip(palm,.52*grip,1.22*grip,dt);
-      const kneeOut=near?0:smooth(handling,2.68,3.04)*(1-smooth(handling,3.28,3.59));
-      const legPole=vec(l.sign*(.27+.85*kneeOut),.06,-1).applyAxisAngle(up,poseYaw);
-      l.legChain.reach(l.footTarget,legPole,dt);
-      l.legChain.orientTip(q.slerpQuaternions(l.footQ,sole,near?smooth(handling,1.24,2.26):mount),.80);
-      if(!near && swing>0){
+      const near=l===front,sole=bikeQ.clone().multiply(l.mount.sole);
+      const joints=[l.thigh,l.knee,l.foot],base=joints.map(b=>b.quaternion.clone());
+      const farGrip=lift?load*mix(.30,1,smooth(handling,1.86,2.65)):smooth(handling,1.62,2.48);
+      // Take the near grip first. The far hand meets the bar as the chest
+      // turns over the saddle instead of reaching across the rider's body.
+      reachPickupGrip(l,near?load:farGrip,l.contact,forward,l.close);
+      const align=smooth(l.contact,0,.80)*(lift && !near?mix(.38,1,l.transfer):1);
+      const steering=new T.Quaternion().slerp(bike.fork.quaternion,align);
+      setWorldRotation(l.hand,steering.multiply(q.slerpQuaternions(l.handStartQ,l.mount.wrist,align)).premultiply(bikeQ));
+      if(!lift){
+        const unweighted=near?0:smooth(off,.07,.29);
+        const loft=unweighted*(1-smooth(off,.50,.72));
+        const pole=vec(l.sign*(.75+loft),.07+.85*loft,-1).applyAxisAngle(up,near?yaw:poseYaw);
+        let guide=base[0];
+        const carry=near?0:smooth(off,.15,.35)*(1-smooth(off,.51,.70));
+        if(carry>0){
+          // Carry a bent leg behind the pelvis. Blend its ankle back onto
+          // the contact path in world space so the heel cannot swing past it.
+          const sweep=smooth(off,.22,.59);
+          const frame=new T.Quaternion().setFromEuler(new T.Euler(
+            mix(-1.20,-1.07,sweep),poseYaw+l.sign*mix(.25,.08,sweep),l.sign*mix(.64,.18,sweep),'YXZ'));
+          const bend=mix(1.18,.92,sweep)+.11*Math.sin(Math.PI*sweep);
+          l.legChain.pose(vec(0,-1,0).applyQuaternion(frame),vec(-1,0,0).applyQuaternion(frame),bend);
+          l.footTarget.lerp(point(l.foot),carry);
+          guide=guide.clone().slerp(l.thigh.quaternion,carry);
+        }
+        l.legChain.reach(l.footTarget,pole,dt);
+        if(unweighted>0)l.legChain.relaxHip(guide,unweighted);
+        const tilt=q.setFromEuler(new T.Euler(-.12*loft,side*.36*loft,0,'YXZ'));
+        const boot=sole.clone().slerp(l.footQ,smooth(off,.2,.85));
+        boot.premultiply(heading.clone().multiply(tilt).multiply(inverse));
+        l.legChain.orientTip(boot,.65+.16*loft);
+        const releasePeg=near?smooth(off,.70,.85):smooth(off,.045,.19);
+        if(releasePeg<1)setWorldRotation(l.foot,sole.slerp(rotation(l.foot),releasePeg));
+      }else{
+        const kneeOut=near?0:smooth(handling,2.68,3.04)*(1-smooth(handling,3.28,3.59));
+        const legPole=vec(l.sign*(.27+.85*kneeOut),.06,-1).applyAxisAngle(up,poseYaw);
+        l.legChain.reach(l.footTarget,legPole,dt);
+        l.legChain.orientTip(q.slerpQuaternions(l.footQ,sole,near?smooth(handling,1.24,2.26):mount),.80);
+      }
+      if(lift && !near && swing>0){
         // Push off, flex the knee and carry the trailing boot around the back
         // of the saddle with the hip. The shin stays on its anatomical hinge.
         const leg=[l.thigh,l.knee,l.foot],supported=leg.map(b=>b.quaternion.clone());
@@ -281,16 +424,24 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked)
         l.legChain.orientTip(sole,.50);
         leg.forEach((b,i)=>b.quaternion.slerp(supported[i],1-swing));
       }
-      const release=1-load+settle;
+      const release=!lift?1-smooth(off,0,.10)+smooth(off,.95,1):1-load+settle;
       joints.forEach((b,i)=>b.quaternion.slerp(base[i],release));
-      l.palmQ.copy(rotation(l.hand));
     }
   }
-  return {originS,side,yaw,
+  const landing=dismounting && {x:walk.x,s:walk.s,y:walk.jump.y,yaw:walk.yaw};
+  if(dismounting){prepare();handle(0);}
+  return {originS,side,yaw,dismounting,
     step(dt){
       age+=dt;
       if(!standing)return approach(dt);
       handle(dt);
+      if(dismounting){
+        if(handling<=reachStart){
+          walk.startWalking({x:landing.x,s:landing.s},walk.park,walk.site,landing.yaw,landing.y);
+          return 'dismounted';
+        }
+        return;
+      }
       if(handling>=handleTime)return 'mounted';
     },
     get cameraReturn(){return smooth(handling,handleTime-.64,handleTime);},

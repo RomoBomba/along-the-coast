@@ -37,7 +37,7 @@ function seatRider(model,bike) {
   for(const [side,sign] of [['R',1],['L',-1]]) {
     const limb=name=>bone(side+'_'+name);
     const foot=limb('Foot'), footQ=rotation(foot);
-    bendLimb(limb('Thigh'),limb('Calf'),foot,new T.Vector3(sign*spec.peg[0],spec.peg[1]+.095,spec.peg[2]+.075),new T.Vector3(sign*.33,.10,-1));
+    bendLimb(limb('Thigh'),limb('Calf'),foot,new T.Vector3(sign*spec.peg[0],spec.peg[1]+.095,spec.peg[2]+.075),new T.Vector3(sign*.75,.10,-1));
     setWorldRotation(foot,footQ);
 
     const clavicle=limb('Clavicle'),upper=limb('UpperArm'), lower=limb('Forearm'), hand=limb('Hand');

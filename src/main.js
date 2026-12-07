@@ -24,7 +24,7 @@ import { makePostcards } from './postcards.js';
 import wasmBinary from 'three/addons/libs/ammo.wasm.wasm';
 import {makeCrashSystem,crashImpact,CRASH_SPEED} from './crash.js';
 import {GET_UP_TIME} from './get-up.js';
-import {makeBikePickup} from './bike-pickup.js';
+import {makeBikeDismount,makeBikePickup} from './bike-pickup.js';
 
 const byId = (id) => document.getElementById(id);
 const setText = (el, value) => { if (el.textContent !== value) el.textContent = value; };
@@ -265,7 +265,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
       camera.fov = 40;
       camera.setViewOffset(fullWidth,fullHeight,(fullWidth-width)*.64,(fullHeight-height)*.5,width,height);
     } else if(wake.active)camera.fov=72;
-    else if (rideCamera==='first' && walk.mode!=='seated' && walk.mode!=='down' && !rising && !pickup) {
+    else if (rideCamera==='first' && walk.mode!=='seated' && walk.mode!=='down' && !rising && (!pickup || pickup.dismounting)) {
       camera.fov=camera.aspect<1.3 ? 84 : 74;
     } else camera.fov = camera.aspect < 1.3 ? 57 : 49;
     camera.updateProjectionMatrix();
@@ -504,9 +504,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     rising={age:0,eye,aim,pose:seat.rise(walker,walk,headView,crash.finish)};
     rising.pose(0);pressed.clear();syncShoreMode();
   }
-  function liftBike(){
-    const {x,s,y,yaw}=walk.park;
-    const floor=(px,ps)=>world.rideHeightAt(px,ps,y);
+  function uprightSpot({x,s,yaw},floor){
     const spot=nearestClear(x,s,(px,ps)=>{
       const base=floor(px,ps)+.017;
       return ridingMargin(ps,px-roadCenter(ps))>=0 && !world.blocksBike(px,ps,yaw,bike.profile,base) &&
@@ -519,12 +517,19 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     suspension.reset();suspension.height=floor(spot.x,spot.s);
     suspension.pitch=Math.atan2(front-rear,bike.front-bike.rear);
     suspension.step(0,bike,world,spot.x,spot.s,yaw,0,0,false);
+    return {...spot,pitch:suspension.pitch,y:suspension.height};
+  }
+  function mountParkedBike(){
+    const park=walk.park;
+    const floor=(px,ps)=>world.rideHeightAt(px,ps,park.y);
+    const finish=park.fallen?uprightSpot(park,floor):null;
+    if(park.fallen && !finish)return;
     walker.position.set(walk.x,walk.jump.y,0);walker.rotation.set(0,walk.yaw,0,'YXZ');
     bike.root.position.z=walk.s-distance;
-    const finish={...spot,pitch:suspension.pitch,y:suspension.height};
     pickup=makeBikePickup(bike,seat,walker,walk,headView,finish,floor,
       (px,ps,py)=>blocksResident(px,ps,py) || world.contacts.atFoot(px,ps));
     if(!pickup)return;
+    wake.dropBottle();
     pickup.eye=camera.position.clone();pickup.aim=camAim.clone();
     walk.mode='lifting';walker.visible=true;
     pressed.clear();syncShoreMode();shoreButton.blur();
@@ -546,11 +551,12 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
       driftSlip=0;
       skidTrail.lift();
       cruise=reversing=obstructed=false;
-      seat.onFoot(walker);
+      pickup=makeBikeDismount(bike,seat,walker,walk,headView,(px,ps)=>world.rideHeightAt(px,ps,park.y));
+      pickup.eye=camera.position.clone();pickup.aim=camAim.clone();
+      walk.mode='dismounting';walker.visible=true;
     } else {
-      if(walk.action()==='mount' && walk.park.fallen){liftBike();return;}
+      if(walk.action()==='mount'){mountParkedBike();return;}
       const action=walk.interact();
-      if(action==='mount'){wake.dropBottle();seat.remount(bike.fork.rotation.y,look);}
       if(action==='sit'){
         const place=walk.site.seat;
         seatedSince=rideTime;
@@ -983,6 +989,8 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
       distance=pickup.originS-bike.root.position.z;lateral=bike.root.position.x-roadCenter(distance);
       if(result==='blocked'){
         pickup=null;walk.mode='foot';walk.velocity=0;walk.gait.reset(walk);syncShoreMode();
+      }else if(result==='dismounted'){
+        pickup=null;walker.rotation.set(0,walk.yaw,0,'YXZ');syncShoreMode();
       }else if(result==='mounted'){
         pickup=null;walk.reset();walker.rotation.set(0,0,0);
         seat.finishPickup(bike.fork.rotation.y,look);bike.root.position.z=0;
@@ -1102,7 +1110,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
       const cx=hip.x+back*nx+side*nz,cz=hip.z+back*nz-side*nx;
       camera.position.lerp(followAnchor.set(cx,Math.max(hip.y+1.55,world.rideHeightAt(cx,viewerS-cz,hip.y)+.65),cz),1-Math.exp(-7*dt));
       camAim.copy(hip);camAim.y+=.17;
-    } else if(pickup){
+    } else if(pickup && !pickup.dismounting){
       walker.visible=true;
       const t=T.MathUtils.smoothstep(pickup.age,0,1.10);
       const back=pickup.cameraReturn;
@@ -1118,22 +1126,29 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
       const sitting=walk.mode==='seated';
       const seatPlace=walk.site?.seat;
       const floor=sitting?(walk.lounger?walk.jump.y:seatPlace.y):world.rideHeightAt(walk.x,walk.s,walk.jump.y);
-      walker.position.set(walk.x,sitting ? floor : walk.jump.y,0);
-      walker.rotation.y=walk.yaw;
+      if(!pickup){
+        walker.position.set(walk.x,sitting ? floor : walk.jump.y,0);
+        walker.rotation.y=walk.yaw;
+      }
       const standing=!sitting && !walk.jump.airborne;
       if(sitting && walk.site===wake.site)wake.rest(seat.active,walk.lounger?.phase==='lower'?0:rideTime-seatedSince,walk.lounger?.progress);
-      else if(!rising)seat.step(walk,standing ? walk.jump.y : floor,standing ? walk.footGround : world.rideHeightAt,headView,wake.carrying);
+      else if(!pickup && !rising)seat.step(walk,standing ? walk.jump.y : floor,standing ? walk.footGround : world.rideHeightAt,headView,wake.carrying);
       const sluice=currentSluice();
       if(sluice?.weight>0 && walk.mode==='foot')seat.crank(sluice.site.x+gate.x,gate.wheelY,walk.s-sluice.site.start-gate.wheelQ,-sluice.value*wheelTurns*Math.PI*2,sluice.weight);
       const interior=walk.site?.interior;
       const inside=interior && withinArea(walk.x,walk.s,interior);
       const eyeView=!rising && !sitting && (rideCamera==='first' || inside);
-      walker.visible=!eyeView;
-      const yaw=sitting?seatView.yaw:walk.yaw+headView.yaw;
+      walker.visible=!eyeView || (pickup?.handling??0)>1.65;
+      const yaw=sitting?seatView.yaw:(pickup?.yaw??walk.yaw)+headView.yaw;
       const nx=Math.sin(yaw),nz=Math.cos(yaw);
       if(eyeView){
         camera.position.set(walk.x,walker.position.y+1.61,walker.position.z);
-        camAim.set(walk.x-nx,camera.position.y+Math.tan(headView.pitch-Math.atan(.08)),walker.position.z-nz);
+        if(pickup){
+          seat.active.model.getObjectByName('Bip01_Head').getWorldPosition(followAnchor);
+          followAnchor.x-=.09*nx;followAnchor.z-=.09*nz;followAnchor.y+=.08;
+          camera.position.lerp(followAnchor,T.MathUtils.smoothstep(pickup.handling,1.40,1.95));
+        }
+        camAim.set(camera.position.x-nx,camera.position.y+Math.tan(headView.pitch-Math.atan(.08)),camera.position.z-nz);
       }else if(sitting && seatPlace.room){
         // Keep the entire orbit inside the cottage, clear of the wall furniture and ceiling.
         const room=seatPlace.room,back=2.25*Math.cos(seatView.pitch);
@@ -1156,7 +1171,11 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
         const aimHeight=1.05+(sitting?0:2.6*Math.sin(headView.pitch));
         camAim.set(walk.x-nx*ahead+nz*aimSide,floor+aimHeight+followLift,walker.position.z-nz*ahead-nx*aimSide);
       }
-      if(rising){
+      if(pickup){
+        const leave=T.MathUtils.smoothstep(pickup.age,0,1.10);
+        camera.position.lerp(pickup.eye,1-leave);
+        camAim.lerp(pickup.aim,1-leave);
+      }else if(rising){
         const t=T.MathUtils.smoothstep(rising.age,.25,GET_UP_TIME);
         camera.position.lerp(rising.eye,1-t);
         camAim.lerp(rising.aim,1-t);
@@ -1195,7 +1214,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     }else followFraction=1;
     if(pickup && rideCamera==='first'){
       seat.active.model.getObjectByName('Bip01_Head').getWorldPosition(followAnchor);
-      camera.userData.closeToRider=camera.position.distanceToSquared(followAnchor)<.45**2 || pickup.cameraReturn>.95;
+      camera.userData.closeToRider=pickup.dismounting || camera.position.distanceToSquared(followAnchor)<.45**2 || pickup.cameraReturn>.95;
     }
     if(wake.blending){
       wake.blend(camera.position,camAim,state==='ride'?dt:0);
