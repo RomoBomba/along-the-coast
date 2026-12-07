@@ -2,6 +2,7 @@ import { walkerHitsBike } from './collision.js';
 import { belowBridge } from './coastline.js';
 import { makeFootsteps, WALK_SPEED, JOG_SPEED } from './footsteps.js';
 import { obstacleJump } from './obstacle-jump.js';
+import { routeToLounger } from './lounger-approach.js';
 
 // Coordinates use the same absolute distance along the coast as parked props.
 const range = (a,b) => Math.hypot(a.x-b.x,a.s-b.s);
@@ -18,7 +19,7 @@ export function isAtWalkStop(park,site) {
 }
 
 export function canSitAt(x,s,seat) {
-  return !!seat && Math.hypot(x-seat.x,s-seat.s)<=nearSeat &&
+  return !!seat && Math.hypot(x-seat.x,s-seat.s)<=(seat.radius??nearSeat) &&
     (!seat.room || withinArea(x,s,seat.room));
 }
 
@@ -47,7 +48,7 @@ export function nearestClear(x,s,accept,maxRadius=5){
 const gravity=13;
 export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,jumpBoxes=()=>[],headroom=()=>true) {
   const jump={airborne:false,height:0,y:0,takeoffY:0,vy:0,vx:0,vs:0,lead:0,landing:0,longStride:0};
-  const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,velocity:0,turnRate:0,gait:makeFootsteps(),jump};
+  const walk={mode:'bike',x:0,s:0,yaw:0,site:null,park:null,lounger:null,velocity:0,turnRate:0,gait:makeFootsteps(),jump};
   let onProp=false;
   let assist=null;
   function footGround(x,s){
@@ -84,7 +85,7 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
   function startWalking(spot,park,site,yaw,y){
     Object.assign(walk,spot,{yaw,park:{...park},site,mode:'foot',velocity:0,turnRate:0});
     Object.assign(jump,{airborne:false,height:0,landing:0,vy:0,vx:0,vs:0,y});
-    assist=null;onProp=support(spot.x,spot.s,y,.04)>ground(spot.x,spot.s,y);
+    walk.lounger=null;assist=null;onProp=support(spot.x,spot.s,y,.04)>ground(spot.x,spot.s,y);
     walk.gait.reset(walk);
   }
   function recoverySpot(park,x,s,referenceY,maxRadius=5){
@@ -125,7 +126,7 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     return true;
   }
   function leap(forward=0,running=false) {
-    if(walk.mode!=='foot' || jump.airborne || jump.landing>0)return false;
+    if(walk.mode!=='foot' || walk.lounger || jump.airborne || jump.landing>0)return false;
     const speed=Math.abs(walk.velocity)>.15 ? walk.velocity : forward*.9;
     jump.airborne=true;
     jump.height=0;
@@ -177,6 +178,12 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
       assist=null;
       if(free(nx,s,walk.park,clearance))walk.x=nx;
       else if(free(x,ns,walk.park,clearance))walk.s=ns;
+      else if(step && !jump.airborne && walk.site?.seat?.waypoints && !free(x,s,walk.park,clearance)){
+        // A prop may already overlap the walker (for example after a landing).
+        // Only recover from inside; ordinary contact from outside stays solid.
+        const spot=nearestClear(x,s,(px,ps)=>clearOnSand(px,ps) && headroom(px,ps,ground(px,ps,jump.y)),1.28);
+        if(spot){walk.x=spot.x;walk.s=spot.s;walk.gait.reset(walk);}
+      }
     }
     const terrain=ground(walk.x,walk.s,jump.y);
     const propTop=support(walk.x,walk.s,clearance);
@@ -218,9 +225,15 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     walk.gait.update(walk,(walk.x-x)/dt,(walk.s-s)/dt,dt);
   }
   function action() {
+    if(walk.lounger)return null;
     if(walk.mode==='seated') return 'stand';
     if(walk.mode!=='foot' || jump.airborne) return null;
-    if(canSitAt(walk.x,walk.s,walk.site?.seat))return 'sit';
+    const seat=walk.site?.seat;
+    if(canSitAt(walk.x,walk.s,seat)){
+      const byBike=seat.waypoints && range(walk,walk.park)<=nearBike &&
+        !onOtherBridgeLevel(walk.park,jump.y) && range(walk,walk.park)<range(walk,seat);
+      if(!byBike)return 'sit';
+    }
     if(range(walk,walk.park)>nearBike || onOtherBridgeLevel(walk.park,jump.y))return null;
     if(walk.park.fallen){
       for(let f=.2;f<1;f+=.2)if(blocked(walk.x+(walk.park.x-walk.x)*f,walk.s+(walk.park.s-walk.s)*f,jump.y))return null;
@@ -229,6 +242,21 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
   }
   function interact() {
     const next=action();
+    const seat=walk.site?.seat;
+    if(seat?.entry && seat.waypoints && (next==='sit' || next==='stand')){
+      if(next==='stand'){
+        const exit=clearOnSand(seat.entry.x,seat.entry.s)?seat.entry:
+          nearestClear(seat.entry.x,seat.entry.s,clearOnSand,.95);
+        if(!exit)return null;
+        walk.lounger={phase:'rise',progress:1,entry:{...exit,y:ground(exit.x,exit.s,jump.y)}};
+      }else{
+        const path=routeToLounger(walk,seat,clearOnSand);
+        if(!path)return null;
+        walk.lounger={phase:'approach',path,progress:0};
+      }
+      walk.velocity=walk.turnRate=0;
+      return walk.lounger.phase;
+    }
     if(next==='sit'){
       walk.beforeSeat={x:walk.x,s:walk.s,yaw:walk.yaw};
       const {x,s,yaw}=walk.site.seat;
@@ -239,10 +267,48 @@ export function makeShoreWalk(blocked,bike,ground=()=>0,support=()=>-Infinity,ju
     } else if(next==='mount')reset();
     return next;
   }
+  function clearOnSand(x,s){return free(x,s,walk.park,ground(x,s,jump.y)+.02);}
+  function stepLounger(dt){
+    const motion=walk.lounger,seat=walk.site.seat;
+    if(motion.phase==='approach'){
+      const next=motion.path[0],dx=next?next.x-walk.x:0,ds=next?next.s-walk.s:0;
+      const remaining=Math.hypot(dx,ds);
+      const targetYaw=remaining>.015?Math.atan2(-dx,ds):seat.yaw;
+      const delta=Math.atan2(Math.sin(targetYaw-walk.yaw),Math.cos(targetYaw-walk.yaw));
+      const turn=Math.sign(delta)*Math.min(Math.abs(delta),3.7*dt);
+      walk.yaw+=turn;walk.turnRate=turn/dt;
+      const travel=Math.min(remaining,1.48*dt*Math.max(0,Math.cos(delta)));
+      const vx=remaining?dx/remaining*travel/dt:0,vs=remaining?ds/remaining*travel/dt:0;
+      if(!clearOnSand(walk.x+vx*dt,walk.s+vs*dt)){
+        walk.lounger=null;walk.velocity=walk.turnRate=0;walk.gait.reset(walk);return 'blocked';
+      }
+      walk.x+=vx*dt;walk.s+=vs*dt;walk.velocity=travel/dt;
+      jump.y=ground(walk.x,walk.s,jump.y);
+      walk.gait.update(walk,vx,vs,dt);
+      if(next && remaining-travel<.001)motion.path.shift();
+      if(!next && Math.abs(delta)<.005){
+        walk.mode='seated';walk.yaw=seat.yaw;walk.velocity=walk.turnRate=0;
+        motion.phase='lower';return 'lower';
+      }
+      return;
+    }
+    const down=motion.phase==='lower';
+    motion.progress=Math.max(0,Math.min(1,motion.progress+(down?1:-1)*dt/1.12));
+    const t=motion.progress*motion.progress*(3-2*motion.progress);
+    const entry=motion.entry??seat.entry;
+    walk.x=entry.x+(seat.x-entry.x)*t;
+    walk.s=entry.s+(seat.s-entry.s)*t;
+    jump.y=entry.y+(seat.y-entry.y)*t;
+    if(down && t===1){walk.lounger=null;return 'seated';}
+    if(!down && t===0){
+      walk.lounger=null;walk.mode='foot';onProp=false;
+      walk.gait.reset(walk);return 'foot';
+    }
+  }
   function reset(){
-    walk.mode='bike';walk.park=walk.site=null;walk.velocity=walk.turnRate=0;
+    walk.mode='bike';walk.park=walk.site=walk.lounger=null;walk.velocity=walk.turnRate=0;
     jump.airborne=false;jump.height=jump.landing=0;
     assist=null;
   }
-  return Object.assign(walk,{startWalking,dismountSpot,dismount,recoverySpot,recover,move,leap,action,interact,reset,footGround});
+  return Object.assign(walk,{startWalking,dismountSpot,dismount,recoverySpot,recover,move,leap,action,interact,stepLounger,reset,footGround});
 }

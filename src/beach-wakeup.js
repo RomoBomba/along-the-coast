@@ -140,7 +140,7 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
   function place(start,seed,time,bike){
     // Find a dry, level pocket on this ride's beach with room for the chair and bike.
     let best=-Infinity,chosen;
-    for(let i=0;i<30;i++){
+    for(let i=0;i<30 || (!chosen && i<160);i++){
       baseS=start+i*2.7;baseX=roadCenter(baseS)+shoreOffset(baseS)+7;
       world.prepareSimulation(baseS,seed,time);
       const park=location(2.40,-2.90),bikeY=ground(2.40,-2.90);
@@ -152,7 +152,15 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
       }
       if(!clear || bikeY<-.20)continue;
       const score=min-.9*(max-min)-i*.001;
-      if(score>best){best=score;chosen=[baseX,baseS];}
+      if(score<=best)continue;
+      // Reserve the walking space too. Testing only the furniture centres can
+      // leave a picnic bench between the dismount point and the end of the bed.
+      for(let x=-1.85;x<=2.4 && clear;x+=.4)for(let z=-2.6;z<=1.8;z+=.4){
+        const at=location(x,z);
+        if(world.blocksWalk(at.x,at.s,ground(x,z))){clear=false;break;}
+      }
+      if(!clear)continue;
+      best=score;chosen=[baseX,baseS];
     }
     if(!chosen)chosen=[roadCenter(start)+shoreOffset(start)+7,start];
     [baseX,baseS]=chosen;world.prepareSimulation(baseS,seed,time);
@@ -161,11 +169,20 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
     layout.forEach(([type,x,z,angle,w,d],i)=>{
       const h=type==='chair'?baseY:ground(x,z);
       props[i].position.y=h-baseY+(type==='bottle'?.038:0);
-      if(w){const at=location(x,z);solids.push({...boxObstacle(at.x,at.s,w,d,heading+angle),bottom:h-.03,top:h+(type==='chair'?.79:type==='stack'?.9:.30)});}
+      if(type==='chair'){
+        // The GLB has a low slatted bed, an inclined back and wheels behind it.
+        for(const [rear,front,top] of [[-.954,.23,.35],[.23,.41,.49],[.41,.57,.65],[.57,.72,.84],[.72,.95,.32]]){
+          const at=location(0,(rear+front)/2);
+          solids.push({...boxObstacle(at.x,at.s,w,front-rear,heading),bottom:h-.03,top:h+top});
+        }
+      }else if(w){const at=location(x,z);solids.push({...boxObstacle(at.x,at.s,w,d,heading+angle),bottom:h-.03,top:h+(type==='stack'?.9:.30)});}
     });
     groundShadows();group.visible=true;
     radioAt=location(radioX,radioZ);
+    const entry=location(0,-1.34);
     site={seat:{...location(0,-.79),y:baseY,yaw:heading,viewYaw:heading-.48,viewPitch:.54,
+      radius:2.55,entry:{...entry,y:ground(0,-1.34)},waypoints:[
+        location(-.79,-1.36),location(.79,-1.36),location(-.79,1.35),location(.79,1.35)],
       footY:[ground(.17,-1.23)-baseY,ground(-.18,-1.30)-baseY]}};
     const foot=location(.76,.14),park=location(2.4,-2.90);
     return {foot:{...foot,y:ground(.76,.14),yaw:heading-.50},park:{...park,y:ground(2.4,-2.90),yaw:heading-1.12}};
@@ -283,7 +300,7 @@ export function makeBeachWakeup(scene,world,canvas,models,canLook){
     seatAt(x,s){return site && canSitAt(x,s,site.seat)?site:null;},
     get site(){return site;},
     radioDistance(x,s){return radioAt?Math.hypot(x-radioAt.x,s-radioAt.s):Infinity;},
-    rest(rider,time){if(!restPose)sit(rider);restPose(time);},
+    rest(rider,time,lowered=1){if(!restPose)sit(rider);restPose(time,lowered);},
     get active(){return phase!=='off';},get ready(){return phase==='rest' && age>=wakeTime;},
     get carrying(){return !!held;},
     get blending(){return returnTime>0;},get blendWeight(){return smooth(0,.65,returnTime);},
