@@ -12,7 +12,7 @@ function prepare(actor){
   actor.capture=fallCapture(actor.body,actor.id);
   actor.chest=actor.body.getObjectByName('Bip01_Spine2');
   actor.neck=actor.body.getObjectByName('Bip01_Neck');
-  actor.facingOffset=actor.seated || !actor.person?Math.PI:0;
+  actor.facingOffset=actor.person?0:Math.PI;
   actor.nextCounterHand=0;
 }
 
@@ -96,7 +96,7 @@ export function makeCombat({walker,walk,world,bike,blocked,basePose}){
   }
   function nearbyTarget(a){
     const p=a.person??a;
-    if(a.hit || !a.root.parent.visible || Math.hypot(p.x-walk.x,p.s-walk.s)>1.45)return false;
+    if(a.hit || p.fall || !a.root.parent.visible || Math.hypot(p.x-walk.x,p.s-walk.s)>1.45)return false;
     return -Math.sin(walk.yaw)*(p.x-walk.x)+Math.cos(walk.yaw)*(p.s-walk.s)>.12;
   }
   function beginSwing(){
@@ -209,6 +209,7 @@ export function makeCombat({walker,walk,world,bike,blocked,basePose}){
   }
   return {
     setOrigin(s){origin=s;},
+    releaseResident(person){for(const actor of active)if(actor.person===person)finish(actor);},
     punch(){if(!hero?.hit)requested=true;},
     get busy(){return !!hero?.hit;},
     get posing(){return !!hero && (!!swing || guard>0 || !!hero.hit);},

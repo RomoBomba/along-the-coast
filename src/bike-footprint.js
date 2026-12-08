@@ -1,5 +1,39 @@
 import {Vector3} from 'three';
 
+// Project each rigid part in its resting pose so the walker can get right up
+// to a fallen bike, including when its front wheel is turned against a kerb.
+export function fallenBikeFootprint(bike){
+  bike.fork.updateMatrix();
+  const turn=(a,b,c)=>(b.x-a.x)*(c.s-a.s)-(b.s-a.s)*(c.x-a.x);
+  function half(points){
+    const edge=[];
+    for(const p of points){
+      while(edge.length>1 && turn(edge.at(-2),edge.at(-1),p)<=0)edge.pop();
+      edge.push(p);
+    }
+    edge.pop();return edge;
+  }
+  const support=[];
+  let reach=0;
+  const outlines=bike.crashHulls.map(({points,steered})=>{
+    const projected=points.map(point=>{
+      const v=point.clone();
+      if(steered)v.applyMatrix4(bike.fork.matrix);
+      v.applyQuaternion(bike.root.quaternion);
+      const p={x:v.x,s:-v.z,y:v.y};
+      reach=Math.max(reach,Math.abs(p.x),Math.abs(p.s));
+      support.push(p);
+      return p;
+    }).sort((a,b)=>a.x-b.x || a.s-b.s);
+    return half(projected).concat(half(projected.reverse()));
+  });
+  return {outlines,reach,restHeight(x,s,floor){
+    let y=-Infinity;
+    for(const p of support)y=Math.max(y,floor(x+p.x,s+p.s)-p.y);
+    return y;
+  }};
+}
+
 // Slices are measured once per bike. A tyre, a grip and an exhaust can pass
 // different parts of the same parked car at different heights.
 export function bikeFootprint(model) {

@@ -37,7 +37,6 @@ import { makeFarmHerd } from './livestock.js';
 import { addFarm, barnApproach, farmViewRange, tintFarmGround } from './farm.js';
 import { addMarket, marketSignMaterial, marketFloorMaterial } from './market.js';
 import { addRadioStation, stationMaterials } from './radio-station.js';
-import { makeStudioOperator } from './studio-operator.js';
 import { addHotelParking } from './parking.js';
 import sandColorURL from './assets/sand-color.jpg';
 import sandNormalURL from './assets/sand-normal.jpg';
@@ -750,14 +749,9 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     if(route)addDetourScenery(index,route,add,obstacles,promenade.stops,markers);
     const market=hasMarket ? addMarket(index,add,buildings,obstacles,rideSeed,key=>boundsOf(key).max.y) : null;
     const station=hasRadio ? addRadioStation(index,add,buildings,obstacles) : null;
-    let operator;
-    if(station){
-      promenade.stops.push(station);
-      operator=makeStudioOperator(people.walkers[1],station.operator,start,contacts);
-      group.add(operator.root);
-    }
+    if(station)promenade.stops.push(station);
     if(market)promenade.stops.push(market);
-    let herd,population=hasBoardwalk?promenade.boardwalk(palm):kartPopulation??market?.population;
+    let herd,population=hasBoardwalk?promenade.boardwalk(palm,add):kartPopulation??market?.population??station?.population;
     if(hasFarm){
       const farm=addFarm(index,add,buildings,obstacles,rideSeed);
       promenade.stops.push(farm);
@@ -1051,6 +1045,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       if (key.startsWith('market')) {
         if (key==='marketHall' || key==='marketSign' || key==='marketCart') {
           promenade.meshes.push({mesh:batch,s:start+44,range:key==='marketCart'?80:280});
+        } else if(hasBoardwalk){
+          promenade.meshes.push({mesh:batch,s:start+42,range:105});
         } else {
           batch.castShadow=false;
           interiorBatches.push(batch);
@@ -1091,7 +1087,8 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     const routes=population?.routes??(city && !urban && !inlandStop && walkwaySpan(index)?promenadeResidents(index,obstacles):[]);
     const residents=routes.length?makeResidents(group,routes,people.walkers,contacts,start,population?.canStep):null;
     const cameraSweep=cameraSolids(obstacles.concat(shells));
-    chunks.set(index,{group,sluice,saltworks,parked,residents,markers,market,herd,station,operator,interiorBatches,obstacles,walkOnly,shells,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops});
+    const crashSurface=hasBoardwalk?ground:lagoon?road:null;
+    chunks.set(index,{group,sluice,saltworks,parked,residents,markers,market,herd,station,interiorBatches,obstacles,walkOnly,shells,cameraSweep,pedestrianObstacles,walkSurfaces,jumpTargets,landingObstacles,rideables,crossing,carBatches,watercraftParts,decor:promenade.meshes,stops:promenade.stops,crashSurface});
   }
 
   const lamps=Object.fromEntries(otherModels.signal.map(([,mat])=>[mat.name,mat]));
@@ -1114,14 +1111,14 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
     if (current !== lastChunk || rideSeed !== previousSeed) {
       selectRoute(rideSeed);
       if(rideSeed!==previousSeed){posts.reset();visitedSluices.clear();}
-      for (const [index, {group,sluice,saltworks,herd,operator,markers,residents}] of chunks) {
+      for (const [index, {group,sluice,saltworks,herd,markers,residents}] of chunks) {
         if (index >= current - 2 && index <= current + 6 && rideSeed===previousSeed) continue;
         // Keep only changed gates. Water catches up from ride time when the chunk returns.
         if(rideSeed===previousSeed && sluice && (sluice.value || sluice.fill || sluice.work))
           visitedSluices.set(sluice.site.start,sluice);
         saltworks?.dispose();
         posts.detach(markers);
-        herd?.dispose();residents?.dispose();operator?.dispose();
+        herd?.dispose();residents?.dispose();
         for (const mesh of group.children) {
           mesh.userData.kartMaterial?.dispose();
           mesh.userData.yardMaterial?.dispose();
@@ -1187,10 +1184,9 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       prepareSimulation(distance,rideSeed,animalTime);
       posts.draw(distance);
       town.update(distance,viewerX,viewerS,animalTime);
-      for (const [index,{group,saltworks,market,herd,operator,interiorBatches,carBatches,decor}] of chunks) {
+      for (const [index,{group,saltworks,market,herd,interiorBatches,carBatches,decor}] of chunks) {
         group.position.z = distance - index*CHUNK;
         saltworks?.update(animalTime);
-        operator?.update(animalTime,viewerX,viewerS);
         if(herd)herd.update(animalTime,Math.hypot(viewerX-roadCenter(index*CHUNK+58)-25,viewerS-index*CHUNK-58));
         // Skip detailed cars in distant, fog-covered chunks in either direction.
         const near = Math.abs(viewerS-(index+.5)*CHUNK) < 320+CHUNK/2;
@@ -1253,12 +1249,12 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
       }
       return limit;
     },
-    blocksWalk(x,s,feetY) {
+    blocksWalk(x,s,feetY,except) {
       if(ridingMargin(s,x-roadCenter(s))<0 || posts.blocksWalk(x,s) || town.blocksWalk(x,s,feetY))return true;
       const index=Math.floor(s/CHUNK);
       for(let i=index-1;i<=index+1;i++){
         const part=chunks.get(i);
-        if(part && walkerHits(x,s,part.pedestrianObstacles,.24,feetY))return true;
+        if(part && walkerHits(x,s,part.pedestrianObstacles,.24,feetY,except))return true;
       }
       return false;
     },
@@ -1284,7 +1280,12 @@ export function makeWorld(scene, travel, clock, sceneryModels,renderer,townModel
         for(const o of part.obstacles)visit(o,0,0);
         for(const o of part.walkOnly)visit(o,0,0);
         for(const o of part.shells)mesh(o.mesh.geometry,o.mesh.matrixWorld,0,0);
-        for(const o of part.rideables)mesh(o.geometry,o.matrix,0,i*CHUNK);
+        // Match the visible asphalt over the lagoon and the sand beside the boardwalk.
+        if(part.crashSurface)mesh(part.crashSurface.geometry,part.crashSurface.matrix,0,i*CHUNK);
+        for(const o of part.rideables){
+          if(o.crashBox)visit(o.crashBox,0,0);
+          else mesh(o.geometry,o.matrix,0,i*CHUNK);
+        }
       }
     },
     bikeContactAt(x,distance,yaw,profile,baseY) {

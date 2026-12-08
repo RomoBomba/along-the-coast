@@ -105,11 +105,12 @@ export function walkingTop(obstacle) {
   return obstacle.walkTop ?? obstacle.top;
 }
 
-export function walkerHits(x,s,obstacles,radius=.24,feetY=-Infinity) {
+export function walkerHits(x,s,obstacles,radius=.24,feetY=-Infinity,except) {
   const hits=o=>o.radius!==undefined
     ? (x-o.x)**2+(s-o.distance)**2<(radius+o.radius)**2
     : diskHitsBox(x,s,radius*radius,o);
   return obstacles.some(o=>{
+    if(o===except)return false;
     if(!o.pieces){
       if(o.overhead && (o.kind!=='bridge-span' || !belowBridge(s,feetY)))return false;
       if(Number.isFinite(feetY) && (feetY+1.75<=o.bottom || feetY>=o.top))return false;
@@ -142,7 +143,21 @@ function diskHitsBikeParts(across,along,radius,parts) {
 }
 
 export function walkerHitsBike(x,s,park,profile,radius=.20) {
-  const dx=x-park.x, ds=s-park.s, cos=Math.cos(park.yaw), sin=Math.sin(park.yaw);
+  const dx=x-park.x, ds=s-park.s;
+  if(park.footprint){
+    if(Math.max(Math.abs(dx),Math.abs(ds))>park.footprint.reach+radius)return false;
+    return park.footprint.outlines.some(poly=>{
+      let inside=true;
+      for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+        const a=poly[j],b=poly[i],ex=b.x-a.x,es=b.s-a.s,px=dx-a.x,ps=ds-a.s;
+        if(ex*ps-es*px<0)inside=false;
+        const t=Math.max(0,Math.min(1,(px*ex+ps*es)/(ex*ex+es*es || 1)));
+        if((px-ex*t)**2+(ps-es*t)**2<radius*radius)return true;
+      }
+      return inside && poly.length>=3;
+    });
+  }
+  const cos=Math.cos(park.yaw), sin=Math.sin(park.yaw);
   return diskHitsBikeParts(dx*cos+ds*sin,ds*cos-dx*sin,radius,profile?.fullParts??fallbackFullParts);
 }
 

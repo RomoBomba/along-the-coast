@@ -5,7 +5,35 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {groundedLift,makeBikeDismount,makePickupLimb,reachPickupGrip} from '../src/bike-pickup.js';
 import {makeShoreWalk} from '../src/shore-walk.js';
+import {fallenBikeFootprint} from '../src/bike-footprint.js';
+import {walkerHitsBike} from '../src/collision.js';
+import {pickupApproach} from '../src/pickup-approach.js';
 import {bendLimb,point,rotation} from '../src/rig-pose.js';
+
+test('a tipped bike blocks the side it lies on and can be set back on the ground off a rail',()=>{
+  const root=new T.Group(),fork=new T.Group(),points=[];
+  root.rotation.z=Math.PI/2;
+  for(const x of [-.14,.14])for(const y of [0,1.1])for(const z of [-1,1])points.push(new T.Vector3(x,y,z));
+  const footprint=fallenBikeFootprint({root,fork,crashHulls:[{points,steered:false}]});
+  const park={x:3,s:200,yaw:0,footprint};
+  assert.ok(walkerHitsBike(2.2,200,park));
+  assert.ok(!walkerHitsBike(3.28,200,park));
+  assert.ok(Math.abs(footprint.restHeight(3,200,()=>3.5)-3.64)<1e-6);
+});
+
+test('pickup finds a free approach beside a fallen bike when the direct path and the other side are blocked',()=>{
+  const start={x:-.48,s:-1.6},goals=[{x:1.04,s:.2,side:1},{x:-.75,s:.2,side:-1}];
+  const free=(x,s)=>x<.95 && !(s>-.87 && s<-.54 && x>-.96 && x<.85);
+  const plan=pickupApproach(start,goals,free);
+  assert.equal(plan.side,-1);
+  assert.ok(plan.points.length>1);
+  let from=start;
+  for(const p of plan.points){
+    for(let i=1;i<=30;i++)assert.ok(free(from.x+(p.x-from.x)*i/30,from.s+(p.s-from.s)*i/30));
+    from=p;
+  }
+  assert.equal(pickupApproach(start,goals,(x,s)=>s<-.9),null);
+});
 
 test('dismount carries a bent leg over the saddle with the other boot on its peg',async()=>{
   const loader=new GLTFLoader();

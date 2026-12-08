@@ -7,6 +7,13 @@ import {makeShoreWalk} from '../src/shore-walk.js';
 import {boatyardStart,LAGOON_CENTER,roadCenter,groundHeight} from '../src/coastline.js';
 import {crashGroundHeightAt,surfaceHeightAt} from '../src/road-surface.js';
 
+test('a direct hit above 55 km/h ejects the rider; a slow or grazing pedestrian contact does not',()=>{
+  const person={kind:'resident',x:0,s:0};
+  assert.equal(crashImpact(person,0,-1,0,55/3.6,55/3.6),null);
+  assert.equal(crashImpact(person,1,0,-1,20,20),null);
+  assert.ok(crashImpact(person,0,-1,0,56/3.6,56/3.6));
+});
+
 test('a fall by the boatyard has solid ground across the whole crash mesh',()=>{
   const originX=roadCenter(boatyardStart+42)-39.8,originS=boatyardStart+56;
   let offshore=0;

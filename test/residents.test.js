@@ -35,6 +35,20 @@ test('promenade omits a blocked stretch and preserves clear sidewalk on the othe
   assert.ok(routes[0].end < -40);
 });
 
+test('a visitor approaching from the opposite end walks and pauses facing the other way',()=>{
+  const forward=browse(1,0,0,5,0),reverse=browse(0,0,0,-5,0);
+  let walked=false,paused=false;
+  for(let t=0;t<45;t+=.1){
+    const a=residentPose(forward,t),b=residentPose(reverse,t);
+    assert.ok(Math.hypot(a.x+b.x,a.z+b.z)<1e-8);
+    assert.ok(Math.cos(a.yaw-b.yaw)<-.9999);
+    assert.equal(a.walking,b.walking);
+    if(b.walking)walked=true;
+    else {paused=true;assert.ok(Math.sin(b.yaw)<-.9999);}
+  }
+  assert.ok(walked && paused);
+});
+
 test('roadside residents fit the fixtures in each layout and the station cashier stays behind the window',t=>{
   t.after(()=>selectRoute(undefined));
   for(const seed of [0,187,2941]){
@@ -95,6 +109,22 @@ function stationary(x=0,z=0){
   const person=crowd.add({x,z,face:2,yaw:0},()=>.15,()=>true,100,3200);
   return {crowd,person};
 }
+
+test('a hard bike hit carries a pedestrian forward, lands before a wall and returns to the route',()=>{
+  const {crowd,person:p}=stationary(),home=p.s;
+  const wall=(x,s)=>s>=home+1.6;
+  crowd.knockDown(p,{incoming:{x:0,z:-20},closing:20},wall);
+  let lift=0,travel=0;
+  for(let i=1;i<=600;i++){
+    crowd.step(1/60,i/60,distantBike,null,wall);
+    if(p.fall)lift=Math.max(lift,p.fall.lift);
+    travel=Math.max(travel,p.s-home);
+    assert.ok(p.s<home+1.6);
+  }
+  assert.ok(lift>.4 && travel>1);
+  assert.equal(p.fall,null);assert.equal(p.reaction,null);
+  assert.ok(Math.hypot(p.x-100,p.s-home)<.01);
+});
 
 test('pedestrian footprint follows the person across sectors, with a near miss and clearance above the head',()=>{
   const {crowd,person}=stationary(1,-2);

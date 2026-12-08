@@ -7,7 +7,7 @@ export const wait=(face,x,z,yaw,floorY,gesture='look')=>({face,x,z,yaw,floorY,ge
 // Pause halfway through the far turn, facing the shelves. Both feet and the
 // collision shape then travel together when the shopper takes a few more steps.
 export function browse(face,x,z,end,floorY){
-  return {...stroll(face,x,z,end,end-z+arc/2),floorY,gesture:'inspect',pause:4.8};
+  return {...stroll(face,x,z,end,Math.abs(end-z)+arc/2),floorY,gesture:'inspect',pause:4.8};
 }
 export const townResidents=[
   stroll(0,6.0,-21,4,3), stroll(1,37.45,-10,-2,4.2),
@@ -25,7 +25,7 @@ export function residentPose(route,time,out={}) {
   const {face,x,z,end,phase}=route;
   out.walking=end!==undefined;
   if(end===undefined){out.x=x;out.z=z;out.yaw=route.yaw;return out;}
-  const span=end-z,pace=route.pause ? .66 : strideLengths[face]/1.2;
+  const span=Math.abs(end-z),pace=route.pause ? .66 : strideLengths[face]/1.2;
   const hold=(route.pause??0)*pace;
   let d=(time*pace+phase)%(2*(span+arc)+hold);
   if(hold && d>=span+arc/2){
@@ -33,12 +33,16 @@ export function residentPose(route,time,out={}) {
     out.walking=d>=stop+hold;
     d=Math.max(stop,d-hold);
   }
-  if(d<span){out.x=x;out.z=z+d;out.yaw=0;}
+  let across=0,along;
+  if(d<span){along=d;out.yaw=0;}
   else if(d<span+arc){
-    const a=(d-span)/radius;out.x=x+radius*(1-Math.cos(a));out.z=end+radius*Math.sin(a);out.yaw=a;
-  }else if(d<2*span+arc){out.x=x+2*radius;out.z=end-(d-span-arc);out.yaw=Math.PI;}
+    const a=(d-span)/radius;across=radius*(1-Math.cos(a));along=span+radius*Math.sin(a);out.yaw=a;
+  }else if(d<2*span+arc){across=2*radius;along=span-(d-span-arc);out.yaw=Math.PI;}
   else{
-    const a=(d-2*span-arc)/radius;out.x=x+radius*(1+Math.cos(a));out.z=z-radius*Math.sin(a);out.yaw=Math.PI+a;
+    const a=(d-2*span-arc)/radius;across=radius*(1+Math.cos(a));along=-radius*Math.sin(a);out.yaw=Math.PI+a;
   }
+  const direction=end<z?-1:1;
+  out.x=x+direction*across;out.z=z+direction*along;
+  if(direction<0)out.yaw+=Math.PI;
   return out;
 }

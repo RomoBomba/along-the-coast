@@ -4,10 +4,11 @@ import { makeTraffic } from './traffic.js';
 import * as T from 'three';
 import { loadCoastalLight, coastalLooks, radianceScale } from './coastal-light.js';
 import { bikes, makeBike, makeContactShadow } from './bike.js';
+import {fallenBikeFootprint} from './bike-footprint.js';
 import { loadSceneryModels, prepareSceneryGraphics } from './scenery-models.js';
 import { riders, makeRiderSeat } from './riders.js';
 import { makeWorld, makeSky, makeMirrorGlass, makeWater, sunset, fogColor } from './world.js';
-import { ROAD, WATER_LEVEL, roadCenter, roadHeading, shoreOffset, townAt, districtAt, cinemaStation, cinemaLot } from './coastline.js';
+import { ROAD, WATER_LEVEL, belowBridge, roadCenter, roadHeading, shoreOffset, townAt, districtAt, cinemaStation, cinemaLot } from './coastline.js';
 import { bikeContact, edgeSpeedLimit, moveBike, ridingMargin, steeringAfterTravel, walkerHits, walkerSupport } from './collision.js';
 import { turnGain, updateSteering, updateDriftSlip } from './steering.js';
 import { makeSkidTrail } from './skid-trail.js';
@@ -97,7 +98,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
   const rideClock=new RideClock();
   let previousTime=performance.now();
   const wake=makeBeachWakeup(scene,world,renderer.domElement,wakeModels,()=>state==='ride' && music.hidden && helpSheet.hidden && !document.hidden);
-  const blocksResident=(x,s,feetY)=>walkerHits(x,s,wake.solids,.24,feetY) || world.blocksWalk(x,s,feetY) || traffic.blocksFoot(x,s,feetY);
+  const blocksResident=(x,s,feetY,chair)=>walkerHits(x,s,wake.solids,.24,feetY) || world.blocksWalk(x,s,feetY,chair) || traffic.blocksFoot(x,s,feetY);
   const walk=makeShoreWalk((x,s,feetY)=>blocksResident(x,s,feetY) || world.contacts.atFoot(x,s),
     bike,world.rideHeightAt,
     (x,s,y,r)=>Math.max(world.walkSupportAt(x,s,y,r),walkerSupport(x,s,wake.solids,y,r)),
@@ -118,7 +119,11 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
   let entryCameraS=0;
   const engine = makeEngine(byId('engine-switch'),byId('engine-volume'));
   world.posts.setListener(engine.impact);
-  const blocked = (x,s,yaw,profile=bike.profile) => bikeContact(x,s,yaw,wake.solids,profile,bike.root.position.y) || world.bikeContactAt(x,s,yaw,profile,bike.root.position.y) || traffic.carAtBike(x,s,yaw,profile,bike.root.position.y) || world.contacts.atBike(x,s,yaw,profile,bike.root.position.y);
+  const blocked=(x,s,yaw,profile=bike.profile,y=bike.root.position.y)=>{
+    const solid=bikeContact(x,s,yaw,wake.solids,profile,y) || world.bikeContactAt(x,s,yaw,profile,y) || traffic.carAtBike(x,s,yaw,profile,y);
+    if(solid && !solid.visitorSeat)return solid;
+    return world.contacts.atBike(x,s,yaw,profile,y) || solid;
+  };
   let look = 0;
   const contactShadow = makeContactShadow();
   bike.root.rotation.order = 'YXZ';
@@ -489,15 +494,21 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     const a=crash.active;
     if(!a.settled)return;
     const park=walk.park;
+    park.footprint=fallenBikeFootprint(bike);
     // On the shore or beside a wall a tipped bike can settle outside walking reach.
     // Move it only if there is no clear side to approach at the resting point.
     if(!walk.dismountSpot(park,null)){
-      const reachable=(x,s)=>ridingMargin(s,x-roadCenter(s))>=0 &&
-        walk.dismountSpot({...park,x,s,y:world.rideHeightAt(x,s,park.y)},null);
+      const reachable=(x,s)=>{
+        const y=world.rideHeightAt(x,s,park.y);
+        return Number.isFinite(y) && belowBridge(park.s,park.y)===belowBridge(s,y) &&
+          ridingMargin(s,x-roadCenter(s))>=0 && walk.dismountSpot({...park,x,s,y},null) &&
+          park.footprint.outlines.every(poly=>poly.every(p=>!blocksResident(x+p.x,s+p.s,y)));
+      };
       const spot=nearestClear(park.x,park.s,reachable)??nearestClear(a.originX,a.originS,reachable);
       if(spot){
-        const dy=world.rideHeightAt(spot.x,spot.s,park.y)-world.rideHeightAt(park.x,park.s,park.y);
-        Object.assign(park,spot,{y:park.y+dy});
+        // The rail or car supporting the bike is no longer underneath it.
+        const height=park.footprint.restHeight(spot.x,spot.s,(x,s)=>world.rideHeightAt(x,s,park.y));
+        Object.assign(park,spot,{y:height+.009});
         distance=spot.s;lateral=spot.x-roadCenter(distance);
         bike.root.position.set(spot.x,park.y,a.originS-distance);
       }
@@ -510,14 +521,18 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     rising={age:0,eye,aim,pose:seat.rise(walker,walk,headView,crash.finish)};
     rising.pose(0);pressed.clear();syncShoreMode();
   }
-  function uprightSpot({x,s,yaw},floor){
+  function uprightSpot({x,s,y,yaw},floor){
+    const under=belowBridge(s,y),side=-Math.sin(yaw),forward=Math.cos(yaw);
     const spot=nearestClear(x,s,(px,ps)=>{
       const base=floor(px,ps)+.017;
-      return ridingMargin(ps,px-roadCenter(ps))>=0 && !world.blocksBike(px,ps,yaw,bike.profile,base) &&
-        !traffic.carAtBike(px,ps,yaw,bike.profile,base) && !world.contacts.atBike(px,ps,yaw,bike.profile,base);
+      const supported=axle=>{
+        const ws=ps+forward*axle,h=floor(px+side*axle,ws);
+        return Number.isFinite(h) && belowBridge(ws,h)===under && Math.abs(h-base)<.70;
+      };
+      return Number.isFinite(base) && belowBridge(ps,base)===under && ridingMargin(ps,px-roadCenter(ps))>=0 &&
+        supported(bike.front) && supported(bike.rear) && !blocked(px,ps,yaw,bike.profile,base);
     });
     if(!spot)return;
-    const side=-Math.sin(yaw),forward=Math.cos(yaw);
     const front=floor(spot.x+side*bike.front,spot.s+forward*bike.front);
     const rear=floor(spot.x+side*bike.rear,spot.s+forward*bike.rear);
     suspension.reset();suspension.height=floor(spot.x,spot.s);
@@ -529,12 +544,13 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     const park=walk.park;
     const floor=(px,ps)=>world.rideHeightAt(px,ps,park.y);
     const finish=park.fallen?uprightSpot(park,floor):null;
-    if(park.fallen && !finish)return;
+    if(park.fallen && !finish){park.pickupNotice={text:'Нет места поставить байк',until:rideTime+1.6};return;}
     walker.position.set(walk.x,walk.jump.y,0);walker.rotation.set(0,walk.yaw,0,'YXZ');
     bike.root.position.z=walk.s-distance;
     pickup=makeBikePickup(bike,seat,walker,walk,headView,finish,floor,
       (px,ps,py)=>blocksResident(px,ps,py) || world.contacts.atFoot(px,ps));
-    if(!pickup)return;
+    if(!pickup){park.pickupNotice={text:'Подойди с другой стороны',until:rideTime+1.6};return;}
+    delete park.pickupNotice;
     wake.dropBottle();
     pickup.eye=camera.position.clone();pickup.aim=camAim.clone();
     walk.mode='lifting';walker.visible=true;
@@ -608,7 +624,8 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
         else if(walk.mode==='foot' && !walk.jump.airborne && sluice?.near(walk.x,walk.s))label=sluice.target?'Закрыть шлюз · E':'Открыть шлюз · E';
         else if(action==='sit')label=walk.site===wake.site?'Сесть на шезлонг · E':walk.site.seat.room?'Сесть в кресло':'Сесть на скамью';
         else if(action==='stand')label='Встать';
-        else if(action==='mount')label=walk.park.fallen?'Поднять байк и сесть · E':'На байк';
+        else if(action==='mount')label=walk.park.pickupNotice?.until>rideTime?walk.park.pickupNotice.text:
+          walk.park.fallen?'Поднять байк и сесть · E':'На байк';
       }
     }
     shoreButton.hidden=!label;
@@ -901,19 +918,24 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     const sideContact=acrossRoad ? movement.frontObstacle : movement.sideObstacle;
     const touched=aheadContact?.kind==='resident'?aheadContact:sideContact?.kind==='resident'?sideContact:null;
     const personAhead=aheadContact?.kind==='resident' && hitAhead;
+    if(signedSpeed>CRASH_SPEED && (movement.hitFront || movement.hitSide)){
+      const px=roadCenter(distance)+lateral,vx=(shift+centerShift)/dt,vs=advance/dt;
+      for(const contact of [aheadContact,sideContact]){
+        const hard=crashImpact(contact,px,distance,vx,vs,signedSpeed);
+        if(!hard)continue;
+        if(contact.kind==='resident'){
+          combat.releaseResident(contact);
+          world.contacts.knockDown(contact,hard,blocksResident);
+        }
+        startFall(hard);return;
+      }
+    }
     if(touched){
       const started=world.contacts.bump(touched,{x,s:startS},shift+centerShift,advance,Math.abs(signedSpeed),blocksResident);
       if(started){
         const drag=.95-.40*touched.reaction.directness;
         speed*=drag;reverseSpeed*=drag;lateralVelocity*=drag;cruise=false;
       }
-    }
-    if(signedSpeed>CRASH_SPEED && (movement.hitFront || movement.hitSide)){
-      const px=roadCenter(distance)+lateral;
-      const impactVx=(shift+centerShift)/dt;
-      const hard=crashImpact(aheadContact,px,distance,impactVx,advance/dt,signedSpeed) ??
-        crashImpact(sideContact,px,distance,impactVx,advance/dt,signedSpeed);
-      if(hard){startFall(hard);return;}
     }
     if (movement.hitSide) lateralVelocity*=.36;
     if (scrape) contactTime=.22;
@@ -1013,6 +1035,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
       const result=pickup.step(dt);
       distance=pickup.originS-bike.root.position.z;lateral=bike.root.position.x-roadCenter(distance);
       if(result==='blocked'){
+        walk.park.pickupNotice={text:'Подход занят',until:rideTime+1.6};
         pickup=null;walk.mode='foot';walk.velocity=0;walk.gait.reset(walk);syncShoreMode();
       }else if(result==='dismounted'){
         pickup=null;walker.rotation.set(0,walk.yaw,0,'YXZ');syncShoreMode();
@@ -1046,7 +1069,7 @@ function run(sceneryModels,townModels,coastalMaps,ammo,wakeModels) {
     const leanDirection=contactTime>0 ? 0 : -turnInput*leanLimit;
     if(walk.mode==='bike')bike.lean.rotation.z=damp(bike.lean.rotation.z,leanDirection,6.2,dt);
     const forkLimit=.205+.120/(1+speed*.16);
-    bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*turnInput+.70*driftSlip,6.1,dt);
+    if(!crash.active && !walk.park?.fallen)bike.fork.rotation.y=damp(bike.fork.rotation.y,-forkLimit*turnInput+.70*driftSlip,6.1,dt);
     look=damp(look,-.19*steer,3.1,dt);
   }
 

@@ -223,12 +223,14 @@ export function makePromenadeArt(scene) {
         z-scale*(center.z*cs-center.x*sn),scale,yaw);
       if(blocking)solid(x,z,size.x*scale,size.z*scale,yaw,height<1?height:undefined);
     }
-    item('Kiosk',3.3,-12,-.35,3.35);item('Menu',1.45,-9.6,.2,.96);item('Aloe',4.35,-9.7,0,.62);
+    item('Menu',1.45,-11.3,.2,.96);item('Aloe',4.35,-11.8,0,.62);
+    decal('menu',1.475,.477,-11.18,.42,.73,.2,-.2095);
+    decal('cafe',.45,.62,-14.605,1.06,.27);
     for(const [x,z,angle,h] of [[-2.7,-9.1,.2,2.50],[2.7,-6.8,-.3,2.60]]){
-      item('Table',x,z,angle,.77);item('Parasol',x,z,angle,h,false);
+      item('Parasol',x,z,angle,h,false);
     }
-    item('Stool',-1.65,-9,.12,.48);
-    for(const z of [2.8,-5.7])item('Bench',-4.25,z,-Math.PI/2,.84);
+    item('Bench',-4.25,2.8,-Math.PI/2,.84);
+    item('Bench',-4.25,-5.7,-Math.PI/2,.84,false);
     item('Ring',-4.65,-2.8,1.4,1.42);
   });
   const result={boardwalk,

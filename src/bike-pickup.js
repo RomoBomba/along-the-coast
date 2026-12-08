@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {aim,basis,point,rotation,setWorldRotation} from './rig-pose.js';
 import {walkerHitsBike} from './collision.js';
+import {pickupApproach} from './pickup-approach.js';
+import {belowBridge} from './coastline.js';
 
 const vec=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const up=vec(0,1,0),mix=T.MathUtils.lerp,smooth=T.MathUtils.smoothstep;
@@ -156,37 +158,24 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked,
   const down=up.clone().applyQuaternion(rotation(bike.lean)).applyQuaternion(inverse).x;
   const preferred=Math.sign(lift && Math.abs(down)>.22?down:riderStart.x)||-1;
 
-  function route(sign){
+  function gripStances(sign){
     const hand=local(barPoint(ride.limbs[sign>0?1:0])),rail=local(rigPoint(seatRail(sign)));
     const stance=hand.lerp(rail,.52);
     stance.x=sign*Math.max(.52,sign*stance.x+.42);stance.y=0;
-    const start=riderStart.clone();start.y=0;
-    const nose=-bike.front-.62,tail=-bike.rear+.62;
-    const outside=sign*Math.max(Math.abs(stance.x),.80);
-    const paths=[[stance]];
-    for(const z of [tail,nose]){
-      paths.push([vec(start.x,0,z),vec(outside,0,z),stance]);
+    const stances=[];
+    for(const out of [0,.16,.32])for(const along of [0,-.24,.24]){
+      const w=world(vec(stance.x+sign*out,0,stance.z+along));
+      stances.push({x:w.x,s:originS-w.z,side:sign});
     }
-    let best=null;
-    for(const path of paths){
-      let a=start,length=0,clear=true;
-      for(const b of path){
-        const d=a.distanceTo(b),steps=Math.ceil(d/.13);
-        for(let i=1;i<=steps;i++){
-          const p=a.clone().lerp(b,i/steps),w=world(p);
-          // Walk round the wheels when approaching from the other side.
-          if(walkerHitsBike(w.x,originS-w.z,walk.park,bike.profile) || blocked(w.x,originS-w.z,floor(w))){
-            clear=false;break;
-          }
-        }
-        if(!clear)break;
-        a=b;length+=d;
-      }
-      if(clear && (!best || length<best.length))best={side:sign,stance,points:path.map(world),length};
-    }
-    return best;
+    return stances;
   }
-  const plan=dismounting?{side:preferred}:route(preferred)??route(-preferred);
+  function canApproach(x,s){
+    const h=ground(x,s),park=walk.park;
+    return Number.isFinite(h) && belowBridge(park.s,park.y)===belowBridge(s,h) &&
+      !walkerHitsBike(x,s,park,bike.profile) && !blocked(x,s,h);
+  }
+  const stances=dismounting?[]:[...gripStances(preferred),...gripStances(-preferred)];
+  const plan=dismounting?{side:preferred}:pickupApproach(walk,stances,canApproach);
   if(!plan)return null;
   const {side}=plan,face=yaw+side*Math.PI/2;
   const rest=new Map(actor.rest);
@@ -204,6 +193,7 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked,
   // Blend in from the actual standing pose on either side of the saddle.
   const reachStart=lift?0:1.40;
   let age=0,handling=dismounting?handleTime:reachStart,index=0,standing,hipStart,hipOffset,startYaw;
+  let lastDetour=-Infinity;
   const target=vec(),q=new T.Quaternion();
   function prepare(){
     standing=actor.rest.map(([b])=>b.quaternion.clone());
@@ -226,10 +216,16 @@ export function makeBikePickup(bike,seat,walker,walk,gaze,finish,ground,blocked,
   function approach(dt){
     const dest=plan.points[index],oldX=walk.x,oldS=walk.s;
     if(dest){
-      const dx=dest.x-oldX,ds=originS-dest.z-oldS,d=Math.hypot(dx,ds);
+      const dx=dest.x-oldX,ds=dest.s-oldS,d=Math.hypot(dx,ds);
       const f=d>.001?Math.min(1,1.65*dt/d):1;
       const nextX=oldX+dx*f,nextS=oldS+ds*f;
-      if(blocked(nextX,nextS,walk.footGround(nextX,nextS)))return 'blocked';
+      if(blocked(nextX,nextS,walk.footGround(nextX,nextS))){
+        // A pedestrian or car may have moved into the approach since E was pressed.
+        if(age-lastDetour<.5)return 'blocked';
+        const detour=pickupApproach(walk,stances.filter(p=>p.side===side),canApproach);
+        if(!detour)return 'blocked';
+        plan.points=detour.points;index=0;lastDetour=age;return;
+      }
       walk.x=nextX;walk.s=nextS;
       const towards=Math.atan2(-dx,ds);
       const aligning=index===plan.points.length-1?1-smooth(d,0,.60):0;

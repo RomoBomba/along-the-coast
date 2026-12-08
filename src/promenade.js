@@ -6,7 +6,7 @@ import { boxObstacle } from './collision.js';
 import { rideableSurface } from './rideable-props.js';
 import { gardenGeometry, gardenPlants, gardenSite } from './garden-path.js';
 import { beachBench } from './shore-walk.js';
-import {stroll,wait} from './town/resident-routes.js';
+import {browse,stroll} from './town/resident-routes.js';
 import { atlasUV } from './promenade-art.js';
 
 const groundPlane=new T.PlaneGeometry().rotateX(-Math.PI/2);
@@ -166,7 +166,7 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
   }
   return {
     meshes,stops,
-    boardwalk(palm) {
+    boardwalk(palm,add) {
       const s=start+36,x=roadCenter(s)+shoreOffset(s)+8;
       let y=-Infinity;
       for(let z=-22;z<=10;z+=2)for(const dx of [-5,0,5])
@@ -176,7 +176,9 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
         palm(x+dx,s-z,h);
       reservations.push({left:x-6,right:x+7,front:s-12,back:s+24});
       place('boardwalk',x,y,s,0);
-      rideables.push(rideableSurface(groundPlane,new T.Matrix4().makeScale(10,1,32).setPosition(x,y,start-s-6)));
+      const deck=rideableSurface(groundPlane,new T.Matrix4().makeScale(10,1,32).setPosition(x,y,start-s-6));
+      deck.crashBox={...boxObstacle(x,s+6,10,32),bottom:y-.33,top:y};
+      rideables.push(deck);
       // A low timber ramp joins the road-facing edge to the actual sand.
       const pos=[],uv=[],indices=[];
       for(let i=0;i<=4;i++){
@@ -193,10 +195,37 @@ export function promenadeChunk(index,art,group,reservations,obstacles,rideables)
       g.setIndex(indices);g.computeVertexNormals();
       const ramp=new T.Mesh(g,art.material);ramp.receiveShadow=true;group.add(ramp);
       meshes.push({mesh:ramp,s,range:140});rideables.push(rideableSurface(g,ramp.matrix));
-      for(const z of [2.8,-5.7])stops.push({entry:{x:x+6,s:s-3},seat:{x:x-4.25,s:s-z,y,yaw:Math.PI/2}});
+      stops.push({entry:{x:x+6,s:s-3},seat:{x:x-4.25,s:s-2.8,y,yaw:Math.PI/2}});
       const z=start-s;
-      return {routes:[wait(1,x,z-.84,0,y),wait(0,x-2.15,z-3.15,.42,y),
-        wait(3,x+1.92,z-3.7,-.47,y),{...stroll(2,x-.65,z-8.5,z-4.9),floorY:y}],
+      function put(key,dx,dz,yaw=0,dy=0){
+        add(key,x+dx,y+dy,z+dz,1,1,1,'#ffffff',yaw);
+      }
+      function solid(dx,dz,w,d,h,yaw=0){
+        const o=boxObstacle(x+dx,s-dz,w,d,yaw,y+h);
+        o.top=y+h;obstacles.push(o);return o;
+      }
+      put('bakery',2.55,-15.0);solid(2.55,-15,2.52,1.16,1.05);
+      put('marketCoffeeCounter',.45,-15);solid(.45,-15,1.20,.77,.956);
+      put('marketEspresso',.45,-15,Math.PI,.956);
+      const routes=[
+        {...browse(3,x+.52,z-10.8,z-3.4,y),phase:1.6},
+        {...stroll(2,x-.85,z+6.2,z-6.1),floorY:y},
+      ];
+      function guest(face,dx,dz,yaw,height,chair,gesture,table){
+        chair.visitorSeat=true;
+        routes.push({face,x:x+dx,z:z+dz,yaw,floorY:y,seatHeight:height,chair,gesture,table});
+      }
+      guest(0,-4.25,-5.7,-Math.PI/2,.45,solid(-4.25,-5.7,1.80,.63,.84,-Math.PI/2),'look');
+      for(const [tx,tz,occupied] of [[-2.7,-9.1,true],[2.7,-6.8,false]]){
+        put('marketTable',tx,tz);solid(tx,tz,.60,.60,.75);
+        for(const side of [-1,1]){
+          const dz=tz+side*.65,yaw=side===1?Math.PI:0;
+          put('marketChair',tx,dz,yaw);
+          const chair=solid(tx,dz,.48,.48,.89,yaw);
+          if(occupied)guest(side===1?1:3,tx,dz,yaw,.46,chair,side===1?'chat':'listen',tz);
+        }
+      }
+      return {routes,
         canStep:(px,ps)=>Math.abs(px-x)<4.8 && ps>s-9.8 && ps<s+21.8};
     },
     balcony(x,railTop,s,depth,floors,nearHotel) {

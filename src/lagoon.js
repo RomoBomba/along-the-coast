@@ -28,15 +28,18 @@ export function addLagoon(index, add, reservations, obstacles) {
     }
     for (const side of [-1,1]) {
       const rx=x+side*(ROAD-.05);
+      const rail=boxObstacle(rx,s,.16,length,yaw),crashParts=[];
       for (const [height,thickness,tint] of [[.16,.24,'#beb1a1'],[.58,.095,'#50716a'],[.93,.11,'#e1cdaa']]) {
         add('concrete',rx,y+height,z,.15,thickness,length+.045,tint,yaw,pitch);
+        crashParts.push({...boxObstacle(rx,s,.15,length+.045,yaw),pitch,
+          bottom:y+height-thickness/2,top:y+height+thickness/2});
       }
-      const rail=boxObstacle(rx,s,.16,length,yaw);
       obstacles.push({...rail,bottom:Math.min(bridgeLift(a),bridgeLift(b))+.04,top:Math.max(bridgeLift(a),bridgeLift(b))+.99,
-        crashParts:[{...rail,pitch,bottom:y+.04,top:y+.985}]});
+        crashParts});
       for (const shift of [-1.75,1.75]) {
         const at=s+shift, px=roadCenter(at)+side*(ROAD-.05);
         add('concrete',px,bridgeLift(at)+.47,start-at,.17,.92,.16,'#58776e');
+        crashParts.push({...boxObstacle(px,at,.17,.16),bottom:bridgeLift(at)+.01,top:bridgeLift(at)+.93});
       }
     }
     if (offset%21===0) {

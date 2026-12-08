@@ -1,5 +1,5 @@
 import * as T from 'three';
-import records from './motion-data.json';
+import records from './motion-data.json' with {type:'json'};
 // Both selectable riders share this bind skeleton and the same baked samples.
 const sourceFor=id=>records.residents[id]??records.player;
 const decoded=new WeakMap();

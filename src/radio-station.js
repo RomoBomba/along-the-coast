@@ -93,8 +93,8 @@ export function addRadioStation(index,add,buildings,obstacles){
   // Local centre and five-degree swivel of the black console chair in the control-room GLB.
   const operatorU=-1.52, operatorV=-.82+.795, swivel=Math.PI/36;
   const operator={...point(operatorU,operatorV),y:.137,yaw:yaw+swivel};
-  contact(operatorU,operatorV,.62,.68,1.24,swivel);
-  operator.occupant=contact(operatorU,operatorV+.04,.41,.30,1.64,swivel);
+  const operatorChair=contact(operatorU,operatorV,.62,.68,1.24,swivel);
+  operatorChair.visitorSeat=true;
   part('keeperChair',chairU,chairV,floorY,1,1,.86,'#ffffff',chairAngle);
   obstacles.push({...boxObstacle(chair.x,chair.s,.76,.84*.86,chairYaw),top:floorY+.85,
     walkParts:propWalkParts('keeperChair',chair.x,chair.s,floorY,chairYaw,1,1,.86)});
@@ -188,5 +188,9 @@ export function addRadioStation(index,add,buildings,obstacles){
   const car=point(-11.3,9.4);
   parkCar(add,obstacles,start,'parkedWagon',car.x,car.s,yaw,'#819d99');
   return {kind:'radio',door:point(2.8,3.35),studioWindow:point(-1.3,3.35),entry:point(2.8,8),parking:rect(-16,17,5.5,24),
-    interior,operator,seat:{...chair,y:floorY,yaw:chairYaw+Math.PI,viewYaw:chairYaw-1.10,cameraAnchorHeight:1.19,room:interior}};
+    interior,operator,population:{
+      routes:[{face:1,x:operator.x,z:start-operator.s,yaw:operator.yaw+Math.PI,floorY:operator.y+.062,
+        seatHeight:.52,chair:operatorChair,gesture:'watch'}],
+      canStep:(x,s)=>x>=interior.left && x<=interior.right && s>=interior.front && s<=interior.back,
+    },seat:{...chair,y:floorY,yaw:chairYaw+Math.PI,viewYaw:chairYaw-1.10,cameraAnchorHeight:1.19,room:interior}};
 }

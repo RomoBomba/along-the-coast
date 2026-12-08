@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import {bikeFootprint} from './bike-footprint.js';
 import chopper from './assets/bikes/chopper.glb';
 import cruiser from './assets/bikes/cruiser.glb';
@@ -48,7 +49,18 @@ async function loadBike(spec,mirrorGlass) {
     wheels.push({wheel,axle:-center.z,radius:center.y});
   }
   const [front,rear]=wheels;
-  return {spec,container,fork,grips,wheels,front:front.axle,rear:rear.axle,wheelRadius:rear.radius,profile};
+  // Keep the frame, steered front assembly and rear tyre separate. Only hull
+  // vertices are retained, measured once before the rider is attached.
+  const crashHulls=container.children.map(part=>{
+    const hull=new ConvexHull().setFromObject(part),points=new Set();
+    for(const face of hull.faces){
+      let edge=face.edge;
+      do{points.add(edge.head().point);edge=edge.next;}while(edge!==face.edge);
+    }
+    if(part===fork)for(const p of points)fork.worldToLocal(p);
+    return {steered:part===fork,points:[...points]};
+  });
+  return {spec,container,fork,grips,wheels,front:front.axle,rear:rear.axle,wheelRadius:rear.radius,profile,crashHulls};
 }
 
 export function makeBike(mirrorGlass) {

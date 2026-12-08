@@ -28,6 +28,7 @@ export function crashImpact(contact,x,s,vx,vs,speed){
   const relative=incoming.clone();
   if(contact.body)relative.addScaledVector(V(n,0,c),contact.speed??0);
   const closing=-relative.dot(normal);
+  if(o.kind==='resident' && closing<4.5)return null;
   return closing>.2?{normal,incoming,closing}:null;
 }
 
@@ -89,6 +90,10 @@ export function makeCrashSystem(A,world,traffic,bike,scene,seat,recoverySpot){
   const com=V(),quat=new T.Quaternion(),offset=V(0,.51,0),tmp=V();
   function start(originS,impact){
     physics??=new Dynamics(A);
+    // The rigid body takes over the whole bike, including its lean on entry.
+    bike.root.quaternion.multiply(bike.lean.quaternion);
+    bike.lean.quaternion.identity();
+    bike.root.updateWorldMatrix(true,true);
     const x=bike.root.position.x,y=bike.root.position.y;
     terrain(physics,world,x,originS,y);
     const movers=[];
@@ -113,9 +118,17 @@ export function makeCrashSystem(A,world,traffic,bike,scene,seat,recoverySpot){
     }
     for(const car of traffic.cars)addVehicle(()=>car);
     if(world.coach)addVehicle(()=>world.coach,true);
-    const wheels=bike.wheels.map(({radius,axle})=>[
-      physics.own(new A.btCylinderShapeX(physics.vector(V(.085,radius,radius)))),0,radius-offset.y,-axle]);
-    const shape=physics.compound([...wheels,[physics.box(.47,.54,1.36),0,0,.05],[physics.box(.72,.12,.19),0,.52,-.30]]);
+    bike.fork.updateMatrix();
+    const shape=physics.compound(bike.crashHulls.map(({points,steered})=>{
+      const hull=physics.own(new A.btConvexHullShape());
+      for(let i=0;i<points.length;i++){
+        tmp.copy(points[i]);
+        if(steered)tmp.applyMatrix4(bike.fork.matrix);
+        hull.addPoint(physics.vector(tmp),i===points.length-1);
+      }
+      hull.setMargin(.009);
+      return [hull,0,-offset.y,0];
+    }));
     const {normal,incoming,closing}=impact;
     const rider=seat.active,rag=releaseRider(physics,scene,rider.model,ejection(normal,incoming,closing),normal);
     com.copy(offset).applyQuaternion(bike.root.quaternion).add(bike.root.position);
@@ -127,7 +140,7 @@ export function makeCrashSystem(A,world,traffic,bike,scene,seat,recoverySpot){
     physics.velocity(body,slide,roll);
     const direction=V(0,0,-1).applyQuaternion(bike.root.quaternion);
     const yaw=Math.atan2(-direction.x,-direction.z);
-    active={originX:x,originS,originY:y,age:0,settled:false,sleeping:false,still:0,anchor:rag.hip.clone(),
+    active={originX:x,originS,originY:y,age:0,settled:false,sleeping:false,still:0,bikeStill:0,anchor:rag.hip.clone(),
       releases:0,normal,rag,body,movers,rest:new Map(rider.rest),yaw,viewYaw:yaw};
   }
   function step(dt){
@@ -146,7 +159,10 @@ export function makeCrashSystem(A,world,traffic,bike,scene,seat,recoverySpot){
     else a.still+=dt;
     const wasSettled=a.settled;
     const restTime=a.rag.speed()<1.1 ? .35 : .85;
-    a.settled=a.age>1 && a.still>restTime;
+    // At the top of a bounce linear speed can be low while the bike is still tipping.
+    const atRest=a.body.getLinearVelocity().length()<.13 && a.body.getAngularVelocity().length()<.25;
+    a.bikeStill=atRest?a.bikeStill+dt:0;
+    a.settled=a.age>1 && a.still>restTime && (a.bikeStill>.22 || a.still>4.5);
     if(!a.settled)return;
     const s=a.originS-hip.z;
     if(!wasSettled && a.releases<2){
@@ -161,7 +177,7 @@ export function makeCrashSystem(A,world,traffic,bike,scene,seat,recoverySpot){
         return;
       }
     }
-    a.sleeping=a.body.getLinearVelocity().length()<1.2;
+    a.sleeping=a.bikeStill>.22;
   }
   function finish(){
     if(!active)return;
