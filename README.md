@@ -2,7 +2,7 @@
 
 Мотоциклетная прогулка вдоль вечернего моря. Проснись на пляже, выбери дорогу и включи магнитолу «Прибой». У маяка можно оставить байк и пройтись пешком, на картодроме «Шпилька» — потренировать дрифт, а у шлюза «Белой косы» — посмотреть, как вода перетекает между бассейнами. В каждом новом заезде остановки встречаются в другом порядке. Если развернуться по пути, они останутся на своих местах.
 
-**[Скачать игру для компьютера](https://github.com/RomoBomba/along-the-coast/releases/latest/download/Along-the-Coast.html)** · [История выпусков](https://github.com/RomoBomba/along-the-coast/releases)
+**[Скачать игру для компьютера](https://github.com/RomoBomba/along-the-coast/releases/latest/download/Along-the-Coast.html)** · [История выпусков](https://github.com/RomoBomba/along-the-coast/releases) · [Поиграть на itch.io (с VPN)](https://bigbobmonkey.itch.io/along-the-coast)
 
 ![Вид с мотоцикла на прибрежную дорогу и закат над морем](docs/preview.jpg)
 
